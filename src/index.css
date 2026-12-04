@@ -134,7 +134,21 @@
     transform: scale(1.06);
   }
 
-  /* Soft top/bottom lyrics scroll-fade mask */
+  /* Soft top/bottom lyrics scroll-fade mask & dynamic kinetic lyric display */
+  .kasatune-lyric-font {
+    font-family: 'Syne', 'Plus Jakarta Sans', 'Inter', sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  .kasatune-lyric-line {
+    transition:
+      transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 320ms ease,
+      color 260ms ease,
+      background-color 260ms ease;
+    transform-origin: left center;
+  }
+
   .kasatune-lyrics-mask {
     -webkit-mask-image: linear-gradient(
       to bottom,

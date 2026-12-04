@@ -31,6 +31,7 @@ import { DiscordServerRail, type AlbumFilterType } from './components/DiscordSer
 import { matchesAlbumFilter } from './components/TrackListSidebar';
 import { AlbumShowcase } from './components/AlbumShowcase';
 import { DynamicLyrics } from './components/DynamicLyrics';
+import { NowPlayingPanel } from './components/NowPlayingPanel';
 import { QueuePanel } from './components/QueuePanel';
 import { PlayerBar } from './components/PlayerBar';
 import { FriendSpotifyCard } from './components/FriendSpotifyCard';
@@ -80,8 +81,9 @@ const AuthenticatedApp: React.FC<{
   const kDiscordId = scopedStorageKey(authUser.email, 'kasatune_discord_user_id');
   const kListeningStats = scopedStorageKey(authUser.email, 'kasatune_listening_stats_v1');
 
-  const [rightPanelMode, setRightPanelMode] = useState<'lyrics' | 'queue' | null>('lyrics');
+  const [rightPanelMode, setRightPanelMode] = useState<'nowplaying' | 'lyrics' | 'queue' | null>('nowplaying');
   const [isLyricsExpanded, setIsLyricsExpanded] = useState<boolean>(false);
+  const showNowPlaying = rightPanelMode === 'nowplaying';
   const showLyrics = rightPanelMode === 'lyrics';
   const showQueue = rightPanelMode === 'queue';
   const [searchFilter, setSearchFilter] = useState('');
@@ -1581,7 +1583,7 @@ const AuthenticatedApp: React.FC<{
         }}
       />
 
-      {/* 2. Obsidian Workspace (Sidebar + Stage + Dockable/Expandable Lyrics/Queue) */}
+      {/* 2. Obsidian Workspace (Full height columns with inner scroll padding above floating dock) */}
       <main className="flex-1 flex overflow-hidden min-h-0 bg-[#060607] md:px-3 md:py-2.5 md:gap-3 relative">
         {/* Col 1: Left Library Sidebar (Desktop) */}
         <div className="hidden md:block h-full flex-shrink-0">
@@ -1604,11 +1606,6 @@ const AuthenticatedApp: React.FC<{
             }}
             isAddModalOpenExternal={isAddArtistModalOpen}
             onSetAddModalOpenExternal={setIsAddArtistModalOpen}
-            authUser={authUser}
-            onAccountLogout={() => {
-              pause();
-              flushAndLogout();
-            }}
           />
         </div>
 
@@ -1874,6 +1871,35 @@ const AuthenticatedApp: React.FC<{
             )}
           </div>
 
+          {/* Default Desktop Right Panel: Now Playing + Expandable Mini Lyrics Window */}
+          {showNowPlaying && mobileView !== 'lyrics' && mobileView !== 'queue' && (
+            <div className="hidden lg:block lg:w-[325px] xl:w-[360px] h-full flex-shrink-0">
+              <NowPlayingPanel
+                activeTrack={activeTrack}
+                isPlaying={isPlaying}
+                isLiked={isLiked(activeTrack.id)}
+                onToggleLike={() => toggleLike(activeTrack)}
+                lyrics={lyrics}
+                plainLyrics={plainLyrics}
+                currentProgressMs={displayCurrentTimeMs}
+                isLoadingLyrics={isLoadingSong}
+                onSeekMs={handleSeekFromLyrics}
+                onExpandLyrics={() => {
+                  setIsLyricsExpanded(false);
+                  setRightPanelMode('lyrics');
+                }}
+                onOpenQueue={() => {
+                  setIsLyricsExpanded(false);
+                  setRightPanelMode('queue');
+                }}
+                queueCount={manualQueue.length}
+                upcomingTracks={upcomingAutoTracks}
+                onSelectUpcomingTrack={handleSelectTrack}
+                onAddToQueue={handleAddToQueue}
+              />
+            </div>
+          )}
+
           {/* Right / Expandable Lyrics Theater Panel */}
           {(showLyrics || mobileView === 'lyrics') && (
             <div
@@ -1896,6 +1922,10 @@ const AuthenticatedApp: React.FC<{
                 artistName={activeTrack.artist}
                 isExpanded={isLyricsExpanded}
                 onToggleExpand={() => setIsLyricsExpanded((v) => !v)}
+                onBackToNowPlaying={() => {
+                  setIsLyricsExpanded(false);
+                  setRightPanelMode('nowplaying');
+                }}
               />
             </div>
           )}
@@ -1959,7 +1989,8 @@ const AuthenticatedApp: React.FC<{
         beatPulse={visualizerData.beatPulse}
         showLyrics={showLyrics}
         onToggleLyrics={() => {
-          setRightPanelMode((prev) => (prev === 'lyrics' ? null : 'lyrics'));
+          setIsLyricsExpanded(false);
+          setRightPanelMode((prev) => (prev === 'lyrics' ? 'nowplaying' : 'lyrics'));
           if (window.innerWidth < 1024) {
             setMobileView((prev) => (prev === 'lyrics' ? 'player' : 'lyrics'));
           }
@@ -1968,7 +1999,7 @@ const AuthenticatedApp: React.FC<{
         queueCount={manualQueue.length}
         onToggleQueue={() => {
           setIsLyricsExpanded(false);
-          setRightPanelMode((prev) => (prev === 'queue' ? null : 'queue'));
+          setRightPanelMode((prev) => (prev === 'queue' ? 'nowplaying' : 'queue'));
           if (window.innerWidth < 1024) {
             setMobileView((prev) => (prev === 'queue' ? 'player' : 'queue'));
           }
