@@ -78,8 +78,10 @@ const AuthenticatedApp: React.FC<{
   const kSavedTrackId = scopedStorageKey(authUser.email, 'kasatune_saved_track_id');
   const kSavedPlaytime = scopedStorageKey(authUser.email, 'kasatune_saved_playtime');
   const kDiscordId = scopedStorageKey(authUser.email, 'kasatune_discord_user_id');
+  const kListeningStats = scopedStorageKey(authUser.email, 'kasatune_listening_stats_v1');
 
   const [rightPanelMode, setRightPanelMode] = useState<'lyrics' | 'queue' | null>('lyrics');
+  const [isLyricsExpanded, setIsLyricsExpanded] = useState<boolean>(false);
   const showLyrics = rightPanelMode === 'lyrics';
   const showQueue = rightPanelMode === 'queue';
   const [searchFilter, setSearchFilter] = useState('');
@@ -87,7 +89,26 @@ const AuthenticatedApp: React.FC<{
   const [isLoadingLive, setIsLoadingLive] = useState<boolean>(false);
   const [homeDiscovery, setHomeDiscovery] = useState<HomeDiscoveryData | null>(null);
   const [isLoadingHome, setIsLoadingHome] = useState<boolean>(true);
+  const [homeError, setHomeError] = useState<string | null>(null);
   const [homePlaybackList, setHomePlaybackList] = useState<BackendRadioheadTrack[]>([]);
+  const [listeningStats, setListeningStats] = useState<{
+    totalSeconds: number;
+    byArtist: Record<string, number>;
+  }>(() => {
+    try {
+      const saved = localStorage.getItem(kListeningStats);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed.totalSeconds === 'number') {
+          return {
+            totalSeconds: parsed.totalSeconds,
+            byArtist: parsed.byArtist && typeof parsed.byArtist === 'object' ? parsed.byArtist : {},
+          };
+        }
+      }
+    } catch {}
+    return { totalSeconds: 0, byArtist: {} };
+  });
   const [mobileView, setMobileView] = useState<'player' | 'lyrics' | 'queue' | 'sidebar'>('player');
   const [queueToast, setQueueToast] = useState<string | null>(null);
   const [, setCacheTick] = useState(0);
@@ -511,6 +532,27 @@ const AuthenticatedApp: React.FC<{
     }
   );
 
+  // Real listening duration counter: ticks +1s only while audio is actively playing (R-17 honest telemetry)
+  useEffect(() => {
+    if (!isPlaying) return;
+    const interval = setInterval(() => {
+      const artistKey = (activeTrackRef.current?.artist || '').trim().toLowerCase();
+      setListeningStats((prev) => {
+        const next = {
+          totalSeconds: prev.totalSeconds + 1,
+          byArtist: artistKey
+            ? { ...prev.byArtist, [artistKey]: (prev.byArtist[artistKey] || 0) + 1 }
+            : prev.byArtist,
+        };
+        if (next.totalSeconds % 5 === 0) {
+          safeLocalSet(kListeningStats, JSON.stringify(next));
+        }
+        return next;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [isPlaying, kListeningStats]);
+
   // 5. Real-Time Friend Spotify Detection & Playtime Sync Hub
   const {
     playbackState: friendPlayback,
@@ -724,6 +766,7 @@ const AuthenticatedApp: React.FC<{
   // Load real-time global Home discovery (Top Songs {currentYear}, GTA VI Viral, & Random Recommendations)
   const loadHomeFeed = useCallback(async (forceRefresh: boolean = false) => {
     setIsLoadingHome(true);
+    setHomeError(null);
     try {
       const data = await fetchHomeDiscovery(forceRefresh);
       setHomeDiscovery(data);
@@ -738,6 +781,8 @@ const AuthenticatedApp: React.FC<{
           false
         );
       }
+    } catch {
+      setHomeError('Koneksi ke sumber chart sementara terganggu. Tekan Coba Lagi.');
     } finally {
       setIsLoadingHome(false);
     }
@@ -1495,7 +1540,7 @@ const AuthenticatedApp: React.FC<{
     : (activeTrack.durationMs > 0 ? activeTrack.durationMs : (audioDurationSec > 0 ? audioDurationSec * 1000 : 238000));
 
   return (
-    <div className="h-[100dvh] w-full bg-[#0B0B0C] text-[#EEDFC7] flex flex-col overflow-hidden font-sans select-none">
+    <div className="h-[100dvh] w-full bg-[#060607] text-[#F5EBDD] flex flex-col overflow-hidden font-sans select-none">
       {/* 1. Clean Top Header */}
       <Navbar
         isBackendOnline={isBackendOnline}
@@ -1536,8 +1581,8 @@ const AuthenticatedApp: React.FC<{
         }}
       />
 
-      {/* 2. Clean 3-Card Dark Matte Workspace */}
-      <main className="flex-1 flex overflow-hidden min-h-0 bg-[#0B0B0C] md:px-3 md:py-2.5 md:gap-3 relative">
+      {/* 2. Obsidian Workspace (Sidebar + Stage + Dockable/Expandable Lyrics/Queue) */}
+      <main className="flex-1 flex overflow-hidden min-h-0 bg-[#060607] md:px-3 md:py-2.5 md:gap-3 relative">
         {/* Col 1: Left Library Sidebar (Desktop) */}
         <div className="hidden md:block h-full flex-shrink-0">
           <DiscordServerRail
@@ -1559,32 +1604,39 @@ const AuthenticatedApp: React.FC<{
             }}
             isAddModalOpenExternal={isAddArtistModalOpen}
             onSetAddModalOpenExternal={setIsAddArtistModalOpen}
+            authUser={authUser}
+            onAccountLogout={() => {
+              pause();
+              flushAndLogout();
+            }}
           />
         </div>
 
-        {/* Mobile Collections View (Clean Matte Koleksi) */}
+        {/* Mobile Collections View (Clean Obsidian Koleksi with hover artwork & 44px targets) */}
         {mobileView === 'sidebar' && (
-          <div className="flex-1 md:hidden h-full overflow-y-auto overflow-x-hidden bg-[#0B0B0C] px-3.5 py-3.5 space-y-5 custom-scrollbar">
+          <div className="flex-1 md:hidden h-full overflow-y-auto overflow-x-hidden bg-[#060607] px-3.5 pt-3.5 pb-28 space-y-5 custom-scrollbar">
             {/* Logged-in Account Strip */}
-            <div className="p-2.5 rounded-xl bg-[#121213] border border-white/[0.07] flex items-center justify-between gap-2.5">
+            <div className="p-3 rounded-2xl bg-[#111114] border border-white/[0.08] flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-lg overflow-hidden bg-[#53341A] flex items-center justify-center flex-shrink-0">
+                <div className="w-10 h-10 rounded-full overflow-hidden bg-[#53341A] flex items-center justify-center flex-shrink-0">
                   {authUser.avatarUrl ? (
                     <img
                       src={authUser.avatarUrl}
                       alt={authUser.name}
+                      width={40}
+                      height={40}
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <span className="text-xs font-semibold text-[#EEDFC7] uppercase">
+                    <span className="text-xs font-semibold text-[#F5EBDD] uppercase">
                       {authUser.name.slice(0, 2)}
                     </span>
                   )}
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[#EEDFC7] truncate">{authUser.name}</p>
-                  <p className="text-[11px] text-[#9A9288] truncate">{authUser.email}</p>
+                  <p className="text-xs font-semibold text-[#F5EBDD] truncate">{authUser.name}</p>
+                  <p className="text-[11px] text-[#A69B8F] truncate">{authUser.email}</p>
                 </div>
               </div>
               <button
@@ -1593,88 +1645,92 @@ const AuthenticatedApp: React.FC<{
                   pause();
                   flushAndLogout();
                 }}
-                className="h-8 px-2.5 rounded-lg border border-white/[0.09] text-xs font-medium text-[#EEDFC7] flex items-center gap-1.5 flex-shrink-0"
+                className="h-10 px-3 rounded-xl border border-white/[0.1] text-xs font-medium text-[#F5EBDD] flex items-center gap-1.5 flex-shrink-0"
               >
-                <LogOut className="w-3.5 h-3.5 text-[#CE7F20]" />
+                <LogOut className="w-3.5 h-3.5 text-[#CE7F20]" aria-hidden="true" />
                 <span>Keluar</span>
               </button>
             </div>
 
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-lg font-bold text-[#EEDFC7] tracking-tight">Koleksi</h2>
-                <p className="text-xs text-[#9A9288]">Artis tersimpan &amp; playlist kamu</p>
+                <h2 className="text-lg font-bold text-[#F5EBDD] tracking-tight">Koleksi</h2>
+                <p className="text-xs text-[#A69B8F]">Artis tersimpan &amp; playlist kamu</p>
               </div>
               <button
+                type="button"
                 onClick={() => setIsAddArtistModalOpen(true)}
-                className="h-9 px-3.5 rounded-lg bg-[#CE7F20] text-[#0B0B0C] text-xs font-semibold flex items-center gap-1.5 flex-shrink-0"
+                className="h-10 px-3.5 rounded-xl bg-[#CE7F20] text-[#060607] text-xs font-semibold flex items-center gap-1.5 flex-shrink-0"
               >
-                <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                <Plus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
                 <span>Tambah Artis</span>
               </button>
             </div>
 
             {/* Quick Shortcut Cards: Favorit & Live Sync */}
             <div className="grid grid-cols-2 gap-2.5">
-              <div
+              <button
+                type="button"
                 onClick={() => {
                   handleSelectAlbum('favorites');
                   setMobileView('player');
                 }}
-                className={`p-3 rounded-xl border flex items-center gap-2.5 cursor-pointer ${
+                className={`p-3 rounded-2xl border flex items-center gap-2.5 text-left ${
                   activeAlbum === 'favorites'
-                    ? 'bg-[#53341A]/40 border-[#CE7F20]/50'
-                    : 'bg-[#121213] border-white/[0.07]'
+                    ? 'bg-[#53341A]/40 border-[#CE7F20]/55'
+                    : 'bg-[#111114] border-white/[0.08]'
                 }`}
               >
-                <div className="w-9 h-9 rounded-lg bg-[#19191B] flex items-center justify-center flex-shrink-0">
-                  <Heart className="w-4 h-4 text-[#CE7F20] fill-[#CE7F20]" />
+                <div className="w-10 h-10 rounded-xl bg-[#17171B] flex items-center justify-center flex-shrink-0">
+                  <Heart className="w-4 h-4 text-[#CE7F20] fill-[#CE7F20]" aria-hidden="true" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-[#EEDFC7] truncate">
+                  <p className="text-xs font-semibold text-[#F5EBDD] truncate">
                     {!customPlaylist.name || customPlaylist.name === 'Lagu Favorit Saya'
                       ? 'Favorit'
                       : customPlaylist.name}
                   </p>
-                  <p className="text-[11px] text-[#9A9288]">{likedTrackIds.length} lagu</p>
+                  <p className="text-[11px] text-[#A69B8F]">{likedTrackIds.length} lagu</p>
                 </div>
-              </div>
+              </button>
 
-              <div
+              <button
+                type="button"
                 onClick={() => {
                   handleSelectAlbum('friend');
                   setMobileView('player');
                 }}
-                className={`p-3 rounded-xl border flex items-center gap-2.5 cursor-pointer ${
+                className={`p-3 rounded-2xl border flex items-center gap-2.5 text-left ${
                   activeAlbum === 'friend'
                     ? 'bg-[#53341A]/40 border-[#607938]'
-                    : 'bg-[#121213] border-white/[0.07]'
+                    : 'bg-[#111114] border-white/[0.08]'
                 }`}
               >
-                <div className="w-9 h-9 rounded-lg bg-[#19191B] flex items-center justify-center flex-shrink-0">
-                  <Radio className="w-4 h-4 text-[#607938]" />
+                <div className="w-10 h-10 rounded-xl bg-[#17171B] flex items-center justify-center flex-shrink-0">
+                  <Radio className="w-4 h-4 text-[#607938]" aria-hidden="true" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-[#EEDFC7] truncate">Live Sync</p>
-                  <p className="text-[11px] text-[#9A9288] truncate">
+                  <p className="text-xs font-semibold text-[#F5EBDD] truncate">Live Sync</p>
+                  <p className="text-[11px] text-[#A69B8F] truncate">
                     {isFriendSyncConnected ? 'Terhubung' : 'Mode Mandiri'}
                   </p>
                 </div>
-              </div>
+              </button>
             </div>
 
             {/* Pinned Artists Section */}
             <div className="space-y-2">
-              <p className="text-[11px] font-semibold uppercase tracking-widest text-[#68625B] px-0.5">
+              <p className="text-xs font-semibold text-[#847A70] px-0.5">
                 Artis Tersimpan ({pinnedServers.length})
               </p>
 
               {pinnedServers.length === 0 ? (
-                <div className="p-6 rounded-xl bg-[#121213] border border-white/[0.07] text-center space-y-2.5">
-                  <p className="text-xs text-[#9A9288]">Belum ada artis yang disematkan.</p>
+                <div className="p-6 rounded-2xl bg-[#111114] border border-white/[0.08] text-center space-y-2.5">
+                  <p className="text-xs text-[#A69B8F]">Belum ada artis yang disematkan.</p>
                   <button
+                    type="button"
                     onClick={() => setIsAddArtistModalOpen(true)}
-                    className="h-8 px-4 rounded-lg bg-[#CE7F20] text-xs font-semibold text-[#0B0B0C]"
+                    className="h-10 px-4 rounded-xl bg-[#CE7F20] text-xs font-semibold text-[#060607]"
                   >
                     Cari Artis Sekarang
                   </button>
@@ -1684,26 +1740,31 @@ const AuthenticatedApp: React.FC<{
                   {pinnedServers.map((srv) => (
                     <div
                       key={srv.id}
-                      onClick={() => {
-                        handleSelectAlbum(srv.id, srv);
-                        setMobileView('player');
-                      }}
-                      className={`px-3 py-2.5 rounded-xl border flex items-center justify-between gap-3 cursor-pointer ${
+                      className={`group px-3 py-2 rounded-2xl border flex items-center justify-between gap-2 ${
                         activeAlbum === srv.id
-                          ? 'bg-[#53341A]/40 border-[#CE7F20]/45'
-                          : 'bg-[#121213] border-white/[0.07]'
+                          ? 'bg-[#53341A]/40 border-[#CE7F20]/50'
+                          : 'bg-[#111114] border-white/[0.08]'
                       }`}
                     >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <div className="w-10 h-10 rounded-lg overflow-hidden bg-[#19191B] border border-white/[0.07] flex-shrink-0 relative flex items-center justify-center">
-                          <span className="text-xs font-semibold text-[#9A9288] uppercase select-none">
-                            {srv.name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 3) || '♪'}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleSelectAlbum(srv.id, srv);
+                          setMobileView('player');
+                        }}
+                        className="flex items-center gap-3 min-w-0 flex-1 text-left py-0.5"
+                      >
+                        <div className="w-11 h-11 rounded-xl overflow-hidden bg-[#17171B] border border-white/[0.08] flex-shrink-0 relative flex items-center justify-center">
+                          <span className="text-xs font-semibold text-[#A69B8F] uppercase select-none">
+                            {srv.name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 3) || 'M'}
                           </span>
                           {isValidImageUrl(srv.imageUrl) && (
                             <img
                               src={srv.imageUrl}
                               alt={srv.name}
-                              className="w-full h-full object-cover absolute inset-0"
+                              width={44}
+                              height={44}
+                              className="w-full h-full object-cover absolute inset-0 kasatune-photo"
                               onError={(e) => {
                                 (e.currentTarget as HTMLElement).style.display = 'none';
                               }}
@@ -1711,21 +1772,19 @@ const AuthenticatedApp: React.FC<{
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className={`text-sm font-medium truncate ${activeAlbum === srv.id ? 'text-[#CE7F20]' : 'text-[#EEDFC7]'}`}>
+                          <p className={`text-sm font-medium truncate ${activeAlbum === srv.id ? 'text-[#CE7F20]' : 'text-[#F5EBDD]'}`}>
                             {srv.name}
                           </p>
-                          <p className="text-xs text-[#9A9288]">Artis</p>
+                          <p className="text-xs text-[#A69B8F]">Artis</p>
                         </div>
-                      </div>
+                      </button>
                       <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleTogglePinServer(srv);
-                        }}
-                        className="p-2 rounded-lg text-[#68625B] flex-shrink-0"
-                        aria-label="Hapus artis"
+                        type="button"
+                        onClick={() => handleTogglePinServer(srv)}
+                        className="w-10 h-10 rounded-xl flex items-center justify-center text-[#847A70] hover:text-[#F5EBDD] flex-shrink-0"
+                        aria-label={`Hapus ${srv.name} dari koleksi`}
                       >
-                        <X className="w-4 h-4" />
+                        <X className="w-4 h-4" aria-hidden="true" />
                       </button>
                     </div>
                   ))}
@@ -1735,14 +1794,25 @@ const AuthenticatedApp: React.FC<{
           </div>
         )}
 
-        {/* Center & Right Stage: Home / Main Showcase + Collapsible Lyrics / Queue */}
+        {/* Center & Right Stage: Home / Main Showcase + Collapsible/Expandable Lyrics / Queue */}
         <div className={`flex-1 h-full min-w-0 p-2 sm:p-2.5 md:p-0 gap-3 overflow-hidden ${mobileView === 'sidebar' ? 'hidden md:flex' : 'flex'}`}>
-          <div className={`flex-1 h-full min-w-0 ${mobileView === 'lyrics' || mobileView === 'queue' ? 'hidden lg:block' : 'block'}`}>
+          <div
+            className={`flex-1 h-full min-w-0 ${
+              mobileView === 'lyrics' || mobileView === 'queue'
+                ? 'hidden lg:block'
+                : showLyrics && isLyricsExpanded
+                ? 'hidden'
+                : 'block'
+            }`}
+          >
             {activeAlbum === 'home' ? (
               <HomeFeed
                 userName={authUser.name}
                 data={homeDiscovery}
                 isLoading={isLoadingHome}
+                errorMessage={homeError}
+                listenedSeconds={listeningStats.totalSeconds}
+                artistListeningSec={listeningStats.byArtist}
                 activeTrack={activeTrack}
                 isPlaying={isPlaying}
                 onSelectTrack={(trk, list) => {
@@ -1804,13 +1874,17 @@ const AuthenticatedApp: React.FC<{
             )}
           </div>
 
-          {/* Right Lyrics Panel */}
+          {/* Right / Expandable Lyrics Theater Panel */}
           {(showLyrics || mobileView === 'lyrics') && (
-            <div className={`h-full flex-shrink-0 ${
-              mobileView === 'lyrics'
-                ? 'w-full block lg:w-[330px] xl:w-[375px]'
-                : 'hidden lg:block lg:w-[330px] xl:w-[375px]'
-            }`}>
+            <div
+              className={`h-full flex-shrink-0 ${
+                mobileView === 'lyrics'
+                  ? 'w-full block lg:w-[340px] xl:w-[390px]'
+                  : isLyricsExpanded
+                  ? 'hidden lg:block lg:flex-1'
+                  : 'hidden lg:block lg:w-[340px] xl:w-[390px]'
+              }`}
+            >
               <DynamicLyrics
                 lyrics={lyrics}
                 plainLyrics={plainLyrics}
@@ -1819,17 +1893,22 @@ const AuthenticatedApp: React.FC<{
                 isLoading={isLoadingSong}
                 onSeek={handleSeekFromLyrics}
                 trackTitle={activeTrack.title}
+                artistName={activeTrack.artist}
+                isExpanded={isLyricsExpanded}
+                onToggleExpand={() => setIsLyricsExpanded((v) => !v)}
               />
             </div>
           )}
 
           {/* Right Queue (Antrian) Panel */}
           {(showQueue || mobileView === 'queue') && (
-            <div className={`h-full flex-shrink-0 ${
-              mobileView === 'queue'
-                ? 'w-full block lg:w-[330px] xl:w-[375px]'
-                : 'hidden lg:block lg:w-[330px] xl:w-[375px]'
-            }`}>
+            <div
+              className={`h-full flex-shrink-0 ${
+                mobileView === 'queue'
+                  ? 'w-full block lg:w-[340px] xl:w-[390px]'
+                  : 'hidden lg:block lg:w-[340px] xl:w-[390px]'
+              }`}
+            >
               <QueuePanel
                 activeTrack={activeTrack}
                 isPlaying={isPlaying}
@@ -1848,14 +1927,14 @@ const AuthenticatedApp: React.FC<{
         </div>
       </main>
 
-      {/* Subtle Matte Queue Toast */}
+      {/* Queue Feedback Toast */}
       {queueToast && (
-        <div className="fixed bottom-32 md:bottom-24 left-1/2 -translate-x-1/2 z-[60] px-3.5 py-2 rounded-lg bg-[#19191B] border border-[#CE7F20]/50 text-xs text-[#EEDFC7] max-w-[90vw] truncate pointer-events-none">
+        <div className="fixed bottom-32 md:bottom-24 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-xl bg-[#161619] border border-[#CE7F20]/55 text-xs text-[#F5EBDD] max-w-[90vw] truncate pointer-events-none shadow-xl">
           {queueToast}
         </div>
       )}
 
-      {/* 3. Studio Playback Console */}
+      {/* 3. Floating Glass Waveform Player Console */}
       <PlayerBar
         trackTitle={activeTrack.title}
         artistName={activeTrack.artist}
@@ -1888,6 +1967,7 @@ const AuthenticatedApp: React.FC<{
         showQueue={showQueue}
         queueCount={manualQueue.length}
         onToggleQueue={() => {
+          setIsLyricsExpanded(false);
           setRightPanelMode((prev) => (prev === 'queue' ? null : 'queue'));
           if (window.innerWidth < 1024) {
             setMobileView((prev) => (prev === 'queue' ? 'player' : 'queue'));
@@ -1898,9 +1978,13 @@ const AuthenticatedApp: React.FC<{
         onToggleLike={() => toggleLike(activeTrack)}
       />
 
-      {/* 3.5 Dedicated Mobile Bottom Navigation Bar (4 Clean Tabs: Beranda, Lirik, Antrian, Koleksi) */}
-      <nav className="md:hidden w-full bg-[#0B0B0C] border-t border-white/[0.07] px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] grid grid-cols-4 gap-1 flex-shrink-0 z-40">
+      {/* 3.5 Dedicated Mobile Bottom Navigation Bar (4 Clean Tabs, 44px+ tap targets) */}
+      <nav
+        aria-label="Navigasi Utama Mobile"
+        className="md:hidden w-full bg-[#0D0D0F] border-t border-white/[0.08] px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] grid grid-cols-4 gap-1 flex-shrink-0 z-40"
+      >
         <button
+          type="button"
           onClick={() => {
             if (mobileView === 'player' && activeAlbum !== 'home') {
               handleSelectAlbum('home');
@@ -1908,34 +1992,36 @@ const AuthenticatedApp: React.FC<{
               setMobileView('player');
             }
           }}
-          className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-lg ${
-            mobileView === 'player' ? 'text-[#EEDFC7]' : 'text-[#68625B]'
+          className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl ${
+            mobileView === 'player' ? 'text-[#F5EBDD]' : 'text-[#847A70]'
           }`}
         >
-          <Home className={`w-5 h-5 ${mobileView === 'player' ? 'text-[#CE7F20]' : ''}`} />
+          <Home className={`w-5 h-5 ${mobileView === 'player' ? 'text-[#CE7F20]' : ''}`} aria-hidden="true" />
           <span className="text-[10px] font-medium">Beranda</span>
         </button>
 
         <button
+          type="button"
           onClick={() => setMobileView('lyrics')}
-          className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-lg ${
-            mobileView === 'lyrics' ? 'text-[#EEDFC7]' : 'text-[#68625B]'
+          className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl ${
+            mobileView === 'lyrics' ? 'text-[#F5EBDD]' : 'text-[#847A70]'
           }`}
         >
-          <Mic2 className={`w-5 h-5 ${mobileView === 'lyrics' ? 'text-[#CE7F20]' : ''}`} />
+          <Mic2 className={`w-5 h-5 ${mobileView === 'lyrics' ? 'text-[#CE7F20]' : ''}`} aria-hidden="true" />
           <span className="text-[10px] font-medium">Lirik</span>
         </button>
 
         <button
+          type="button"
           onClick={() => setMobileView('queue')}
-          className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-lg ${
-            mobileView === 'queue' ? 'text-[#EEDFC7]' : 'text-[#68625B]'
+          className={`min-h-[44px] relative flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl ${
+            mobileView === 'queue' ? 'text-[#F5EBDD]' : 'text-[#847A70]'
           }`}
         >
           <div className="relative">
-            <ListMusic className={`w-5 h-5 ${mobileView === 'queue' ? 'text-[#CE7F20]' : ''}`} />
+            <ListMusic className={`w-5 h-5 ${mobileView === 'queue' ? 'text-[#CE7F20]' : ''}`} aria-hidden="true" />
             {manualQueue.length > 0 && (
-              <span className="absolute -top-1 -right-2.5 min-w-[14px] h-[14px] px-1 rounded-full bg-[#CE7F20] text-[#0B0B0C] text-[9px] font-bold flex items-center justify-center leading-none">
+              <span className="absolute -top-1 -right-2.5 min-w-[14px] h-[14px] px-1 rounded-full bg-[#CE7F20] text-[#060607] text-[9px] font-bold flex items-center justify-center leading-none">
                 {manualQueue.length > 9 ? '9+' : manualQueue.length}
               </span>
             )}
@@ -1944,12 +2030,13 @@ const AuthenticatedApp: React.FC<{
         </button>
 
         <button
+          type="button"
           onClick={() => setMobileView('sidebar')}
-          className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-lg ${
-            mobileView === 'sidebar' ? 'text-[#EEDFC7]' : 'text-[#68625B]'
+          className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl ${
+            mobileView === 'sidebar' ? 'text-[#F5EBDD]' : 'text-[#847A70]'
           }`}
         >
-          <Library className={`w-5 h-5 ${mobileView === 'sidebar' ? 'text-[#CE7F20]' : ''}`} />
+          <Library className={`w-5 h-5 ${mobileView === 'sidebar' ? 'text-[#CE7F20]' : ''}`} aria-hidden="true" />
           <span className="text-[10px] font-medium">Koleksi</span>
         </button>
       </nav>

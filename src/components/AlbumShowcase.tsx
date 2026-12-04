@@ -1,8 +1,9 @@
 /**
  * AlbumShowcase Component
- * Modern dark matte elegance (#0B0B0C / #121213) with #CE7F20, #EEDFC7, #607938, #53341A:
- * - Seamless artist photo gradient fading cleanly into the dark #121213 main background (desktop & mobile)
- * - Flat, minimal, zero-glow controls without noisy interactive effects
+ * Obsidian dark artist/favorites/album showcase (#111114) with:
+ * - Warm corner amber light bloom (.kasatune-amber-bloom) & seamless photo-to-canvas fade
+ * - Inside-frame hover artwork zoom (.kasatune-photo)
+ * - Accessible button rows + clearance above the floating glass PlayerBar dock
  */
 
 import React, { useState } from 'react';
@@ -139,52 +140,57 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
   };
 
   return (
-    <div className="w-full h-full bg-[#121213] rounded-xl border border-white/[0.07] flex flex-col overflow-y-auto select-none relative custom-scrollbar">
+    <div className="w-full h-full bg-[#111114] rounded-2xl border border-white/[0.08] flex flex-col overflow-y-auto overflow-x-hidden select-none relative custom-scrollbar pb-28 md:pb-24">
       {/* Friend Live Sync Panel ONLY when viewing Friend mode */}
       {isFriend && friendHeaderSlot && (
-        <div className="border-b border-white/[0.07] bg-[#101011] pt-2 flex-shrink-0">
+        <div className="border-b border-white/[0.07] bg-[#0D0D0F] pt-2 flex-shrink-0">
           {friendHeaderSlot}
         </div>
       )}
 
-      {/* 1. Seamless Artist Photo-to-Dark Background Gradient Header (Desktop & Mobile) */}
+      {/* 1. Seamless Artist Photo-to-Obsidian Background Gradient Header */}
       {isArtistView ? (
-        <div className="relative w-full min-h-[190px] sm:min-h-[250px] flex flex-col justify-end p-4 sm:p-7 overflow-hidden flex-shrink-0 bg-[#181512]">
+        <div className="group relative w-full min-h-[200px] sm:min-h-[260px] flex flex-col justify-end p-4 sm:p-7 overflow-hidden flex-shrink-0 bg-[#141210]">
           <div className="absolute inset-0 z-0">
             <img
               src={coverImage}
               alt={artistName}
-              className="w-full h-full object-cover object-center opacity-75"
+              width={900}
+              height={320}
+              fetchPriority="high"
+              className="w-full h-full object-cover object-center opacity-80 kasatune-photo"
               onError={(e) => {
                 (e.currentTarget as HTMLElement).style.display = 'none';
               }}
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#121213] via-[#121213]/65 to-black/20" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#111114] via-[#111114]/60 to-black/25" />
           </div>
 
           <div className="relative z-10 flex flex-col gap-1 max-w-3xl min-w-0">
             <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#CE7F20]">
               Artis
             </span>
-            <h1 className="text-2xl sm:text-5xl font-bold text-[#EEDFC7] tracking-tight leading-tight break-words">
+            <h1 className="text-2xl sm:text-5xl font-bold text-[#F5EBDD] tracking-tight leading-tight break-words">
               {artistName}
             </h1>
-            <p className="text-xs sm:text-sm text-[#EEDFC7]/75">
-              {monthlyListeners} &bull; {tracks.length} Lagu
+            <p className="text-xs sm:text-sm text-[#D8CCC0]">
+              {monthlyListeners} &middot; {tracks.length} Lagu
             </p>
           </div>
         </div>
       ) : isFavorites ? (
-        <div className="w-full p-4 sm:p-7 flex flex-col justify-end relative overflow-hidden flex-shrink-0 bg-gradient-to-b from-[#53341A]/55 via-[#1C1612] to-[#121213]">
+        <div className="w-full p-4 sm:p-7 flex flex-col justify-end relative overflow-hidden flex-shrink-0 bg-[#111114] kasatune-amber-bloom border-b border-white/[0.06]">
           <div className="flex flex-row items-center sm:items-end gap-4 sm:gap-5 z-10">
-            <div className="w-20 h-20 sm:w-32 sm:h-32 rounded-lg overflow-hidden bg-[#0B0B0C] border border-white/10 flex-shrink-0">
+            <div className="group w-20 h-20 sm:w-32 sm:h-32 rounded-2xl overflow-hidden bg-[#0D0D0F] border border-white/[0.1] flex-shrink-0">
               <img
                 src={
                   customPlaylist?.coverUrl ||
                   'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop&q=80'
                 }
                 alt={customPlaylist?.name || 'Favorit'}
-                className="w-full h-full object-cover"
+                width={128}
+                height={128}
+                className="w-full h-full object-cover kasatune-photo"
               />
             </div>
 
@@ -192,36 +198,38 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
               <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] text-[#CE7F20]">
                 Playlist Favorit
               </span>
-              <h1 className="text-xl sm:text-4xl font-bold text-[#EEDFC7] tracking-tight leading-tight truncate">
+              <h1 className="text-xl sm:text-4xl font-bold text-[#F5EBDD] tracking-tight leading-tight truncate">
                 {customPlaylist?.name || 'Favorit Saya'}
               </h1>
-              <p className="text-xs text-[#9A9288] truncate">
-                {customPlaylist?.description || 'Daftar lagu tersimpan'} &bull;{' '}
-                <span className="text-[#EEDFC7]">{tracks.length} lagu</span>
+              <p className="text-xs text-[#A69B8F] truncate">
+                {customPlaylist?.description || 'Daftar lagu tersimpan'} &middot;{' '}
+                <span className="text-[#F5EBDD]">{tracks.length} lagu</span>
               </p>
             </div>
           </div>
         </div>
       ) : (
-        <div className="w-full p-4 sm:p-7 flex flex-col justify-end relative overflow-hidden flex-shrink-0 bg-gradient-to-b from-[#53341A]/45 via-[#1A1613] to-[#121213]">
+        <div className="w-full p-4 sm:p-7 flex flex-col justify-end relative overflow-hidden flex-shrink-0 bg-[#111114] kasatune-amber-bloom border-b border-white/[0.06]">
           {activeAlbum === 'friend' && friendStandbyInfo?.isStandby && (
-            <div className="mb-3 px-3 py-2 rounded-lg bg-[#0B0B0C]/85 border border-white/[0.08] flex items-center gap-2 z-20">
+            <div className="mb-3 px-3 py-2 rounded-xl bg-[#0D0D0F]/90 border border-white/[0.09] flex items-center gap-2 z-20">
               <span className="w-2 h-2 rounded-full bg-[#607938] flex-shrink-0" />
-              <p className="text-xs text-[#EEDFC7] truncate">
+              <p className="text-xs text-[#F5EBDD] truncate">
                 {friendStandbyInfo.friendName} sedang Standby (Menunggu lagu diputar)
               </p>
             </div>
           )}
 
           <div className="flex flex-row items-center sm:items-end gap-4 sm:gap-5 z-10">
-            <div className="w-20 h-20 sm:w-32 sm:h-32 rounded-lg overflow-hidden bg-[#0B0B0C] border border-white/10 flex-shrink-0">
+            <div className="group w-20 h-20 sm:w-32 sm:h-32 rounded-2xl overflow-hidden bg-[#0D0D0F] border border-white/[0.1] flex-shrink-0">
               <img
                 src={coverImage}
                 alt={albumTitle}
+                width={128}
+                height={128}
                 onError={(e) => {
                   (e.currentTarget as HTMLElement).style.display = 'none';
                 }}
-                className="w-full h-full object-cover"
+                className="w-full h-full object-cover kasatune-photo"
               />
             </div>
 
@@ -229,14 +237,14 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
               <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] text-[#607938]">
                 {isFriend ? 'Live Sync' : 'Album'}
               </span>
-              <h1 className="text-xl sm:text-4xl font-bold text-[#EEDFC7] tracking-tight leading-tight truncate">
+              <h1 className="text-xl sm:text-4xl font-bold text-[#F5EBDD] tracking-tight leading-tight truncate">
                 {albumTitle}
               </h1>
-              <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#9A9288]">
-                <span className="text-[#EEDFC7] font-medium truncate">{artistName}</span>
-                <span>&bull;</span>
+              <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#A69B8F]">
+                <span className="text-[#F5EBDD] font-medium truncate">{artistName}</span>
+                <span>&middot;</span>
                 <span>{releaseYear}</span>
-                <span>&bull;</span>
+                <span>&middot;</span>
                 <span>{tracks.length} Lagu</span>
               </div>
             </div>
@@ -244,85 +252,89 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
         </div>
       )}
 
-      {/* 2. Flat Minimal Action Bar (Zero Glow / Zero Bounce) */}
-      <div className="px-4 sm:px-7 py-3 flex items-center gap-2.5 flex-shrink-0 bg-[#121213]">
+      {/* 2. Action Bar */}
+      <div className="px-4 sm:px-7 py-3.5 flex items-center gap-2.5 flex-shrink-0 bg-[#111114]">
         <button
+          type="button"
           onClick={handleMasterPlayToggle}
-          className="h-9 sm:h-10 px-4 sm:px-5 rounded-lg bg-[#CE7F20] text-[#0B0B0C] text-xs font-semibold flex items-center gap-2 cursor-pointer flex-shrink-0"
+          className="h-10 px-5 rounded-xl bg-[#CE7F20] hover:bg-[#E08E2B] text-[#060607] text-xs font-semibold flex items-center gap-2 flex-shrink-0 transition-colors"
           title={isStagePlaying ? 'Jeda Musik' : 'Putar Semua'}
         >
           {isStagePlaying ? (
-            <Pause className="w-3.5 h-3.5 fill-current stroke-current" />
+            <Pause className="w-3.5 h-3.5 fill-current stroke-current" aria-hidden="true" />
           ) : (
-            <Play className="w-3.5 h-3.5 fill-current stroke-current translate-x-0.5" />
+            <Play className="w-3.5 h-3.5 fill-current stroke-current translate-x-0.5" aria-hidden="true" />
           )}
           <span>{isStagePlaying ? 'Jeda' : 'Putar'}</span>
         </button>
 
         {onToggleShuffle && (
           <button
+            type="button"
             onClick={onToggleShuffle}
-            className={`h-9 sm:h-10 px-3.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 ${
+            className={`h-10 px-3.5 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors ${
               isShuffle
-                ? 'bg-[#607938]/20 border-[#607938] text-[#EEDFC7]'
-                : 'bg-[#19191B] border-white/[0.08] text-[#9A9288]'
+                ? 'bg-[#607938]/20 border-[#607938] text-[#F5EBDD]'
+                : 'bg-[#17171B] border-white/[0.08] text-[#A69B8F] hover:text-[#F5EBDD]'
             }`}
             title={isShuffle ? 'Acak Aktif' : 'Acak Pemutaran'}
           >
-            <Shuffle className="w-3.5 h-3.5" />
+            <Shuffle className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Acak</span>
           </button>
         )}
 
         {isArtistView && (
           <button
+            type="button"
             onClick={() => setIsFollowing((v) => !v)}
-            className={`h-9 sm:h-10 px-3.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 ${
+            className={`h-10 px-3.5 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors ${
               isFollowing
-                ? 'bg-[#607938]/20 border-[#607938] text-[#EEDFC7]'
-                : 'bg-[#19191B] border-white/[0.08] text-[#EEDFC7]'
+                ? 'bg-[#607938]/20 border-[#607938] text-[#F5EBDD]'
+                : 'bg-[#17171B] border-white/[0.08] text-[#F5EBDD] hover:border-white/20'
             }`}
           >
-            {isFollowing && <Check className="w-3.5 h-3.5 text-[#607938]" />}
+            {isFollowing && <Check className="w-3.5 h-3.5 text-[#607938]" aria-hidden="true" />}
             <span>{isFollowing ? 'Mengikuti' : 'Ikuti'}</span>
           </button>
         )}
 
         {isFavorites && onOpenEditModal && (
           <button
+            type="button"
             onClick={onOpenEditModal}
-            className="h-9 sm:h-10 px-3.5 rounded-lg bg-[#19191B] border border-white/[0.08] text-[#EEDFC7] flex items-center gap-1.5 text-xs font-medium"
+            className="h-10 px-3.5 rounded-xl bg-[#17171B] border border-white/[0.08] hover:border-[#CE7F20]/40 text-[#F5EBDD] flex items-center gap-1.5 text-xs font-medium transition-colors"
             title="Edit rincian playlist"
           >
-            <Pencil className="w-3.5 h-3.5 text-[#CE7F20]" />
+            <Pencil className="w-3.5 h-3.5 text-[#CE7F20]" aria-hidden="true" />
             <span>Edit</span>
           </button>
         )}
       </div>
 
-      {/* 3. Clean Minimal Tracklist */}
-      <div className="px-2.5 sm:px-7 pb-6 pt-1 flex-1 flex flex-col bg-[#121213]">
+      {/* 3. Tracklist */}
+      <div className="px-2.5 sm:px-7 pb-6 pt-1 flex-1 flex flex-col bg-[#111114]">
         <div className="flex items-center justify-between px-2 pb-2 mb-1 border-b border-white/[0.06]">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#9A9288]">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#A69B8F]">
             {isArtistView ? 'Populer' : 'Daftar Lagu'}
           </h2>
           {tracks.length > 0 && (
-            <span className="text-[11px] font-mono text-[#68625B]">
+            <span className="text-[11px] font-mono tabular-nums text-[#847A70]">
               {tracks.length} lagu
             </span>
           )}
         </div>
 
         {isFavorites && tracks.length === 0 ? (
-          <div className="flex-1 flex flex-col items-center justify-center py-12 text-center text-[#9A9288]">
-            <Heart className="w-7 h-7 text-[#CE7F20] mb-3" />
-            <h3 className="text-sm font-semibold text-[#EEDFC7] mb-1">Belum Ada Lagu Favorit</h3>
-            <p className="text-xs text-[#68625B] max-w-xs">
+          <div className="flex-1 flex flex-col items-center justify-center py-12 text-center text-[#A69B8F]">
+            <Heart className="w-7 h-7 text-[#CE7F20] mb-3" aria-hidden="true" />
+            <h3 className="text-sm font-semibold text-[#F5EBDD] mb-1">Belum Ada Lagu Favorit</h3>
+            <p className="text-xs text-[#847A70] max-w-xs">
               Ketuk ikon hati pada lagu apa saja untuk menyimpannya di sini.
             </p>
           </div>
         ) : tracks.length === 0 ? (
-          <div className="flex-1 flex flex-col items-center justify-center py-12 text-center text-[#68625B]">
+          <div className="flex-1 flex flex-col items-center justify-center py-12 text-center text-[#847A70]">
             <p className="text-xs">Memuat daftar lagu...</p>
           </div>
         ) : (
@@ -335,98 +347,99 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
               return (
                 <div
                   key={t.id}
-                  onClick={() => {
-                    if (isActive) {
-                      onTogglePlay();
-                    } else {
-                      onSelectTrack(t);
-                    }
-                  }}
-                  className={`grid grid-cols-[22px_1fr_auto_auto_auto] md:grid-cols-[28px_5fr_2.5fr_34px_34px_auto] gap-2 sm:gap-3.5 px-2 sm:px-3 py-2.5 rounded-lg text-sm items-center cursor-pointer ${
+                  className={`group flex items-center gap-2 sm:gap-3.5 px-2 sm:px-3 py-2 rounded-xl text-sm transition-colors ${
                     isActive
-                      ? 'bg-[#53341A]/35 text-[#EEDFC7]'
-                      : 'text-[#9A9288]'
+                      ? 'bg-[#53341A]/35 text-[#F5EBDD]'
+                      : 'hover:bg-white/[0.04] text-[#A69B8F]'
                   }`}
                 >
-                  <div className="w-6 h-6 flex items-center justify-center flex-shrink-0">
-                    {isActive ? (
-                      isPlaying ? (
-                        <Volume2 className="w-4 h-4 text-[#CE7F20]" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isActive) {
+                        onTogglePlay();
+                      } else {
+                        onSelectTrack(t);
+                      }
+                    }}
+                    className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1 text-left py-0.5"
+                  >
+                    <div className="w-6 h-6 flex items-center justify-center flex-shrink-0">
+                      {isActive ? (
+                        isPlaying ? (
+                          <Volume2 className="w-4 h-4 text-[#CE7F20]" aria-hidden="true" />
+                        ) : (
+                          <Play className="w-3.5 h-3.5 text-[#CE7F20] fill-current translate-x-0.5" aria-hidden="true" />
+                        )
                       ) : (
-                        <Play className="w-3.5 h-3.5 text-[#CE7F20] fill-current translate-x-0.5" />
-                      )
-                    ) : (
-                      <span className="text-xs font-mono text-[#68625B]">
-                        {String(index + 1).padStart(2, '0')}
-                      </span>
-                    )}
-                  </div>
+                        <span className="text-xs font-mono tabular-nums text-[#847A70]">
+                          {String(index + 1).padStart(2, '0')}
+                        </span>
+                      )}
+                    </div>
 
-                  <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded overflow-hidden flex-shrink-0 bg-[#19191B] border border-white/[0.06]">
+                    <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 bg-[#17171B] border border-white/[0.07]">
                       <img
                         src={t.coverUrl}
                         alt={t.title}
+                        width={40}
+                        height={40}
                         onError={(e) => {
                           (e.currentTarget as HTMLElement).style.display = 'none';
                         }}
-                        className="w-full h-full object-cover block"
+                        className="w-full h-full object-cover block kasatune-photo"
                       />
                     </div>
 
-                    <div className="flex flex-col min-w-0">
+                    <div className="flex flex-col min-w-0 flex-1">
                       <span
                         className={`truncate text-sm leading-tight ${
-                          isActive ? 'text-[#CE7F20] font-semibold' : 'text-[#EEDFC7] font-medium'
+                          isActive ? 'text-[#CE7F20] font-semibold' : 'text-[#F5EBDD] font-medium'
                         }`}
                       >
                         {t.title}
                       </span>
-                      <span className="text-xs text-[#9A9288] truncate pt-0.5">
+                      <span className="text-xs text-[#A69B8F] truncate pt-0.5">
                         {t.artist}
                       </span>
                     </div>
-                  </div>
+                  </button>
 
-                  <div className="hidden md:block text-[11px] font-mono text-[#68625B] truncate">
+                  <div className="hidden md:block text-[11px] font-mono tabular-nums text-[#847A70] truncate max-w-[110px]">
                     {streamsFormatted}
                   </div>
 
-                  <div className="flex items-center justify-center">
+                  <div className="flex items-center gap-1 flex-shrink-0">
                     {onAddToQueue && (
                       <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onAddToQueue(t);
-                        }}
-                        className="p-1.5 rounded text-[#68625B]"
+                        type="button"
+                        onClick={() => onAddToQueue(t)}
+                        className="w-9 h-9 rounded-lg flex items-center justify-center text-[#847A70] hover:text-[#F5EBDD] hover:bg-white/[0.06] transition-colors"
                         title="Tambah ke antrian"
-                        aria-label="Tambah ke antrian"
+                        aria-label={`Tambah ${t.title} ke antrian`}
                       >
-                        <ListPlus className="w-4 h-4" />
+                        <ListPlus className="w-4 h-4" aria-hidden="true" />
                       </button>
                     )}
-                  </div>
 
-                  <div className="flex items-center justify-center">
                     <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onToggleLikeTrack?.(t);
-                      }}
-                      className={`p-1.5 rounded ${
-                        isLiked ? 'text-[#CE7F20]' : 'text-[#68625B]'
+                      type="button"
+                      onClick={() => onToggleLikeTrack?.(t)}
+                      className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${
+                        isLiked
+                          ? 'text-[#CE7F20]'
+                          : 'text-[#847A70] hover:text-[#F5EBDD] hover:bg-white/[0.06]'
                       }`}
                       title={isLiked ? 'Hapus dari favorit' : 'Simpan ke favorit'}
-                      aria-label="Favorit"
+                      aria-label={isLiked ? `Hapus ${t.title} dari favorit` : `Simpan ${t.title} ke favorit`}
                     >
-                      <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#CE7F20]' : ''}`} />
+                      <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#CE7F20]' : ''}`} aria-hidden="true" />
                     </button>
-                  </div>
 
-                  <span className="text-xs font-mono text-[#68625B] text-right min-w-[34px]">
-                    {formatDuration(t.durationMs)}
-                  </span>
+                    <span className="text-xs font-mono tabular-nums text-[#847A70] text-right min-w-[36px] pr-1">
+                      {formatDuration(t.durationMs)}
+                    </span>
+                  </div>
                 </div>
               );
             })}

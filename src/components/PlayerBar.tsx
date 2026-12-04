@@ -1,11 +1,13 @@
 /**
  * PlayerBar Component
- * Modern dark matte player (#0B0B0C / #121213) with #CE7F20, #EEDFC7, #607938, #53341A:
- * - Mobile (< md): Flat mini-player + clean opaque Now Playing Sheet (zero glow)
- * - Desktop (>= md): Clean matte studio dock with #CE7F20 transport & scrubber
+ * Floating dark frosted glass capsule dock inspired by Kasatune DESIGN.md:
+ * - Desktop (>= md): Centered/anchored floating glass capsule (.kasatune-glass-dock) featuring
+ *   cover art + artist/title stack, orange Play/Pause circle, scrubbable multi-bar waveform,
+ *   real-time duration readout, and queue/lyrics/volume controls.
+ * - Mobile (< md): Floating frosted glass mini-capsule + Full-Screen Now Playing Sheet with 44px+ tap targets.
  */
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Play,
   Pause,
@@ -55,6 +57,23 @@ interface PlayerBarProps {
   onToggleLike?: () => void;
 }
 
+function buildWaveformPattern(seedStr: string, count = 34): number[] {
+  let seed = 2166136261;
+  for (let i = 0; i < seedStr.length; i++) {
+    seed ^= seedStr.charCodeAt(i);
+    seed = Math.imul(seed, 16777619);
+  }
+  const bars: number[] = [];
+  for (let i = 0; i < count; i++) {
+    seed = Math.imul(seed ^ (i + 17), 1664525) + 1013904223;
+    const norm = ((seed >>> 0) % 100) / 100;
+    const envelope = Math.sin((i / (count - 1)) * Math.PI);
+    const height = Math.round(28 + (norm * 54 + envelope * 18));
+    bars.push(Math.max(24, Math.min(100, height)));
+  }
+  return bars;
+}
+
 export const PlayerBar: React.FC<PlayerBarProps> = ({
   trackTitle,
   artistName,
@@ -73,6 +92,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
   volume,
   onVolumeChange,
   onSeek,
+  beatPulse = 0,
   showLyrics,
   onToggleLyrics,
   showQueue = false,
@@ -87,81 +107,91 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
   const safeDuration = durationSec > 0 ? durationSec : 238;
   const progressRatio = Math.max(0, Math.min(1, currentTimeSec / safeDuration));
 
-  const handleTimelineClick = (e: React.MouseEvent<HTMLDivElement>) => {
+  const waveBars = useMemo(
+    () => buildWaveformPattern(`${trackTitle}::${artistName}`, 34),
+    [trackTitle, artistName]
+  );
+
+  const handleWaveformClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const clickX = e.clientX - rect.left;
     const ratio = Math.max(0, Math.min(1, clickX / rect.width));
     onSeek(ratio * safeDuration);
   };
 
+  const handleSliderKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      onSeek(Math.min(safeDuration, currentTimeSec + 5));
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      onSeek(Math.max(0, currentTimeSec - 5));
+    }
+  };
+
   return (
     <>
-      {/* MOBILE: Flat Matte Mini-Player */}
-      <div className="md:hidden px-2.5 pt-1.5 pb-1 bg-[#0B0B0C] flex-shrink-0 z-40">
-        <div
-          role="button"
-          tabIndex={0}
-          aria-label="Buka pemutar layar penuh"
-          onClick={() => setIsMobileSheetOpen(true)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setIsMobileSheetOpen(true);
-            }
-          }}
-          className="relative rounded-xl border border-white/[0.08] overflow-hidden cursor-pointer bg-[#171719]"
-        >
-          <div className="px-2.5 py-2 flex items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-              <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 bg-[#0B0B0C] border border-white/[0.08]">
+      {/* MOBILE: Floating Glass Mini-Player hovering above bottom nav */}
+      <div className="md:hidden fixed left-3 right-3 bottom-[64px] z-40 pointer-events-none">
+        <div className="pointer-events-auto kasatune-glass-dock rounded-2xl overflow-hidden">
+          <div className="px-2.5 py-2 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setIsMobileSheetOpen(true)}
+              aria-label={`Buka pemutar layar penuh untuk ${trackTitle}`}
+              className="flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-lg group"
+            >
+              <div className="w-11 h-11 rounded-lg overflow-hidden flex-shrink-0 bg-[#0D0D0F] border border-white/[0.1] relative">
                 {albumImageUrl && (
                   <img
                     src={albumImageUrl}
                     alt={trackTitle}
+                    width={44}
+                    height={44}
                     referrerPolicy="no-referrer"
                     onError={(e) => {
                       (e.currentTarget as HTMLElement).style.display = 'none';
                     }}
-                    className="w-full h-full object-cover block"
+                    className="w-full h-full object-cover block kasatune-photo"
                   />
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-[13px] font-semibold text-[#EEDFC7] truncate leading-tight">
-                  {trackTitle}
-                </p>
-                <p className="text-[11px] text-[#9A9288] truncate leading-tight mt-0.5">
+                <p className="text-[11px] text-[#A69B8F] truncate leading-tight">
                   {artistName}
                 </p>
+                <p className="text-[13px] font-semibold text-[#F5EBDD] truncate leading-tight mt-0.5">
+                  {trackTitle}
+                </p>
               </div>
-            </div>
+            </button>
 
             <div className="flex items-center gap-1 flex-shrink-0">
+              <span className="text-[10px] font-mono tabular-nums text-[#A69B8F] pr-1">
+                {formatTime(currentTimeSec * 1000)}
+              </span>
+
               <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleLike?.();
-                }}
-                className={`p-2 rounded-lg ${
-                  isLiked ? 'text-[#CE7F20]' : 'text-[#9A9288]'
+                type="button"
+                onClick={onToggleLike}
+                className={`w-11 h-11 rounded-xl flex items-center justify-center transition-colors ${
+                  isLiked ? 'text-[#CE7F20]' : 'text-[#A69B8F] hover:text-[#F5EBDD]'
                 }`}
-                aria-label="Favorit"
+                aria-label={isLiked ? 'Hapus dari favorit' : 'Simpan ke favorit'}
               >
-                <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#CE7F20]' : ''}`} />
+                <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#CE7F20]' : ''}`} aria-hidden="true" />
               </button>
 
               <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onTogglePlay();
-                }}
-                className="w-9 h-9 rounded-lg bg-[#CE7F20] text-[#0B0B0C] flex items-center justify-center"
-                aria-label={isPlaying ? 'Jeda' : 'Putar'}
+                type="button"
+                onClick={onTogglePlay}
+                className="w-11 h-11 rounded-full bg-[#CE7F20] hover:bg-[#E08E2B] text-[#060607] flex items-center justify-center transition-colors"
+                aria-label={isPlaying ? 'Jeda lagu' : 'Putar lagu'}
               >
                 {isPlaying ? (
-                  <Pause className="w-4 h-4 fill-current stroke-current" />
+                  <Pause className="w-4 h-4 fill-current stroke-current" aria-hidden="true" />
                 ) : (
-                  <Play className="w-4 h-4 fill-current stroke-current translate-x-0.5" />
+                  <Play className="w-4 h-4 fill-current stroke-current translate-x-0.5" aria-hidden="true" />
                 )}
               </button>
             </div>
@@ -169,36 +199,32 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
 
           <div className="w-full h-[2.5px] bg-white/[0.08]">
             <div
-              className="h-full bg-[#CE7F20]"
+              className="h-full bg-[#CE7F20] transition-[width] duration-150"
               style={{ width: `${progressRatio * 100}%` }}
             />
           </div>
         </div>
       </div>
 
-      {/* MOBILE: Clean Dark Matte Full-Screen Now Playing Sheet */}
+      {/* MOBILE: Full-Screen Dark Obsidian Now Playing Sheet with Amber Bloom */}
       {isMobileSheetOpen && (
-        <div
-          className="md:hidden fixed inset-0 z-[80] bg-[#0B0B0C] flex flex-col justify-between px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] select-none overflow-y-auto"
-          style={{
-            backgroundImage: 'linear-gradient(180deg, rgba(83, 52, 26, 0.45) 0%, #121213 46%, #0B0B0C 100%)',
-          }}
-        >
+        <div className="md:hidden fixed inset-0 z-[80] bg-[#060607] kasatune-amber-bloom flex flex-col justify-between px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] select-none overflow-y-auto">
           {/* Sheet Top Bar */}
           <div className="flex items-center justify-between gap-3 pt-1">
             <button
+              type="button"
               onClick={() => setIsMobileSheetOpen(false)}
-              className="w-9 h-9 rounded-lg bg-[#171719] border border-white/[0.08] flex items-center justify-center text-[#EEDFC7]"
-              aria-label="Tutup pemutar"
+              className="w-11 h-11 rounded-xl bg-[#111114] border border-white/[0.09] flex items-center justify-center text-[#F5EBDD] hover:border-[#CE7F20]/40"
+              aria-label="Tutup pemutar layar penuh"
             >
-              <ChevronDown className="w-5 h-5" />
+              <ChevronDown className="w-5 h-5" aria-hidden="true" />
             </button>
 
             <div className="min-w-0 flex-1 text-center">
               <p className="text-[10px] uppercase tracking-[0.14em] text-[#CE7F20] font-semibold">
                 Sedang Diputar
               </p>
-              <p className="text-xs font-medium text-[#EEDFC7] truncate">
+              <p className="text-xs font-medium text-[#F5EBDD] truncate mt-0.5">
                 {albumName || artistName}
               </p>
             </div>
@@ -206,309 +232,369 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             <div className="flex items-center gap-1.5 flex-shrink-0">
               {onToggleQueue && (
                 <button
+                  type="button"
                   onClick={() => {
                     setIsMobileSheetOpen(false);
                     onToggleQueue();
                   }}
-                  className="h-9 px-2.5 rounded-lg bg-[#171719] border border-white/[0.08] text-xs font-medium text-[#EEDFC7] flex items-center gap-1"
-                  aria-label="Antrian"
+                  className="h-11 px-3 rounded-xl bg-[#111114] border border-white/[0.09] text-xs font-medium text-[#F5EBDD] flex items-center gap-1.5"
+                  aria-label="Buka antrian"
                 >
-                  <ListMusic className="w-3.5 h-3.5 text-[#CE7F20]" />
+                  <ListMusic className="w-4 h-4 text-[#CE7F20]" aria-hidden="true" />
                   {queueCount > 0 && <span className="text-[11px] font-mono">{queueCount}</span>}
                 </button>
               )}
 
               <button
+                type="button"
                 onClick={() => {
                   setIsMobileSheetOpen(false);
                   onToggleLyrics();
                 }}
-                className="h-9 px-2.5 rounded-lg bg-[#171719] border border-white/[0.08] text-xs font-medium text-[#EEDFC7] flex items-center gap-1.5"
+                className="h-11 px-3 rounded-xl bg-[#111114] border border-white/[0.09] text-xs font-medium text-[#F5EBDD] flex items-center gap-1.5"
+                aria-label="Buka lirik"
               >
-                <Mic2 className="w-3.5 h-3.5 text-[#CE7F20]" />
+                <Mic2 className="w-4 h-4 text-[#CE7F20]" aria-hidden="true" />
                 <span>Lirik</span>
               </button>
             </div>
           </div>
 
-          {/* Centered Large Artwork */}
-          <div className="flex-1 flex items-center justify-center py-5 min-h-0">
-            <div className="w-full max-w-[300px] max-h-[38dvh] aspect-square rounded-2xl overflow-hidden bg-[#171719] border border-white/[0.08]">
+          {/* Centered Large Artwork with subtle hover zoom */}
+          <div className="flex-1 flex items-center justify-center py-4 min-h-0">
+            <div className="group w-full max-w-[300px] max-h-[38dvh] aspect-square rounded-2xl overflow-hidden bg-[#111114] border border-white/[0.1] shadow-[0_24px_60px_rgba(0,0,0,0.65)]">
               {albumImageUrl && (
                 <img
                   src={albumImageUrl}
                   alt={trackTitle}
+                  width={300}
+                  height={300}
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover block"
+                  className="w-full h-full object-cover block kasatune-photo"
                 />
               )}
             </div>
           </div>
 
-          {/* Track Meta + Touch Scrubber + Flat Controls */}
+          {/* Track Meta + Waveform Scrubber + Controls */}
           <div className="space-y-5 pb-2">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <h2 className="text-xl font-bold text-[#EEDFC7] truncate leading-tight">
+                <h2 className="text-xl font-bold text-[#F5EBDD] truncate leading-tight">
                   {trackTitle}
                 </h2>
-                <p className="text-sm text-[#9A9288] truncate mt-0.5">
+                <p className="text-sm text-[#A69B8F] truncate mt-0.5">
                   {artistName}
                 </p>
               </div>
               <button
+                type="button"
                 onClick={onToggleLike}
-                className={`p-2.5 rounded-lg flex-shrink-0 ${
-                  isLiked ? 'text-[#CE7F20]' : 'text-[#9A9288]'
+                className={`w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 ${
+                  isLiked ? 'text-[#CE7F20]' : 'text-[#A69B8F] hover:text-[#F5EBDD]'
                 }`}
-                aria-label="Simpan favorit"
+                aria-label="Simpan ke favorit"
               >
-                <Heart className={`w-6 h-6 ${isLiked ? 'fill-[#CE7F20]' : ''}`} />
+                <Heart className={`w-6 h-6 ${isLiked ? 'fill-[#CE7F20]' : ''}`} aria-hidden="true" />
               </button>
             </div>
 
-            <div className="space-y-1.5">
-              <div className="relative w-full h-5 flex items-center">
-                <div className="w-full h-1.5 bg-white/15 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-[#CE7F20] rounded-full"
-                    style={{ width: `${progressRatio * 100}%` }}
-                  />
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={safeDuration}
-                  step={0.5}
-                  value={Math.min(safeDuration, currentTimeSec)}
-                  onChange={(e) => onSeek(parseFloat(e.target.value))}
-                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                  aria-label="Posisi lagu"
-                />
+            <div className="space-y-2">
+              <div
+                role="slider"
+                tabIndex={0}
+                aria-label="Posisi pemutaran lagu"
+                aria-valuemin={0}
+                aria-valuemax={Math.round(safeDuration)}
+                aria-valuenow={Math.round(currentTimeSec)}
+                onClick={handleWaveformClick}
+                onKeyDown={handleSliderKeyDown}
+                className="w-full h-10 flex items-center gap-[3px] cursor-pointer py-1"
+              >
+                {waveBars.map((barHeight, idx) => {
+                  const barRatio = (idx + 0.5) / waveBars.length;
+                  const isFilled = barRatio <= progressRatio;
+                  return (
+                    <span
+                      key={idx}
+                      className={`flex-1 rounded-full transition-colors duration-150 ${
+                        isFilled ? 'bg-[#CE7F20]' : 'bg-white/[0.18]'
+                      }`}
+                      style={{ height: `${barHeight}%` }}
+                    />
+                  );
+                })}
               </div>
-              <div className="flex items-center justify-between text-[11px] font-mono text-[#68625B]">
-                <span className="text-[#EEDFC7]">{formatTime(currentTimeSec * 1000)}</span>
+              <div className="flex items-center justify-between text-xs font-mono tabular-nums text-[#847A70]">
+                <span className="text-[#F5EBDD]">{formatTime(currentTimeSec * 1000)}</span>
                 <span>{formatTime(safeDuration * 1000)}</span>
               </div>
             </div>
 
             <div className="flex items-center justify-between px-1">
               <button
+                type="button"
                 onClick={onToggleShuffle}
-                className={`p-2.5 rounded-lg ${
-                  isShuffle ? 'text-[#607938] bg-[#607938]/20' : 'text-[#9A9288]'
+                className={`w-11 h-11 rounded-xl flex items-center justify-center ${
+                  isShuffle ? 'text-[#CE7F20] bg-[#CE7F20]/15' : 'text-[#A69B8F]'
                 }`}
-                aria-label="Acak"
+                aria-label="Acak pemutaran"
               >
-                <Shuffle className="w-5 h-5" />
+                <Shuffle className="w-5 h-5" aria-hidden="true" />
               </button>
 
               <button
+                type="button"
                 onClick={onPrevTrack}
-                className="p-2.5 text-[#EEDFC7]"
-                aria-label="Sebelumnya"
+                className="w-12 h-12 rounded-xl flex items-center justify-center text-[#F5EBDD]"
+                aria-label="Lagu sebelumnya"
               >
-                <SkipBack className="w-7 h-7 fill-current" />
+                <SkipBack className="w-7 h-7 fill-current" aria-hidden="true" />
               </button>
 
               <button
+                type="button"
                 onClick={onTogglePlay}
-                className="w-[60px] h-[60px] rounded-xl bg-[#CE7F20] text-[#0B0B0C] flex items-center justify-center"
-                aria-label={isPlaying ? 'Jeda' : 'Putar'}
+                className="w-16 h-16 rounded-full bg-[#CE7F20] hover:bg-[#E08E2B] text-[#060607] flex items-center justify-center shadow-[0_0_24px_rgba(206,127,32,0.38)]"
+                aria-label={isPlaying ? 'Jeda lagu' : 'Putar lagu'}
               >
                 {isPlaying ? (
-                  <Pause className="w-7 h-7 fill-current stroke-current" />
+                  <Pause className="w-7 h-7 fill-current stroke-current" aria-hidden="true" />
                 ) : (
-                  <Play className="w-7 h-7 fill-current stroke-current translate-x-0.5" />
+                  <Play className="w-7 h-7 fill-current stroke-current translate-x-0.5" aria-hidden="true" />
                 )}
               </button>
 
               <button
+                type="button"
                 onClick={onNextTrack}
-                className="p-2.5 text-[#EEDFC7]"
-                aria-label="Selanjutnya"
+                className="w-12 h-12 rounded-xl flex items-center justify-center text-[#F5EBDD]"
+                aria-label="Lagu selanjutnya"
               >
-                <SkipForward className="w-7 h-7 fill-current" />
+                <SkipForward className="w-7 h-7 fill-current" aria-hidden="true" />
               </button>
 
               <button
+                type="button"
                 onClick={onToggleRepeat}
-                className={`p-2.5 rounded-lg ${
-                  isRepeat ? 'text-[#607938] bg-[#607938]/20' : 'text-[#9A9288]'
+                className={`w-11 h-11 rounded-xl flex items-center justify-center ${
+                  isRepeat ? 'text-[#CE7F20] bg-[#CE7F20]/15' : 'text-[#A69B8F]'
                 }`}
-                aria-label="Ulangi"
+                aria-label="Ulangi lagu"
               >
-                <Repeat className="w-5 h-5" />
+                <Repeat className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* DESKTOP: Clean Dark Matte Console Bar */}
-      <div className="hidden md:block px-3 pb-3 pt-0.5 bg-[#0B0B0C] flex-shrink-0 z-50 select-none">
-        <footer className="h-[72px] w-full bg-[#121213] border border-white/[0.07] rounded-xl px-4 flex items-center justify-between gap-5">
-          {/* Left: Now Playing Track */}
-          <div
-            onClick={onOpenPlayer}
-            className="flex items-center gap-3 min-w-[200px] max-w-[290px] cursor-pointer"
-            title="Buka Layar Pemutar"
-          >
-            {albumImageUrl && (
-              <div className="w-12 h-12 min-w-[48px] min-h-[48px] rounded-lg overflow-hidden flex-shrink-0 bg-[#19191B] border border-white/[0.07]">
-                <img
-                  src={albumImageUrl}
-                  alt={trackTitle}
-                  referrerPolicy="no-referrer"
-                  onError={(e) => {
-                    (e.currentTarget as HTMLElement).style.display = 'none';
-                  }}
-                  className="w-full h-full object-cover block"
-                />
-              </div>
-            )}
-            <div className="min-w-0 flex flex-col justify-center">
-              <span className="text-sm font-semibold text-[#EEDFC7] truncate">
-                {trackTitle}
-              </span>
-              <span className="text-[11px] text-[#9A9288] truncate">
-                {artistName}
-              </span>
-            </div>
+      {/* DESKTOP (>= md): Floating Frosted Glass Capsule Waveform Dock (Single-Focus Glass Surface, R-10) */}
+      <div className="hidden md:flex fixed left-0 right-0 bottom-3.5 px-4 justify-center pointer-events-none z-50 select-none">
+        <footer className="pointer-events-auto kasatune-glass-dock w-full max-w-[1040px] h-[64px] rounded-full px-3.5 lg:px-5 flex items-center justify-between gap-3 lg:gap-5">
+          {/* Left: Compact Cover + Artist Top Line + Title Bottom Line */}
+          <div className="flex items-center gap-2.5 min-w-[175px] max-w-[235px]">
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleLike?.();
-              }}
-              className={`p-1.5 ml-0.5 rounded ${
-                isLiked ? 'text-[#CE7F20]' : 'text-[#68625B]'
+              type="button"
+              onClick={onOpenPlayer}
+              className="group flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-full pr-1"
+              title="Kembali ke panggung pemutar"
+            >
+              <div className="w-10 h-10 rounded-xl overflow-hidden flex-shrink-0 bg-[#0D0D0F] border border-white/[0.1]">
+                {albumImageUrl && (
+                  <img
+                    src={albumImageUrl}
+                    alt={trackTitle}
+                    width={40}
+                    height={40}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLElement).style.display = 'none';
+                    }}
+                    className="w-full h-full object-cover block kasatune-photo"
+                  />
+                )}
+              </div>
+              <div className="min-w-0 flex flex-col justify-center">
+                <span className="text-[11px] text-[#A69B8F] truncate leading-tight">
+                  {artistName}
+                </span>
+                <span className="text-[13px] font-semibold text-[#F5EBDD] truncate leading-tight mt-0.5">
+                  {trackTitle}
+                </span>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleLike}
+              className={`p-1.5 rounded-full transition-colors flex-shrink-0 ${
+                isLiked
+                  ? 'text-[#CE7F20]'
+                  : 'text-[#847A70] hover:text-[#F5EBDD]'
               }`}
               title={isLiked ? 'Hapus dari favorit' : 'Simpan ke favorit'}
+              aria-label={isLiked ? 'Hapus dari favorit' : 'Simpan ke favorit'}
             >
-              <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#CE7F20]' : ''}`} />
+              <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#CE7F20]' : ''}`} aria-hidden="true" />
             </button>
           </div>
 
-          {/* Center: Flat Transport & Scrubber */}
-          <div className="flex-1 max-w-xl flex flex-col items-center gap-1.5">
-            <div className="flex items-center gap-3.5">
+          {/* Center: Transport + Scrubbable Waveform Bar + Elapsed Duration */}
+          <div className="flex-1 max-w-[490px] flex items-center gap-3">
+            <div className="flex items-center gap-1 flex-shrink-0">
               <button
-                onClick={onToggleShuffle}
-                className={`p-1.5 rounded ${
-                  isShuffle ? 'text-[#607938] bg-[#607938]/20' : 'text-[#9A9288]'
-                }`}
-                title="Acak"
-              >
-                <Shuffle className="w-3.5 h-3.5" />
-              </button>
-
-              <button
+                type="button"
                 onClick={onPrevTrack}
-                className="p-1.5 text-[#EEDFC7]"
-                title="Sebelumnya"
+                className="p-1.5 rounded-full text-[#F5EBDD]/80 hover:text-[#F5EBDD] hover:bg-white/[0.06] transition-colors"
+                title="Lagu sebelumnya"
+                aria-label="Lagu sebelumnya"
               >
-                <SkipBack className="w-4 h-4 fill-current" />
+                <SkipBack className="w-4 h-4 fill-current" aria-hidden="true" />
               </button>
 
               <button
+                type="button"
                 onClick={onTogglePlay}
-                className="w-9 h-9 rounded-lg bg-[#CE7F20] text-[#0B0B0C] flex items-center justify-center focus:outline-none"
+                className="w-9 h-9 rounded-full bg-[#CE7F20] hover:bg-[#E08E2B] text-[#060607] flex items-center justify-center transition-all shadow-[0_0_20px_rgba(206,127,32,0.38)]"
+                style={
+                  isPlaying && beatPulse > 0.1
+                    ? { transform: `scale(${1 + beatPulse * 0.05})` }
+                    : undefined
+                }
                 title={isPlaying ? 'Jeda (Spasi)' : 'Putar (Spasi)'}
+                aria-label={isPlaying ? 'Jeda lagu' : 'Putar lagu'}
               >
                 {isPlaying ? (
-                  <Pause className="w-4 h-4 fill-current stroke-current" />
+                  <Pause className="w-4 h-4 fill-current stroke-current" aria-hidden="true" />
                 ) : (
-                  <Play className="w-4 h-4 fill-current stroke-current translate-x-0.5" />
+                  <Play className="w-4 h-4 fill-current stroke-current translate-x-0.5" aria-hidden="true" />
                 )}
               </button>
 
               <button
+                type="button"
                 onClick={onNextTrack}
-                className="p-1.5 text-[#EEDFC7]"
-                title="Selanjutnya"
+                className="p-1.5 rounded-full text-[#F5EBDD]/80 hover:text-[#F5EBDD] hover:bg-white/[0.06] transition-colors"
+                title="Lagu selanjutnya"
+                aria-label="Lagu selanjutnya"
               >
-                <SkipForward className="w-4 h-4 fill-current" />
-              </button>
-
-              <button
-                onClick={onToggleRepeat}
-                className={`p-1.5 rounded ${
-                  isRepeat ? 'text-[#607938] bg-[#607938]/20' : 'text-[#9A9288]'
-                }`}
-                title="Ulangi"
-              >
-                <Repeat className="w-3.5 h-3.5" />
+                <SkipForward className="w-4 h-4 fill-current" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="w-full flex items-center gap-2.5 text-[11px] font-mono text-[#68625B]">
-              <span className="min-w-[34px] text-right text-[#EEDFC7]">
-                {formatTime(currentTimeSec * 1000)}
-              </span>
-
-              <div
-                onClick={handleTimelineClick}
-                className="flex-1 h-3 flex items-center cursor-pointer relative"
-              >
-                <div className="w-full h-1.5 bg-white/[0.10] rounded-full overflow-hidden relative">
-                  <div
-                    className="h-full bg-[#CE7F20]"
-                    style={{ width: `${progressRatio * 100}%` }}
+            {/* Waveform Scrubber (Matching Reference #2) */}
+            <div
+              role="slider"
+              tabIndex={0}
+              aria-label="Posisi lagu"
+              aria-valuemin={0}
+              aria-valuemax={Math.round(safeDuration)}
+              aria-valuenow={Math.round(currentTimeSec)}
+              onClick={handleWaveformClick}
+              onKeyDown={handleSliderKeyDown}
+              className="flex-1 h-7 flex items-center gap-[2.5px] cursor-pointer px-1"
+              title="Klik garis gelombang untuk melompat ke bagian lagu"
+            >
+              {waveBars.map((barHeight, idx) => {
+                const barRatio = (idx + 0.5) / waveBars.length;
+                const isFilled = barRatio <= progressRatio;
+                return (
+                  <span
+                    key={idx}
+                    className={`flex-1 rounded-full transition-colors duration-150 ${
+                      isFilled
+                        ? 'bg-[#E5922E]'
+                        : 'bg-white/[0.22] hover:bg-white/[0.38]'
+                    }`}
+                    style={{ height: `${barHeight}%` }}
                   />
-                </div>
-              </div>
+                );
+              })}
+            </div>
 
-              <span className="min-w-[34px] text-[#68625B]">
-                {formatTime(safeDuration * 1000)}
-              </span>
+            <div className="text-[11px] font-mono tabular-nums text-[#F5EBDD] min-w-[38px] text-right flex-shrink-0">
+              {formatTime(currentTimeSec * 1000)}
             </div>
           </div>
 
-          {/* Right: Queue, Lyrics Toggle & Volume Slider */}
-          <div className="flex items-center gap-2 min-w-[205px] justify-end flex-shrink-0">
+          {/* Right: Shuffle, Queue, Lyrics, Repeat & Compact Volume */}
+          <div className="flex items-center gap-1 lg:gap-1.5 flex-shrink-0">
+            <button
+              type="button"
+              onClick={onToggleShuffle}
+              className={`p-2 rounded-full transition-colors ${
+                isShuffle
+                  ? 'text-[#CE7F20] bg-[#CE7F20]/15'
+                  : 'text-[#A69B8F] hover:text-[#F5EBDD] hover:bg-white/[0.06]'
+              }`}
+              title="Acak"
+              aria-label="Acak pemutaran"
+            >
+              <Shuffle className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+
             {onToggleQueue && (
               <button
+                type="button"
                 onClick={onToggleQueue}
-                className={`h-8 px-2.5 rounded-lg text-xs font-medium flex items-center gap-1.5 border ${
+                className={`relative p-2 rounded-full transition-colors ${
                   showQueue
-                    ? 'text-[#EEDFC7] bg-[#53341A]/45 border-[#CE7F20]/45'
-                    : 'text-[#9A9288] border-transparent'
+                    ? 'text-[#CE7F20] bg-[#CE7F20]/15'
+                    : 'text-[#A69B8F] hover:text-[#F5EBDD] hover:bg-white/[0.06]'
                 }`}
-                title="Tampilkan / Sembunyikan Antrian"
+                title="Antrian Lagu"
+                aria-label="Tampilkan atau sembunyikan antrian"
               >
-                <ListMusic className="w-3.5 h-3.5 text-[#CE7F20]" />
-                <span className="hidden xl:inline">Antrian</span>
+                <ListMusic className="w-3.5 h-3.5" aria-hidden="true" />
                 {queueCount > 0 && (
-                  <span className="text-[10px] font-mono px-1 rounded bg-[#CE7F20] text-[#0B0B0C] font-semibold leading-tight">
-                    {queueCount}
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-[#CE7F20] text-[#060607] text-[9px] font-bold flex items-center justify-center leading-none">
+                    {queueCount > 9 ? '9+' : queueCount}
                   </span>
                 )}
               </button>
             )}
 
             <button
+              type="button"
               onClick={onToggleLyrics}
-              className={`h-8 px-2.5 rounded-lg text-xs font-medium flex items-center gap-1.5 border ${
+              className={`p-2 rounded-full transition-colors ${
                 showLyrics
-                  ? 'text-[#EEDFC7] bg-[#53341A]/45 border-[#CE7F20]/45'
-                  : 'text-[#9A9288] border-transparent'
+                  ? 'text-[#CE7F20] bg-[#CE7F20]/15'
+                  : 'text-[#A69B8F] hover:text-[#F5EBDD] hover:bg-white/[0.06]'
               }`}
-              title="Tampilkan / Sembunyikan Lirik"
+              title="Lirik Tersinkron"
+              aria-label="Tampilkan atau sembunyikan lirik"
             >
-              <Mic2 className="w-3.5 h-3.5 text-[#CE7F20]" />
-              <span className="hidden xl:inline">Lirik</span>
+              <Mic2 className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
 
-            <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onToggleRepeat}
+              className={`p-2 rounded-full transition-colors ${
+                isRepeat
+                  ? 'text-[#CE7F20] bg-[#CE7F20]/15'
+                  : 'text-[#A69B8F] hover:text-[#F5EBDD] hover:bg-white/[0.06]'
+              }`}
+              title="Ulangi Lagu"
+              aria-label="Ulangi lagu"
+            >
+              <Repeat className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+
+            <div className="hidden lg:flex items-center gap-1.5 pl-1.5 ml-0.5 border-l border-white/[0.1]">
               <button
+                type="button"
                 onClick={() => onVolumeChange(volume === 0 ? 0.85 : 0)}
-                className="text-[#9A9288] p-1"
+                className="text-[#A69B8F] hover:text-[#F5EBDD] p-1 rounded-full transition-colors"
                 title={volume === 0 ? 'Unmute' : 'Mute'}
+                aria-label={volume === 0 ? 'Aktifkan suara' : 'Bisukan suara'}
               >
                 {volume === 0 ? (
-                  <VolumeX className="w-4 h-4 text-[#CE7F20]" />
+                  <VolumeX className="w-3.5 h-3.5 text-[#CE7F20]" aria-hidden="true" />
                 ) : (
-                  <Volume2 className="w-4 h-4" />
+                  <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
                 )}
               </button>
 
@@ -519,7 +605,8 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                 step="0.02"
                 value={volume}
                 onChange={(e) => onVolumeChange(parseFloat(e.target.value))}
-                className="w-20 h-1 bg-white/15 rounded-lg appearance-none cursor-pointer accent-[#CE7F20]"
+                aria-label="Volume"
+                className="w-16 h-1 bg-white/20 rounded-full appearance-none cursor-pointer accent-[#CE7F20]"
               />
             </div>
           </div>

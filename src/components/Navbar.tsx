@@ -20,6 +20,7 @@ import {
   Loader2,
   ListPlus,
   LogOut,
+  Radio,
 } from 'lucide-react';
 import { KasatuneLogoIcon } from './KasatuneLogo';
 import type { BackendRadioheadTrack } from '../api/backend';
@@ -183,49 +184,52 @@ export const Navbar: React.FC<NavbarProps> = ({
   const currentRedirectUri = window.location.origin + window.location.pathname;
 
   return (
-    <header className="h-[52px] sm:h-14 w-full bg-[#0B0B0C] border-b border-white/[0.06] px-3.5 sm:px-5 flex items-center justify-between gap-3 select-none z-30 flex-shrink-0">
+    <header className="h-[52px] sm:h-14 w-full bg-[#060607] border-b border-white/[0.06] px-3.5 sm:px-5 flex items-center justify-between gap-3 select-none z-30 flex-shrink-0">
       {/* Left: Clean Kasatune Brand (Clicks return to Home / Beranda) */}
-      <div
+      <button
+        type="button"
         onClick={onGoHome}
-        className="flex items-center gap-2.5 flex-shrink-0 cursor-pointer"
+        className="flex items-center gap-2.5 flex-shrink-0 rounded-lg py-1 pr-1 text-left"
         title="Beranda"
       >
         <KasatuneLogoIcon size={26} />
-        <span className="font-bold text-[15px] sm:text-sm text-[#EEDFC7] tracking-tight">
+        <span className="font-bold text-[15px] sm:text-sm text-[#F5EBDD] tracking-tight">
           Kasatune
         </span>
-      </div>
+      </button>
 
-      {/* Mobile Right Controls: Clean Search & Settings */}
+      {/* Mobile Right Controls: Clean Search & Settings (44px tap targets) */}
       <div className="flex md:hidden items-center gap-2">
         <button
+          type="button"
           onClick={() => {
             setIsMobileSearchOpen((prev) => !prev);
             setTimeout(() => mobileInputRef.current?.focus(), 100);
           }}
-          className={`w-9 h-9 rounded-lg border flex items-center justify-center ${
+          className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-colors ${
             isMobileSearchOpen
-              ? 'bg-[#53341A]/45 text-[#EEDFC7] border-[#CE7F20]/50'
-              : 'bg-[#121213] text-[#9A9288] border-white/[0.08]'
+              ? 'bg-[#53341A]/50 text-[#F5EBDD] border-[#CE7F20]/55'
+              : 'bg-[#111114] text-[#A69B8F] border-white/[0.08]'
           }`}
           aria-label="Cari lagu"
         >
-          {isMobileSearchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
+          {isMobileSearchOpen ? <X className="w-4 h-4" aria-hidden="true" /> : <Search className="w-4 h-4" aria-hidden="true" />}
         </button>
 
         <button
+          type="button"
           onClick={() => setIsSettingsOpen(true)}
-          className="w-9 h-9 rounded-lg bg-[#121213] border border-white/[0.08] flex items-center justify-center text-[#9A9288]"
+          className="w-10 h-10 rounded-xl bg-[#111114] border border-white/[0.08] flex items-center justify-center text-[#A69B8F]"
           aria-label="Pengaturan"
         >
-          <Settings className="w-4 h-4" />
+          <Settings className="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
 
       {/* Center: Search Bar (Desktop) */}
       <div className="hidden md:flex flex-1 max-w-lg relative z-50" ref={searchContainerRef}>
         <div className="w-full relative flex items-center">
-          <Search className="w-4 h-4 absolute left-3 text-[#68625B] pointer-events-none" />
+          <Search className="w-4 h-4 absolute left-3 text-[#847A70] pointer-events-none" aria-hidden="true" />
           <input
             ref={searchInputRef}
             type="text"
@@ -240,7 +244,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               }
             }}
             placeholder="Cari lagu, artis, atau album..."
-            className="w-full h-9 pl-9 pr-14 rounded-lg bg-[#121213] border border-white/[0.08] focus:border-[#CE7F20] text-xs text-[#EEDFC7] placeholder-[#68625B] focus:outline-none"
+            aria-label="Cari lagu, artis, atau album"
+            className="w-full h-9 pl-9 pr-14 rounded-xl bg-[#111114] border border-white/[0.09] focus:border-[#CE7F20] text-xs text-[#F5EBDD] placeholder-[#847A70] focus:outline-none transition-colors"
           />
 
           {searchQuery ? (
@@ -585,51 +590,55 @@ export const Navbar: React.FC<NavbarProps> = ({
       {/* Right Controls: Live Sync, Account & Settings (Desktop only) */}
       <div className="hidden md:flex items-center gap-2">
         <button
+          type="button"
           onClick={onConnectFriendSpotify}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${
             isFriendConnected
-              ? 'bg-[#607938]/20 border-[#607938] text-[#EEDFC7]'
-              : 'bg-[#121213] border-white/[0.08] text-[#9A9288]'
+              ? 'bg-[#607938]/20 border-[#607938] text-[#F5EBDD]'
+              : 'bg-[#111114] border-white/[0.08] text-[#A69B8F] hover:text-[#F5EBDD]'
           }`}
           title={isFriendConnected ? 'Friend Live Sync aktif' : 'Buka Live Sync Teman'}
         >
-          <span
-            className={`w-2 h-2 rounded-full flex-shrink-0 ${
-              isFriendConnected ? 'bg-[#607938]' : 'bg-[#68625B]'
-            }`}
-          />
+          {isFriendConnected ? (
+            <span className="w-2 h-2 rounded-full bg-[#607938] flex-shrink-0" />
+          ) : (
+            <Radio className="w-3.5 h-3.5 text-[#847A70] flex-shrink-0" aria-hidden="true" />
+          )}
           <span className="truncate max-w-[120px]">
-            {friendTrackTitle ? friendTrackTitle : 'Live Sync'}
+            {isFriendConnected && friendTrackTitle ? friendTrackTitle : 'Live Sync'}
           </span>
         </button>
 
         {authUser && (
-          <div className="flex items-center gap-2 pl-1.5 pr-2 py-1 rounded-lg bg-[#121213] border border-white/[0.08]">
-            <div className="w-6 h-6 rounded-md overflow-hidden bg-[#53341A] flex items-center justify-center flex-shrink-0">
+          <div className="flex items-center gap-2 pl-1.5 pr-2 py-1 rounded-xl bg-[#111114] border border-white/[0.08]">
+            <div className="w-6 h-6 rounded-full overflow-hidden bg-[#53341A] flex items-center justify-center flex-shrink-0">
               {authUser.avatarUrl ? (
                 <img
                   src={authUser.avatarUrl}
                   alt={authUser.name}
+                  width={24}
+                  height={24}
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <span className="text-[10px] font-semibold text-[#EEDFC7] uppercase">
+                <span className="text-[10px] font-semibold text-[#F5EBDD] uppercase">
                   {authUser.name.slice(0, 2)}
                 </span>
               )}
             </div>
-            <span className="text-xs font-medium text-[#EEDFC7] max-w-[100px] truncate">
+            <span className="text-xs font-medium text-[#F5EBDD] max-w-[100px] truncate">
               {authUser.name}
             </span>
             {onAccountLogout && (
               <button
+                type="button"
                 onClick={onAccountLogout}
-                className="p-1 rounded text-[#9A9288]"
+                className="p-1 rounded-lg text-[#A69B8F] hover:text-[#CE7F20] transition-colors"
                 title={`Keluar (${authUser.email})`}
                 aria-label="Keluar akun"
               >
-                <LogOut className="w-3.5 h-3.5" />
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             )}
           </div>
@@ -637,18 +646,21 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {isAuthenticated ? (
           <button
+            type="button"
             onClick={onLogout}
-            className="px-3 py-1.5 rounded-lg bg-[#19191B] text-[#EEDFC7] text-xs font-medium border border-white/[0.08]"
+            className="px-3 py-1.5 rounded-xl bg-[#17171B] text-[#F5EBDD] text-xs font-medium border border-white/[0.08]"
           >
             Disconnect
           </button>
         ) : (
           <button
+            type="button"
             onClick={() => setIsSettingsOpen(true)}
-            className="p-2 rounded-lg bg-[#121213] text-[#9A9288] border border-white/[0.08]"
+            className="p-2 rounded-xl bg-[#111114] text-[#A69B8F] hover:text-[#F5EBDD] border border-white/[0.08] transition-colors"
             title="Pengaturan"
+            aria-label="Pengaturan"
           >
-            <Settings className="w-4 h-4" />
+            <Settings className="w-4 h-4" aria-hidden="true" />
           </button>
         )}
       </div>

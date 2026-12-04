@@ -8,7 +8,7 @@
  */
 
 import React, { useState, useRef } from 'react';
-import { X, Upload, Image as ImageIcon, Sparkles, Check } from 'lucide-react';
+import { X, Upload, Image as ImageIcon, Pencil, Check } from 'lucide-react';
 
 interface EditPlaylistModalProps {
   isOpen: boolean;
@@ -111,8 +111,8 @@ export const EditPlaylistModal: React.FC<EditPlaylistModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.07] bg-[#12100E]">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-[#CE7F20]" />
-            <h2 className="text-base font-bold text-[#FAF6F2] tracking-tight">
+            <Pencil className="w-4 h-4 text-[#CE7F20]" aria-hidden="true" />
+            <h2 className="text-base font-bold text-[#F5EBDD] tracking-tight">
               Edit Rincian Playlist
             </h2>
           </div>

@@ -6,7 +6,6 @@
 
 import { useState, useEffect } from 'react';
 import { getColor, getPalette, type Color } from 'colorthief';
-import { DISCORD_THEME, hexToRgb } from '../styles/discordTheme';
 
 export interface AlbumColors {
   dominantColor: [number, number, number];
@@ -18,21 +17,21 @@ export interface AlbumColors {
   isLoading: boolean;
 }
 
-const DEFAULT_BLURPLE_RGB = hexToRgb(DISCORD_THEME.blurple);
+const DEFAULT_AMBER_RGB: [number, number, number] = [206, 127, 32];
 
 const DEFAULT_COLORS: AlbumColors = {
-  dominantColor: DEFAULT_BLURPLE_RGB,
+  dominantColor: DEFAULT_AMBER_RGB,
   palette: [
-    DEFAULT_BLURPLE_RGB,
-    [71, 82, 196],
-    [87, 242, 135],
-    [254, 231, 92],
-    [235, 69, 158],
+    DEFAULT_AMBER_RGB,
+    [168, 74, 24],
+    [96, 121, 56],
+    [245, 235, 221],
+    [83, 52, 26],
   ],
-  hexDominant: DISCORD_THEME.blurple,
-  rgbDominantStr: `rgb(${DEFAULT_BLURPLE_RGB.join(', ')})`,
-  ambientGradient: `radial-gradient(circle at 50% 30%, rgba(88, 101, 242, 0.22) 0%, rgba(30, 31, 34, 0.95) 70%, #1E1F22 100%)`,
-  accentGlow: `0 20px 60px -15px rgba(88, 101, 242, 0.45)`,
+  hexDominant: '#CE7F20',
+  rgbDominantStr: `rgb(${DEFAULT_AMBER_RGB.join(', ')})`,
+  ambientGradient: `radial-gradient(ellipse 75% 65% at 88% 12%, rgba(206, 127, 32, 0.28) 0%, rgba(110, 42, 14, 0.14) 48%, #111114 88%)`,
+  accentGlow: `0 18px 46px -14px rgba(206, 127, 32, 0.42)`,
   isLoading: false,
 };
 
@@ -81,7 +80,7 @@ export function useAlbumColor(imageUrl: string | null | undefined): AlbumColors 
 
         const dominantRgb: [number, number, number] = domColorResult
           ? formatRgbTuple(domColorResult)
-          : DEFAULT_BLURPLE_RGB;
+          : DEFAULT_AMBER_RGB;
 
         const extractedPalette: Array<[number, number, number]> =
           paletteResult && paletteResult.length > 0
@@ -90,8 +89,8 @@ export function useAlbumColor(imageUrl: string | null | undefined): AlbumColors 
 
         const hex = rgbToHex(dominantRgb[0], dominantRgb[1], dominantRgb[2]);
         const rgbStr = `rgb(${dominantRgb[0]}, ${dominantRgb[1]}, ${dominantRgb[2]})`;
-        const ambientGrad = `radial-gradient(circle at 45% 25%, rgba(${dominantRgb[0]}, ${dominantRgb[1]}, ${dominantRgb[2]}, 0.28) 0%, rgba(30, 31, 34, 0.94) 65%, #1E1F22 100%)`;
-        const glow = `0 24px 70px -10px rgba(${dominantRgb[0]}, ${dominantRgb[1]}, ${dominantRgb[2]}, 0.5)`;
+        const ambientGrad = `radial-gradient(ellipse 72% 62% at 86% 14%, rgba(${dominantRgb[0]}, ${dominantRgb[1]}, ${dominantRgb[2]}, 0.30) 0%, rgba(17, 17, 20, 0.92) 64%, #111114 100%)`;
+        const glow = `0 18px 48px -12px rgba(${dominantRgb[0]}, ${dominantRgb[1]}, ${dominantRgb[2]}, 0.44)`;
 
         setColors({
           dominantColor: dominantRgb,

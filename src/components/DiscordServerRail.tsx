@@ -1,11 +1,14 @@
 /**
- * DiscordServerRail Component -> Simple Modern Dark Library Sidebar (Desktop)
- * Deep dark matte (#121213) with #CE7F20, #EEDFC7, #607938, #53341A accents.
+ * DiscordServerRail -> Obsidian Library Sidebar (Desktop)
+ * Clean grouped navigation inspired by the left rail reference:
+ * - Solid dark obsidian (#0D0D0F) with crisp active indicator & subtle hover transitions
+ * - Bottom account card with logout trigger
  */
 
 import React, { useState } from 'react';
-import { Plus, X, Heart, Radio, Home } from 'lucide-react';
+import { Plus, X, Heart, Radio, Home, LogOut } from 'lucide-react';
 import type { CustomPlaylistData } from '../hooks/useCustomPlaylist';
+import type { AuthUser } from '../utils/authStore';
 import { isValidImageUrl } from '../api/liveSearch';
 import { AddAlbumModal, CATALOG_ALBUMS, type PinnedServerItem } from './AddAlbumModal';
 
@@ -52,6 +55,8 @@ interface DiscordServerRailProps {
   onSelectAndPin?: (server: PinnedServerItem) => void;
   isAddModalOpenExternal?: boolean;
   onSetAddModalOpenExternal?: (open: boolean) => void;
+  authUser?: AuthUser | null;
+  onAccountLogout?: () => void;
 }
 
 export const DiscordServerRail: React.FC<DiscordServerRailProps> = ({
@@ -65,6 +70,8 @@ export const DiscordServerRail: React.FC<DiscordServerRailProps> = ({
   onSelectAndPin: controlledSelectAndPin,
   isAddModalOpenExternal,
   onSetAddModalOpenExternal,
+  authUser,
+  onAccountLogout,
 }) => {
   const [internalAddModalOpen, setInternalAddModalOpen] = useState(false);
 
@@ -143,38 +150,51 @@ export const DiscordServerRail: React.FC<DiscordServerRailProps> = ({
 
   return (
     <>
-      <nav className="w-[216px] xl:w-[232px] h-full bg-[#121213] border border-white/[0.07] rounded-xl flex flex-col overflow-hidden select-none z-30">
+      <nav
+        aria-label="Navigasi Koleksi"
+        className="w-[224px] xl:w-[240px] h-full bg-[#0D0D0F] border border-white/[0.08] rounded-2xl flex flex-col overflow-hidden select-none z-30 pb-[82px]"
+      >
         {/* Top Library Shortcuts */}
         <div className="p-2.5 space-y-1 border-b border-white/[0.06] flex-shrink-0">
           <button
             type="button"
             onClick={() => onSelectAlbum('home')}
-            className={`w-full px-2.5 py-2 rounded-lg flex items-center justify-between gap-2.5 text-left ${
+            className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-2.5 text-left transition-colors ${
               activeAlbum === 'home'
-                ? 'bg-[#53341A]/45 text-[#EEDFC7]'
-                : 'text-[#9A9288]'
+                ? 'bg-white/[0.09] text-[#F5EBDD] font-semibold'
+                : 'text-[#A69B8F] hover:bg-white/[0.04] hover:text-[#F5EBDD]'
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <Home className={`w-4 h-4 flex-shrink-0 ${activeAlbum === 'home' ? 'text-[#CE7F20]' : 'text-[#9A9288]'}`} />
-              <span className="text-xs font-medium truncate">Beranda</span>
+              <Home
+                className={`w-4 h-4 flex-shrink-0 ${
+                  activeAlbum === 'home' ? 'text-[#CE7F20]' : 'text-[#A69B8F]'
+                }`}
+                aria-hidden="true"
+              />
+              <span className="text-xs truncate">Beranda</span>
             </div>
           </button>
 
           <button
             type="button"
             onClick={() => onSelectAlbum('favorites')}
-            className={`w-full px-2.5 py-2 rounded-lg flex items-center justify-between gap-2.5 text-left ${
+            className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-2.5 text-left transition-colors ${
               activeAlbum === 'favorites'
-                ? 'bg-[#53341A]/45 text-[#EEDFC7]'
-                : 'text-[#9A9288]'
+                ? 'bg-white/[0.09] text-[#F5EBDD] font-semibold'
+                : 'text-[#A69B8F] hover:bg-white/[0.04] hover:text-[#F5EBDD]'
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <Heart className={`w-4 h-4 flex-shrink-0 ${activeAlbum === 'favorites' ? 'text-[#CE7F20] fill-[#CE7F20]' : 'text-[#CE7F20]'}`} />
-              <span className="text-xs font-medium truncate">{playlistName}</span>
+              <Heart
+                className={`w-4 h-4 flex-shrink-0 text-[#CE7F20] ${
+                  activeAlbum === 'favorites' ? 'fill-[#CE7F20]' : ''
+                }`}
+                aria-hidden="true"
+              />
+              <span className="text-xs truncate">{playlistName}</span>
             </div>
-            <span className="text-[11px] font-mono text-[#9A9288] flex-shrink-0">
+            <span className="text-[11px] font-mono tabular-nums text-[#847A70] flex-shrink-0">
               {likedCount}
             </span>
           </button>
@@ -182,17 +202,22 @@ export const DiscordServerRail: React.FC<DiscordServerRailProps> = ({
           <button
             type="button"
             onClick={() => onSelectAlbum('friend')}
-            className={`w-full px-2.5 py-2 rounded-lg flex items-center justify-between gap-2.5 text-left ${
+            className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-2.5 text-left transition-colors ${
               activeAlbum === 'friend'
-                ? 'bg-[#53341A]/45 text-[#EEDFC7]'
-                : 'text-[#9A9288]'
+                ? 'bg-white/[0.09] text-[#F5EBDD] font-semibold'
+                : 'text-[#A69B8F] hover:bg-white/[0.04] hover:text-[#F5EBDD]'
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <Radio className={`w-4 h-4 flex-shrink-0 ${isFriendConnected ? 'text-[#607938]' : 'text-[#68625B]'}`} />
+              <Radio
+                className={`w-4 h-4 flex-shrink-0 ${
+                  isFriendConnected ? 'text-[#607938]' : 'text-[#A69B8F]'
+                }`}
+                aria-hidden="true"
+              />
               <div className="min-w-0">
-                <p className="text-xs font-medium truncate leading-tight">Live Sync</p>
-                <p className="text-[10px] text-[#68625B] truncate">
+                <p className="text-xs truncate leading-tight">Live Sync</p>
+                <p className="text-[10px] text-[#847A70] truncate">
                   {isFriendConnected ? 'Terhubung' : 'Mode Mandiri'}
                 </p>
               </div>
@@ -201,17 +226,17 @@ export const DiscordServerRail: React.FC<DiscordServerRailProps> = ({
         </div>
 
         {/* Saved Artists Header */}
-        <div className="px-3.5 pt-3 pb-2 flex items-center justify-between flex-shrink-0">
-          <span className="text-[10px] font-semibold uppercase tracking-widest text-[#68625B]">
+        <div className="px-3.5 pt-3.5 pb-2 flex items-center justify-between flex-shrink-0">
+          <span className="text-[11px] font-semibold text-[#847A70]">
             Artis ({pinnedServers.length})
           </span>
           <button
             type="button"
             onClick={() => setIsAddModalOpen(true)}
-            className="h-6 px-2 rounded bg-[#CE7F20] text-[#0B0B0C] text-[11px] font-semibold flex items-center gap-1"
+            className="h-7 px-2.5 rounded-lg bg-[#CE7F20] hover:bg-[#E08E2B] text-[#060607] text-[11px] font-semibold flex items-center gap-1 transition-colors"
             title="Tambah artis ke koleksi"
           >
-            <Plus className="w-3 h-3 stroke-[2.5]" />
+            <Plus className="w-3 h-3 stroke-[2.5]" aria-hidden="true" />
             <span>Tambah</span>
           </button>
         </div>
@@ -219,14 +244,14 @@ export const DiscordServerRail: React.FC<DiscordServerRailProps> = ({
         {/* Saved Artists Scrollable List */}
         <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-1 custom-scrollbar">
           {pinnedServers.length === 0 ? (
-            <div className="mx-1 mt-1 p-4 rounded-lg bg-[#18181A] border border-white/[0.06] text-center space-y-2.5">
-              <p className="text-[11px] text-[#9A9288] leading-relaxed">
+            <div className="mx-1 mt-1 p-4 rounded-xl bg-[#141417] border border-white/[0.07] text-center space-y-2.5">
+              <p className="text-[11px] text-[#A69B8F] leading-relaxed">
                 Belum ada artis tersimpan.
               </p>
               <button
                 type="button"
                 onClick={() => setIsAddModalOpen(true)}
-                className="w-full h-8 rounded-lg bg-[#CE7F20] text-[#0B0B0C] text-xs font-semibold"
+                className="w-full h-8 rounded-lg bg-[#CE7F20] hover:bg-[#E08E2B] text-[#060607] text-xs font-semibold transition-colors"
               >
                 Cari Artis
               </button>
@@ -237,23 +262,28 @@ export const DiscordServerRail: React.FC<DiscordServerRailProps> = ({
               return (
                 <div
                   key={server.id}
-                  onClick={() => onSelectAlbum(server.id, server)}
-                  className={`px-2.5 py-2 rounded-lg flex items-center justify-between gap-2.5 cursor-pointer ${
+                  className={`group px-2 py-1.5 rounded-xl flex items-center justify-between gap-2 transition-colors ${
                     isActive
-                      ? 'bg-[#53341A]/45 text-[#EEDFC7]'
-                      : 'text-[#9A9288]'
+                      ? 'bg-white/[0.09] text-[#F5EBDD]'
+                      : 'text-[#A69B8F] hover:bg-white/[0.04]'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <div className="w-8 h-8 rounded overflow-hidden bg-[#19191B] border border-white/[0.07] flex-shrink-0 relative flex items-center justify-center">
-                      <span className="text-[10px] font-semibold text-[#9A9288] uppercase select-none">
-                        {server.name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 3) || '♪'}
+                  <button
+                    type="button"
+                    onClick={() => onSelectAlbum(server.id, server)}
+                    className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
+                  >
+                    <div className="w-9 h-9 rounded-lg overflow-hidden bg-[#17171B] border border-white/[0.08] flex-shrink-0 relative flex items-center justify-center">
+                      <span className="text-[10px] font-semibold text-[#A69B8F] uppercase select-none">
+                        {server.name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 3) || 'M'}
                       </span>
                       {isValidImageUrl(server.imageUrl) && (
                         <img
                           src={server.imageUrl}
                           alt={server.name}
-                          className="w-full h-full object-cover absolute inset-0"
+                          width={36}
+                          height={36}
+                          className="w-full h-full object-cover absolute inset-0 kasatune-photo"
                           onError={(e) => {
                             (e.currentTarget as HTMLElement).style.display = 'none';
                           }}
@@ -263,32 +293,72 @@ export const DiscordServerRail: React.FC<DiscordServerRailProps> = ({
                     <div className="min-w-0 flex-1">
                       <p
                         className={`text-xs font-medium truncate leading-tight ${
-                          isActive ? 'text-[#EEDFC7]' : 'text-[#EEDFC7]/80'
+                          isActive ? 'text-[#CE7F20] font-semibold' : 'text-[#F5EBDD]/90'
                         }`}
                       >
                         {server.name}
                       </p>
-                      <p className="text-[10px] text-[#68625B] truncate mt-0.5">Artis</p>
+                      <p className="text-[10px] text-[#847A70] truncate mt-0.5">Artis</p>
                     </div>
-                  </div>
+                  </button>
 
                   <button
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleTogglePin(server);
-                    }}
-                    className="p-1 rounded text-[#68625B] flex-shrink-0"
+                    onClick={() => handleTogglePin(server)}
+                    className="p-1.5 rounded-lg text-[#847A70] hover:text-[#F5EBDD] flex-shrink-0 opacity-70 group-hover:opacity-100 transition-opacity"
                     title="Hapus dari koleksi"
-                    aria-label="Hapus artis"
+                    aria-label={`Hapus ${server.name} dari koleksi`}
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>
               );
             })
           )}
         </div>
+
+        {/* Bottom User Profile Strip matching Sidebar Reference */}
+        {authUser && (
+          <div className="p-2.5 border-t border-white/[0.06] flex items-center justify-between gap-2 bg-[#0A0A0C] flex-shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 rounded-full overflow-hidden bg-[#53341A] border border-white/[0.1] flex items-center justify-center flex-shrink-0">
+                {authUser.avatarUrl ? (
+                  <img
+                    src={authUser.avatarUrl}
+                    alt={authUser.name}
+                    width={28}
+                    height={28}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span className="text-[10px] font-semibold text-[#F5EBDD] uppercase">
+                    {authUser.name.slice(0, 2)}
+                  </span>
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-[#F5EBDD] truncate leading-tight">
+                  {authUser.name}
+                </p>
+                <p className="text-[10px] text-[#847A70] truncate leading-tight">
+                  {authUser.email}
+                </p>
+              </div>
+            </div>
+            {onAccountLogout && (
+              <button
+                type="button"
+                onClick={onAccountLogout}
+                className="p-1.5 rounded-lg text-[#847A70] hover:text-[#CE7F20] hover:bg-white/[0.05] transition-colors flex-shrink-0"
+                title="Keluar akun"
+                aria-label="Keluar akun"
+              >
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
       </nav>
 
       {isAddModalOpenExternal === undefined && (
