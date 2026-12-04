@@ -1,14 +1,12 @@
 /**
- * DynamicLyrics Component
- * Clean pure-black lyrics stage with layered modern orange + warm multi-tone gradient (.kasatune-lyrics-bg):
- * - Tall proportional dynamic display font (Outfit / Plus Jakarta Sans) so lines never look squished
- * - Box-free active lyric highlight (pure bright cream contrast + smooth focus, zero clunky boxes)
- * - Continuous smooth auto-scroll (without redundant Auto toggle)
- * - Minimal header with Back to Now Playing & Expand Theater icon
+ * DynamicLyrics Component (Expandable Focus Lyrics View / Slide-Over Glass Stage)
+ * - Pure deep black background (#050507) with textured ambient #FF6B35 + terracotta + twilight bloom & SVG film grain
+ * - Tall readable typography (#FAFAFA active, #8E8E93 / dimmed inactive), zero Auto button, zero clunky highlight boxes
+ * - Clean header with Back to Now Playing, Focus Expand toggle, and Close button
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { AlignLeft, Maximize2, Minimize2, Disc3 } from 'lucide-react';
+import { Maximize2, Minimize2, Disc3, X } from 'lucide-react';
 import type { LyricLine } from '../utils/lrcParser';
 import { findActiveLyricIndex, formatTime } from '../utils/lrcParser';
 import type { AlbumColors } from '../hooks/useAlbumColor';
@@ -25,6 +23,7 @@ interface DynamicLyricsProps {
   isExpanded?: boolean;
   onToggleExpand?: () => void;
   onBackToNowPlaying?: () => void;
+  onClose?: () => void;
 }
 
 export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
@@ -38,6 +37,7 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
   isExpanded = false,
   onToggleExpand,
   onBackToNowPlaying,
+  onClose,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
@@ -74,16 +74,18 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
   return (
     <section
       aria-label="Lirik Lagu"
-      className="w-full h-full kasatune-lyrics-bg rounded-2xl border border-white/[0.08] flex flex-col overflow-hidden select-none relative"
+      className="w-full h-full kasatune-lyrics-bg rounded-2xl border border-white/[0.07] flex flex-col overflow-hidden select-none relative shadow-[0_24px_64px_rgba(0,0,0,0.75)]"
     >
-      {/* Clean Transparent Top Header */}
-      <div className="min-h-[48px] px-4 sm:px-5 py-2.5 flex items-center justify-between gap-2 border-b border-white/[0.07] z-20 flex-shrink-0 bg-[#070708]/75">
+      <div className="absolute inset-0 kasatune-grain pointer-events-none z-0" aria-hidden="true" />
+
+      {/* Minimal Header */}
+      <div className="relative z-20 min-h-[50px] px-5 py-2.5 flex items-center justify-between gap-2 border-b border-white/[0.06] flex-shrink-0 bg-[#050507]/70 backdrop-blur-md">
         <div className="min-w-0">
-          <p className="text-xs font-semibold text-[#F5EBDD] truncate">
+          <p className="text-xs font-semibold text-[#FAFAFA] truncate">
             {trackTitle}
           </p>
           {artistName && (
-            <p className="text-[11px] text-[#A69B8F] truncate">
+            <p className="text-[11px] text-[#8E8E93] truncate">
               {artistName}
             </p>
           )}
@@ -94,11 +96,10 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
             <button
               type="button"
               onClick={onBackToNowPlaying}
-              className="hidden lg:flex h-8 px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.11] text-[#D8CCC0] hover:text-[#F5EBDD] text-[11px] font-medium items-center gap-1.5 transition-colors"
-              title="Kembali ke Now Playing"
+              className="hidden lg:flex h-8 px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.11] text-[#FAFAFA] text-[11px] font-medium items-center gap-1.5 transition-colors"
               aria-label="Kembali ke tampilan Now Playing"
             >
-              <Disc3 className="w-3.5 h-3.5 text-[#CE7F20]" aria-hidden="true" />
+              <Disc3 className="w-3.5 h-3.5 text-[#FF6B35]" aria-hidden="true" />
               <span>Now Playing</span>
             </button>
           )}
@@ -107,7 +108,7 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
             <button
               type="button"
               onClick={onToggleExpand}
-              className="hidden lg:flex w-8 h-8 rounded-lg bg-white/[0.06] hover:bg-white/[0.11] text-[#D8CCC0] hover:text-[#F5EBDD] items-center justify-center transition-colors"
+              className="hidden lg:flex w-8 h-8 rounded-lg bg-white/[0.06] hover:bg-white/[0.11] text-[#FAFAFA] items-center justify-center transition-colors"
               title={isExpanded ? 'Perkecil tampilan lirik' : 'Perluas tampilan lirik'}
               aria-label={isExpanded ? 'Perkecil panel lirik' : 'Perluas tampilan lirik'}
             >
@@ -118,6 +119,17 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
               )}
             </button>
           )}
+
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="hidden lg:flex w-8 h-8 rounded-lg text-[#8E8E93] hover:text-[#FAFAFA] items-center justify-center transition-colors"
+              aria-label="Tutup lirik"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -126,19 +138,18 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
         ref={containerRef}
         onWheel={handleUserManualScroll}
         onTouchMove={handleUserManualScroll}
-        className="flex-1 overflow-y-auto overflow-x-hidden px-5 sm:px-7 pt-8 pb-28 md:pb-24 scroll-smooth relative custom-scrollbar kasatune-lyrics-mask"
+        className="relative z-10 flex-1 overflow-y-auto overflow-x-hidden px-5 sm:px-8 pt-10 pb-28 md:pb-24 scroll-smooth custom-scrollbar kasatune-lyrics-mask"
       >
-        <div className={`space-y-4 ${isExpanded ? 'max-w-3xl w-full mx-auto py-6 space-y-6' : ''}`}>
+        <div className={`space-y-5 ${isExpanded ? 'max-w-3xl w-full mx-auto py-8 space-y-6' : ''}`}>
           {isLoading && lyrics.length === 0 && !plainLyrics ? (
-            <div className="h-full flex flex-col items-center justify-center text-center space-y-3 py-20">
-              <div className="w-40 h-4 rounded bg-white/[0.08]" />
-              <div className="w-56 h-4 rounded bg-white/[0.05]" />
-              <p className="text-xs text-[#A69B8F] pt-1">Menyelaraskan lirik...</p>
+            <div className="space-y-3 py-20">
+              <div className="w-44 h-4 rounded bg-white/[0.06]" />
+              <div className="w-60 h-4 rounded bg-white/[0.04]" />
             </div>
           ) : lyrics.length > 0 ? (
             <>
               {isIntro && (
-                <p className="text-xs text-[#CE7F20]/90 font-medium pb-2">
+                <p className="text-xs text-[#FF6B35] font-medium pb-2">
                   Vokal masuk di {formatTime(lyrics[0].timeMs)}
                 </p>
               )}
@@ -166,13 +177,13 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
                       className={`kasatune-lyric-font leading-[1.4] break-words max-w-full transition-colors duration-300 ${
                         isActive
                           ? isExpanded
-                            ? 'text-[#FFFFFF] font-bold text-2xl sm:text-[32px] drop-shadow-[0_2px_20px_rgba(218,108,28,0.35)]'
-                            : 'text-[#FFFFFF] font-bold text-xl sm:text-[24px] drop-shadow-[0_2px_16px_rgba(218,108,28,0.3)]'
+                            ? 'text-[#FAFAFA] font-bold text-2xl sm:text-[34px] drop-shadow-[0_2px_20px_rgba(255,107,53,0.32)]'
+                            : 'text-[#FAFAFA] font-bold text-xl sm:text-[24px] drop-shadow-[0_2px_16px_rgba(255,107,53,0.28)]'
                           : isNext
-                          ? 'text-[#F5EBDD]/75 group-hover:text-[#FFFFFF] font-semibold text-base sm:text-[18px]'
+                          ? 'text-[#FAFAFA]/72 group-hover:text-[#FAFAFA] font-semibold text-base sm:text-[18px]'
                           : isPast
-                          ? 'text-[#F5EBDD]/38 group-hover:text-[#F5EBDD]/80 font-medium text-[15px] sm:text-base'
-                          : 'text-[#F5EBDD]/58 group-hover:text-[#F5EBDD]/90 font-medium text-base sm:text-[17px]'
+                          ? 'text-[#8E8E93]/55 group-hover:text-[#FAFAFA]/85 font-medium text-[15px] sm:text-base'
+                          : 'text-[#8E8E93] group-hover:text-[#FAFAFA] font-medium text-base sm:text-[17px]'
                       }`}
                     >
                       {isMusicalBreak ? 'Instrumental' : line.text}
@@ -182,8 +193,8 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
                       <p
                         className={`leading-normal mt-1 ${
                           isActive
-                            ? 'text-[#E89B5B] font-medium text-xs sm:text-sm'
-                            : 'text-[#F5EBDD]/40 font-normal text-xs'
+                            ? 'text-[#FF7A30] font-medium text-xs sm:text-sm'
+                            : 'text-[#8E8E93]/70 font-normal text-xs'
                         }`}
                       >
                         {line.subText}
@@ -195,14 +206,13 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
             </>
           ) : plainLyrics ? (
             <div className="space-y-4 py-4">
-              <pre className="kasatune-lyric-font text-base sm:text-lg text-[#F5EBDD]/85 leading-relaxed whitespace-pre-wrap">
+              <pre className="kasatune-lyric-font text-base sm:text-lg text-[#FAFAFA]/85 leading-relaxed whitespace-pre-wrap">
                 {plainLyrics}
               </pre>
             </div>
           ) : (
-            <div className="h-full flex flex-col items-center justify-center text-center space-y-2.5 py-20 text-[#847A70]">
-              <AlignLeft className="w-7 h-7 text-[#A69B8F]" aria-hidden="true" />
-              <p className="text-sm font-semibold text-[#F5EBDD]">Lirik belum tersedia</p>
+            <div className="py-24 text-center">
+              <p className="text-sm font-medium text-[#FAFAFA]">Lirik belum tersedia</p>
             </div>
           )}
         </div>

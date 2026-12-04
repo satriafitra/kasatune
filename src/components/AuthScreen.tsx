@@ -1,15 +1,13 @@
 /**
  * AuthScreen Component
- * Full-bleed dark obsidian editorial Login & Register screen (#060607) with:
- * - Purposeful warm orange radial light blooms (.kasatune-auth-bloom)
- * - Asymmetric full-screen editorial showcase featuring Kasatune Top-3 portrait rank previews
- *   and miniature waveform cue (with hover photo zoom)
- * - Single focused frosted glass auth panel (.kasatune-glass-panel, R-10 dose cap)
- * - Responsive mobile layout with 44px+ accessible tap targets and zero overflow (R-03, R-39)
+ * Editorial Dark Minimalist Login & Register screen:
+ * - Unified deep obsidian canvas (#050507) with textured warm #FF6B35 ambient light + SVG film grain
+ * - Pure typographic left showcase without artificial preview clutter
+ * - Refined floating glass form card (.kasatune-glass) on right / centered cleanly on mobile
  */
 
 import React, { useState, useEffect } from 'react';
-import { Eye, EyeOff, Loader2, Mail, Lock, User, Play } from 'lucide-react';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { KasatuneLogoIcon } from './KasatuneLogo';
 import {
   GOOGLE_CLIENT_ID,
@@ -22,12 +20,6 @@ interface AuthScreenProps {
   onAuthenticated: (user: AuthUser) => void;
   initialError?: string | null;
 }
-
-const PREVIEW_CARDS = [
-  { rank: '1', label: 'Top Global', artist: 'Chart Pilihan', img: '/covers/radiohead.jpg' },
-  { rank: '2', label: 'Pop & R&B', artist: 'Koleksi Hits', img: '/covers/brunomars.jpg' },
-  { rank: '3', label: 'J-Pop & OST', artist: 'Lirik Tersinkron', img: '/covers/akumanoko.jpg' },
-];
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   onAuthenticated,
@@ -128,97 +120,42 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   };
 
   return (
-    <div className="min-h-[100dvh] w-full bg-[#060607] kasatune-auth-bloom text-[#F5EBDD] flex flex-col justify-between overflow-y-auto overflow-x-hidden select-none">
-      {/* Top Minimal Brand Header */}
-      <header className="w-full px-5 sm:px-10 lg:px-14 pt-5 pb-2 flex items-center justify-between">
+    <div className="relative min-h-[100dvh] w-full kasatune-unified-canvas text-[#FAFAFA] flex flex-col justify-between overflow-y-auto overflow-x-hidden select-none">
+      {/* Subtle Film Grain Overlay */}
+      <div className="fixed inset-0 kasatune-grain pointer-events-none z-0" aria-hidden="true" />
+
+      {/* Minimal Top Bar */}
+      <header className="relative z-10 w-full max-w-[1280px] mx-auto px-5 sm:px-10 lg:px-14 pt-6 pb-2 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <KasatuneLogoIcon size={28} />
-          <span className="text-base font-bold tracking-tight text-[#F5EBDD]">
+          <KasatuneLogoIcon size={26} />
+          <span className="text-sm font-bold tracking-tight text-[#FAFAFA]">
             Kasatune
           </span>
         </div>
-        <span className="text-xs font-mono text-[#847A70] tabular-nums">
+        <span className="text-xs font-mono text-[#8E8E93] tabular-nums">
           {currentYear}
         </span>
       </header>
 
-      {/* Main Full-Bleed Asymmetric Grid */}
-      <main className="flex-1 w-full max-w-[1280px] mx-auto px-5 sm:px-10 lg:px-14 py-6 lg:py-8 grid grid-cols-1 lg:grid-cols-12 items-center gap-8 lg:gap-12">
-        {/* Left Editorial Stage Showcase (Desktop / Tablet) */}
-        <section
-          aria-label="Ringkasan pengalaman Kasatune"
-          className="lg:col-span-7 flex flex-col justify-center space-y-6 lg:space-y-8"
-        >
-          <div className="space-y-3 max-w-xl">
-            <h1 className="text-3xl sm:text-4xl lg:text-[46px] font-bold tracking-tight leading-[1.1] text-[#F5EBDD]">
-              Dengarkan musik global dengan lirik tersinkron dan antrian cepat.
-            </h1>
-            <p className="text-sm sm:text-base text-[#A69B8F] leading-relaxed max-w-lg">
-              Simpan artis favoritmu, pantau durasi dengar setiap bulan, dan pindah lagu seketika dari cache lokal.
-            </p>
-          </div>
-
-          {/* Portrait Preview Strip Matching Kasatune Home Cards */}
-          <div className="hidden sm:grid grid-cols-3 gap-3.5 max-w-[560px]">
-            {PREVIEW_CARDS.map((card) => (
-              <div
-                key={card.rank}
-                className="group kasatune-card relative aspect-[4/5] rounded-2xl overflow-hidden bg-[#111114] border border-white/[0.09]"
-              >
-                <img
-                  src={card.img}
-                  alt={card.label}
-                  width={180}
-                  height={225}
-                  className="w-full h-full object-cover kasatune-photo opacity-85"
-                  onError={(e) => {
-                    (e.currentTarget as HTMLElement).style.display = 'none';
-                  }}
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#060607] via-[#060607]/30 to-black/25" />
-                <span className="absolute top-2.5 left-3 text-2xl font-bold text-[#F5EBDD]/90 tracking-tight leading-none">
-                  {card.rank}
-                </span>
-                <div className="absolute inset-x-3 bottom-3 space-y-0.5">
-                  <p className="text-xs font-semibold text-[#F5EBDD] truncate">
-                    {card.label}
-                  </p>
-                  <p className="text-[11px] text-[#A69B8F] truncate">
-                    {card.artist}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Static Visual Waveform Cue */}
-          <div className="hidden lg:flex items-center gap-3 px-4 py-2.5 rounded-full bg-[#111114]/90 border border-white/[0.08] w-fit">
-            <span className="w-7 h-7 rounded-full bg-[#CE7F20] text-[#060607] flex items-center justify-center flex-shrink-0">
-              <Play className="w-3.5 h-3.5 fill-current translate-x-0.5" aria-hidden="true" />
-            </span>
-            <div className="flex items-center gap-[3px] h-5" aria-hidden="true">
-              {[38, 68, 52, 86, 62, 92, 48, 76, 60, 84, 42, 66, 54, 72, 40, 58].map((h, i) => (
-                <span
-                  key={i}
-                  className={`w-[2.5px] rounded-full ${i < 9 ? 'bg-[#CE7F20]' : 'bg-white/25'}`}
-                  style={{ height: `${h}%` }}
-                />
-              ))}
-            </div>
-            <span className="text-[11px] font-mono text-[#A69B8F] pl-1">
-              Lirik &amp; Waveform Dock
-            </span>
-          </div>
+      {/* Main Full-Bleed Asymmetric Layout */}
+      <main className="relative z-10 flex-1 w-full max-w-[1280px] mx-auto px-5 sm:px-10 lg:px-14 py-8 grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-16">
+        {/* Left Pure Typographic Editorial Showcase */}
+        <section className="lg:col-span-6 space-y-5">
+          <h1 className="text-3xl sm:text-5xl lg:text-[52px] font-bold tracking-tight leading-[1.08] text-[#FAFAFA]">
+            Dengarkan musik global dengan lirik tersinkron dan antrian cepat.
+          </h1>
+          <p className="text-sm sm:text-base text-[#8E8E93] leading-relaxed max-w-md">
+            Simpan artis favorit, pantau riwayat dengar bulanan, dan pindah lagu seketika tanpa jeda.
+          </p>
         </section>
 
-        {/* Right Focused Glass Auth Panel */}
+        {/* Right Refined Glass Auth Form */}
         <section
           aria-label="Autentikasi akun"
-          className="lg:col-span-5 flex justify-center lg:justify-end w-full"
+          className="lg:col-span-6 flex justify-center lg:justify-end w-full"
         >
-          <div className="w-full max-w-[420px] kasatune-glass-panel rounded-2xl p-6 sm:p-8">
-            {/* Underline Tabs: Masuk | Daftar */}
-            <div role="tablist" aria-label="Mode autentikasi" className="flex items-center gap-6 border-b border-white/[0.09] mb-6">
+          <div className="w-full max-w-[400px] kasatune-glass rounded-2xl p-6 sm:p-8 shadow-[0_24px_60px_rgba(0,0,0,0.65)]">
+            <div role="tablist" aria-label="Mode autentikasi" className="flex items-center gap-6 border-b border-white/[0.06] mb-6">
               <button
                 type="button"
                 role="tab"
@@ -226,8 +163,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 onClick={() => switchMode('login')}
                 className={`pb-3 text-sm font-semibold border-b-2 -mb-px transition-colors min-h-[44px] ${
                   mode === 'login'
-                    ? 'border-[#CE7F20] text-[#F5EBDD]'
-                    : 'border-transparent text-[#847A70] hover:text-[#F5EBDD]'
+                    ? 'border-[#FF6B35] text-[#FAFAFA]'
+                    : 'border-transparent text-[#8E8E93] hover:text-[#FAFAFA]'
                 }`}
               >
                 Masuk
@@ -239,73 +176,64 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 onClick={() => switchMode('register')}
                 className={`pb-3 text-sm font-semibold border-b-2 -mb-px transition-colors min-h-[44px] ${
                   mode === 'register'
-                    ? 'border-[#CE7F20] text-[#F5EBDD]'
-                    : 'border-transparent text-[#847A70] hover:text-[#F5EBDD]'
+                    ? 'border-[#FF6B35] text-[#FAFAFA]'
+                    : 'border-transparent text-[#8E8E93] hover:text-[#FAFAFA]'
                 }`}
               >
                 Daftar
               </button>
             </div>
 
-            {/* Form Title */}
             <div className="mb-5 space-y-1">
-              <h2 className="text-xl font-bold text-[#F5EBDD] tracking-tight">
+              <h2 className="text-lg font-bold text-[#FAFAFA] tracking-tight">
                 {mode === 'login' ? 'Masuk ke akunmu' : 'Buat akun baru'}
               </h2>
-              <p className="text-xs text-[#A69B8F]">
+              <p className="text-xs text-[#8E8E93]">
                 {mode === 'login'
-                  ? 'Akses artis tersimpan, favorit, dan riwayat dengar pribadimu.'
-                  : 'Simpan koleksi lagu dan artis secara terpisah per akun.'}
+                  ? 'Akses koleksi artis, favorit, dan antrian kamu.'
+                  : 'Simpan seluruh preferensi dan koleksimu secara terpisah.'}
               </p>
             </div>
 
-            {/* Form */}
             <form onSubmit={handleSubmit} className="space-y-4">
               {mode === 'register' && (
                 <div className="space-y-1.5">
-                  <label htmlFor="auth-name" className="block text-xs font-medium text-[#A69B8F]">
-                    Nama <span className="text-[#847A70]">(Opsional)</span>
+                  <label htmlFor="auth-name" className="block text-xs font-medium text-[#8E8E93]">
+                    Nama (Opsional)
                   </label>
-                  <div className="relative">
-                    <User className="w-4 h-4 text-[#847A70] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-                    <input
-                      id="auth-name"
-                      type="text"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="Nama panggilan"
-                      autoComplete="name"
-                      className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-[#0D0D0F]/90 border border-white/[0.1] focus:border-[#CE7F20] text-sm text-[#F5EBDD] placeholder-[#6E665D] focus:outline-none"
-                    />
-                  </div>
+                  <input
+                    id="auth-name"
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Nama panggilan"
+                    autoComplete="name"
+                    className="w-full h-11 px-3.5 rounded-xl bg-white/[0.04] border border-white/[0.08] focus:border-[#FF6B35] text-sm text-[#FAFAFA] placeholder-[#8E8E93]/60 focus:outline-none"
+                  />
                 </div>
               )}
 
               <div className="space-y-1.5">
-                <label htmlFor="auth-email" className="block text-xs font-medium text-[#A69B8F]">
+                <label htmlFor="auth-email" className="block text-xs font-medium text-[#8E8E93]">
                   Email
                 </label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-[#847A70] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-                  <input
-                    id="auth-email"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="email@domain.com"
-                    autoComplete="email"
-                    className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-[#0D0D0F]/90 border border-white/[0.1] focus:border-[#CE7F20] text-sm text-[#F5EBDD] placeholder-[#6E665D] focus:outline-none"
-                  />
-                </div>
+                <input
+                  id="auth-email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="email@domain.com"
+                  autoComplete="email"
+                  className="w-full h-11 px-3.5 rounded-xl bg-white/[0.04] border border-white/[0.08] focus:border-[#FF6B35] text-sm text-[#FAFAFA] placeholder-[#8E8E93]/60 focus:outline-none"
+                />
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor="auth-password" className="block text-xs font-medium text-[#A69B8F]">
+                <label htmlFor="auth-password" className="block text-xs font-medium text-[#8E8E93]">
                   Password
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-[#847A70] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                   <input
                     id="auth-password"
                     type={showPassword ? 'text' : 'password'}
@@ -315,12 +243,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={mode === 'register' ? 'Minimal 6 karakter' : 'Masukkan password'}
                     autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                    className="w-full h-11 pl-10 pr-11 rounded-xl bg-[#0D0D0F]/90 border border-white/[0.1] focus:border-[#CE7F20] text-sm text-[#F5EBDD] placeholder-[#6E665D] focus:outline-none"
+                    className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-white/[0.04] border border-white/[0.08] focus:border-[#FF6B35] text-sm text-[#FAFAFA] placeholder-[#8E8E93]/60 focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-[#847A70] hover:text-[#F5EBDD]"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-[#8E8E93] hover:text-[#FAFAFA]"
                     aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
                   >
                     {showPassword ? (
@@ -333,7 +261,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               </div>
 
               {errorMsg && (
-                <div role="alert" className="px-3.5 py-2.5 rounded-xl bg-[#53341A]/55 border border-[#CE7F20]/55 text-xs text-[#F5EBDD] leading-relaxed">
+                <div role="alert" className="px-3.5 py-2.5 rounded-xl bg-[#FF6B35]/15 border border-[#FF6B35]/40 text-xs text-[#FAFAFA] leading-relaxed">
                   {errorMsg}
                 </div>
               )}
@@ -341,29 +269,27 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               <button
                 type="submit"
                 disabled={isSubmitting || isGoogleLoading}
-                className="w-full h-11 rounded-xl bg-[#CE7F20] hover:bg-[#E08E2B] text-[#060607] text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60 transition-colors"
+                className="w-full h-11 rounded-xl bg-[#FF6B35] hover:bg-[#FF7A30] text-[#050507] text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60 transition-colors"
               >
                 {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
-                <span>{mode === 'login' ? 'Masuk ke Kasatune' : 'Buat Akun Baru'}</span>
+                <span>{mode === 'login' ? 'Masuk' : 'Daftar'}</span>
               </button>
             </form>
 
-            {/* Divider */}
             <div className="flex items-center gap-3 my-5">
-              <div className="flex-1 h-px bg-white/[0.09]" />
-              <span className="text-[11px] text-[#847A70]">atau</span>
-              <div className="flex-1 h-px bg-white/[0.09]" />
+              <div className="flex-1 h-px bg-white/[0.07]" />
+              <span className="text-[11px] text-[#8E8E93]">atau</span>
+              <div className="flex-1 h-px bg-white/[0.07]" />
             </div>
 
-            {/* Google OAuth */}
             <button
               type="button"
               onClick={handleGoogleLogin}
               disabled={isSubmitting || isGoogleLoading}
-              className="w-full h-11 px-4 rounded-xl bg-[#0D0D0F]/90 hover:bg-[#17171B] border border-white/[0.12] text-sm font-medium text-[#F5EBDD] flex items-center justify-center gap-2.5 disabled:opacity-60 transition-colors"
+              className="w-full h-11 px-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-sm font-medium text-[#FAFAFA] flex items-center justify-center gap-2.5 disabled:opacity-60 transition-colors"
             >
               {isGoogleLoading ? (
-                <Loader2 className="w-4 h-4 animate-spin text-[#CE7F20]" aria-hidden="true" />
+                <Loader2 className="w-4 h-4 animate-spin text-[#FF6B35]" aria-hidden="true" />
               ) : (
                 <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -387,14 +313,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               <span>Lanjutkan dengan Google</span>
             </button>
 
-            <p className="text-center text-xs text-[#A69B8F] mt-5">
+            <p className="text-center text-xs text-[#8E8E93] mt-5">
               {mode === 'login' ? (
                 <>
                   Belum punya akun?{' '}
                   <button
                     type="button"
                     onClick={() => switchMode('register')}
-                    className="text-[#CE7F20] hover:text-[#E08E2B] font-semibold"
+                    className="text-[#FF6B35] font-semibold"
                   >
                     Daftar
                   </button>
@@ -405,7 +331,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => switchMode('login')}
-                    className="text-[#CE7F20] hover:text-[#E08E2B] font-semibold"
+                    className="text-[#FF6B35] font-semibold"
                   >
                     Masuk
                   </button>
@@ -416,10 +342,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         </section>
       </main>
 
-      {/* Quiet Footer */}
-      <footer className="w-full px-5 sm:px-10 lg:px-14 py-4 flex items-center justify-between text-[11px] text-[#847A70] border-t border-white/[0.05]">
-        <span>Kasatune Streaming</span>
-        <span>Data akun tersimpan terpisah per pengguna</span>
+      <footer className="relative z-10 w-full max-w-[1280px] mx-auto px-5 sm:px-10 lg:px-14 py-5 text-[11px] text-[#8E8E93]">
+        Kasatune
       </footer>
     </div>
   );

@@ -27,7 +27,7 @@ import {
   scopedStorageKey,
   type AuthUser,
 } from './utils/authStore';
-import { DiscordServerRail, type AlbumFilterType } from './components/DiscordServerRail';
+import type { AlbumFilterType } from './components/DiscordServerRail';
 import { matchesAlbumFilter } from './components/TrackListSidebar';
 import { AlbumShowcase } from './components/AlbumShowcase';
 import { DynamicLyrics } from './components/DynamicLyrics';
@@ -81,7 +81,7 @@ const AuthenticatedApp: React.FC<{
   const kDiscordId = scopedStorageKey(authUser.email, 'kasatune_discord_user_id');
   const kListeningStats = scopedStorageKey(authUser.email, 'kasatune_listening_stats_v1');
 
-  const [rightPanelMode, setRightPanelMode] = useState<'nowplaying' | 'lyrics' | 'queue' | null>('nowplaying');
+  const [rightPanelMode, setRightPanelMode] = useState<'nowplaying' | 'lyrics' | 'queue' | null>(null);
   const [isLyricsExpanded, setIsLyricsExpanded] = useState<boolean>(false);
   const showNowPlaying = rightPanelMode === 'nowplaying';
   const showLyrics = rightPanelMode === 'lyrics';
@@ -1520,6 +1520,9 @@ const AuthenticatedApp: React.FC<{
       } else if (e.code === 'ArrowLeft') {
         e.preventDefault();
         handlePrevTrack();
+      } else if (e.key === 'Escape') {
+        setIsLyricsExpanded(false);
+        setRightPanelMode(null);
       }
     };
 
@@ -1542,8 +1545,11 @@ const AuthenticatedApp: React.FC<{
     : (activeTrack.durationMs > 0 ? activeTrack.durationMs : (audioDurationSec > 0 ? audioDurationSec * 1000 : 238000));
 
   return (
-    <div className="h-[100dvh] w-full bg-[#060607] text-[#F5EBDD] flex flex-col overflow-hidden font-sans select-none">
-      {/* 1. Clean Top Header */}
+    <div className="relative h-[100dvh] w-full kasatune-unified-canvas text-[#FAFAFA] flex flex-col overflow-hidden font-sans select-none">
+      {/* Subtle Film-Grain Noise Texture across the Unified Canvas & Ambient Glows */}
+      <div className="fixed inset-0 kasatune-grain pointer-events-none z-0" aria-hidden="true" />
+
+      {/* 1. Floating Minimal Top Bar */}
       <Navbar
         isBackendOnline={isBackendOnline}
         onRefreshBackend={refetchTracks}
@@ -1561,6 +1567,13 @@ const AuthenticatedApp: React.FC<{
         }
         isFriendConnected={isFriendSyncConnected}
         onConnectFriendSpotify={handleConnectFriendSpotify}
+        activeSection={activeAlbum}
+        onSelectSection={(sec) => {
+          handleSelectAlbum(sec);
+          setMobileView('player');
+        }}
+        likedCount={likedTrackIds.length}
+        pinnedCount={pinnedServers.length}
         mobileView={mobileView}
         onSelectMobileView={setMobileView}
         tracks={tracks}
@@ -1583,39 +1596,15 @@ const AuthenticatedApp: React.FC<{
         }}
       />
 
-      {/* 2. Obsidian Workspace (Full height columns with inner scroll padding above floating dock) */}
-      <main className="flex-1 flex overflow-hidden min-h-0 bg-[#060607] md:px-3 md:py-2.5 md:gap-3 relative">
-        {/* Col 1: Left Library Sidebar (Desktop) */}
-        <div className="hidden md:block h-full flex-shrink-0">
-          <DiscordServerRail
-            activeAlbum={activeAlbum}
-            onSelectAlbum={(alb, srv) => {
-              handleSelectAlbum(alb, srv);
-            }}
-            onRefreshBackend={refetchTracks}
-            isBackendOnline={isBackendOnline}
-            customPlaylist={customPlaylist}
-            likedCount={likedTrackIds.length}
-            isFriendConnected={isFriendSyncConnected}
-            pinnedServers={pinnedServers}
-            onTogglePin={handleTogglePinServer}
-            onSelectAndPin={(srv) => {
-              handlePinServerIfNeeded(srv);
-              handleSelectAlbum(srv.id as AlbumFilterType, srv);
-              setMobileView('player');
-            }}
-            isAddModalOpenExternal={isAddArtistModalOpen}
-            onSetAddModalOpenExternal={setIsAddArtistModalOpen}
-          />
-        </div>
-
-        {/* Mobile Collections View (Clean Obsidian Koleksi with hover artwork & 44px targets) */}
+      {/* 2. Unified Borderless Workspace (Single Fluid Canvas + Slide-Over Glass Drawer / Focus Lyrics View) */}
+      <main className="relative z-10 flex-1 flex overflow-hidden min-h-0">
+        {/* Mobile Collections View */}
         {mobileView === 'sidebar' && (
-          <div className="flex-1 md:hidden h-full overflow-y-auto overflow-x-hidden bg-[#060607] px-3.5 pt-3.5 pb-28 space-y-5 custom-scrollbar">
+          <div className="flex-1 md:hidden h-full overflow-y-auto overflow-x-hidden px-4 pt-4 pb-32 space-y-6 custom-scrollbar">
             {/* Logged-in Account Strip */}
-            <div className="p-3 rounded-2xl bg-[#111114] border border-white/[0.08] flex items-center justify-between gap-2.5">
+            <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/[0.06] flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-10 h-10 rounded-full overflow-hidden bg-[#53341A] flex items-center justify-center flex-shrink-0">
+                <div className="w-10 h-10 rounded-full overflow-hidden bg-[#1D1D22] flex items-center justify-center flex-shrink-0">
                   {authUser.avatarUrl ? (
                     <img
                       src={authUser.avatarUrl}
@@ -1626,14 +1615,14 @@ const AuthenticatedApp: React.FC<{
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <span className="text-xs font-semibold text-[#F5EBDD] uppercase">
+                    <span className="text-xs font-semibold text-[#FAFAFA] uppercase">
                       {authUser.name.slice(0, 2)}
                     </span>
                   )}
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[#F5EBDD] truncate">{authUser.name}</p>
-                  <p className="text-[11px] text-[#A69B8F] truncate">{authUser.email}</p>
+                  <p className="text-xs font-semibold text-[#FAFAFA] truncate">{authUser.name}</p>
+                  <p className="text-[11px] text-[#8E8E93] truncate">{authUser.email}</p>
                 </div>
               </div>
               <button
@@ -1642,22 +1631,22 @@ const AuthenticatedApp: React.FC<{
                   pause();
                   flushAndLogout();
                 }}
-                className="h-10 px-3 rounded-xl border border-white/[0.1] text-xs font-medium text-[#F5EBDD] flex items-center gap-1.5 flex-shrink-0"
+                className="h-10 px-3 rounded-xl border border-white/[0.08] text-xs font-medium text-[#FAFAFA] flex items-center gap-1.5 flex-shrink-0"
               >
-                <LogOut className="w-3.5 h-3.5 text-[#CE7F20]" aria-hidden="true" />
+                <LogOut className="w-3.5 h-3.5 text-[#FF6B35]" aria-hidden="true" />
                 <span>Keluar</span>
               </button>
             </div>
 
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-lg font-bold text-[#F5EBDD] tracking-tight">Koleksi</h2>
-                <p className="text-xs text-[#A69B8F]">Artis tersimpan &amp; playlist kamu</p>
+                <h2 className="text-lg font-bold text-[#FAFAFA] tracking-tight">Koleksi</h2>
+                <p className="text-xs text-[#8E8E93]">Artis tersimpan &amp; playlist kamu</p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsAddArtistModalOpen(true)}
-                className="h-10 px-3.5 rounded-xl bg-[#CE7F20] text-[#060607] text-xs font-semibold flex items-center gap-1.5 flex-shrink-0"
+                className="h-10 px-3.5 rounded-xl bg-[#FF6B35] text-[#050507] text-xs font-semibold flex items-center gap-1.5 flex-shrink-0"
               >
                 <Plus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
                 <span>Tambah Artis</span>
@@ -1665,29 +1654,27 @@ const AuthenticatedApp: React.FC<{
             </div>
 
             {/* Quick Shortcut Cards: Favorit & Live Sync */}
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => {
                   handleSelectAlbum('favorites');
                   setMobileView('player');
                 }}
-                className={`p-3 rounded-2xl border flex items-center gap-2.5 text-left ${
+                className={`p-3.5 rounded-2xl border flex items-center gap-2.5 text-left ${
                   activeAlbum === 'favorites'
-                    ? 'bg-[#53341A]/40 border-[#CE7F20]/55'
-                    : 'bg-[#111114] border-white/[0.08]'
+                    ? 'bg-white/[0.08] border-[#FF6B35]/50'
+                    : 'bg-white/[0.03] border-white/[0.06]'
                 }`}
               >
-                <div className="w-10 h-10 rounded-xl bg-[#17171B] flex items-center justify-center flex-shrink-0">
-                  <Heart className="w-4 h-4 text-[#CE7F20] fill-[#CE7F20]" aria-hidden="true" />
-                </div>
+                <Heart className="w-4 h-4 text-[#FF6B35] fill-[#FF6B35] flex-shrink-0" aria-hidden="true" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-[#F5EBDD] truncate">
+                  <p className="text-xs font-semibold text-[#FAFAFA] truncate">
                     {!customPlaylist.name || customPlaylist.name === 'Lagu Favorit Saya'
                       ? 'Favorit'
                       : customPlaylist.name}
                   </p>
-                  <p className="text-[11px] text-[#A69B8F]">{likedTrackIds.length} lagu</p>
+                  <p className="text-[11px] text-[#8E8E93]">{likedTrackIds.length} lagu</p>
                 </div>
               </button>
 
@@ -1697,18 +1684,16 @@ const AuthenticatedApp: React.FC<{
                   handleSelectAlbum('friend');
                   setMobileView('player');
                 }}
-                className={`p-3 rounded-2xl border flex items-center gap-2.5 text-left ${
+                className={`p-3.5 rounded-2xl border flex items-center gap-2.5 text-left ${
                   activeAlbum === 'friend'
-                    ? 'bg-[#53341A]/40 border-[#607938]'
-                    : 'bg-[#111114] border-white/[0.08]'
+                    ? 'bg-white/[0.08] border-[#FF6B35]/50'
+                    : 'bg-white/[0.03] border-white/[0.06]'
                 }`}
               >
-                <div className="w-10 h-10 rounded-xl bg-[#17171B] flex items-center justify-center flex-shrink-0">
-                  <Radio className="w-4 h-4 text-[#607938]" aria-hidden="true" />
-                </div>
+                <Radio className="w-4 h-4 text-[#FF6B35] flex-shrink-0" aria-hidden="true" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-[#F5EBDD] truncate">Live Sync</p>
-                  <p className="text-[11px] text-[#A69B8F] truncate">
+                  <p className="text-xs font-semibold text-[#FAFAFA] truncate">Live Sync</p>
+                  <p className="text-[11px] text-[#8E8E93] truncate">
                     {isFriendSyncConnected ? 'Terhubung' : 'Mode Mandiri'}
                   </p>
                 </div>
@@ -1716,20 +1701,20 @@ const AuthenticatedApp: React.FC<{
             </div>
 
             {/* Pinned Artists Section */}
-            <div className="space-y-2">
-              <p className="text-xs font-semibold text-[#847A70] px-0.5">
+            <div className="space-y-2.5">
+              <p className="text-xs font-semibold text-[#8E8E93]">
                 Artis Tersimpan ({pinnedServers.length})
               </p>
 
               {pinnedServers.length === 0 ? (
-                <div className="p-6 rounded-2xl bg-[#111114] border border-white/[0.08] text-center space-y-2.5">
-                  <p className="text-xs text-[#A69B8F]">Belum ada artis yang disematkan.</p>
+                <div className="p-6 rounded-2xl bg-white/[0.03] border border-white/[0.06] text-center space-y-2.5">
+                  <p className="text-xs text-[#8E8E93]">Belum ada artis tersimpan.</p>
                   <button
                     type="button"
                     onClick={() => setIsAddArtistModalOpen(true)}
-                    className="h-10 px-4 rounded-xl bg-[#CE7F20] text-xs font-semibold text-[#060607]"
+                    className="h-10 px-4 rounded-xl bg-[#FF6B35] text-xs font-semibold text-[#050507]"
                   >
-                    Cari Artis Sekarang
+                    Cari Artis
                   </button>
                 </div>
               ) : (
@@ -1739,8 +1724,8 @@ const AuthenticatedApp: React.FC<{
                       key={srv.id}
                       className={`group px-3 py-2 rounded-2xl border flex items-center justify-between gap-2 ${
                         activeAlbum === srv.id
-                          ? 'bg-[#53341A]/40 border-[#CE7F20]/50'
-                          : 'bg-[#111114] border-white/[0.08]'
+                          ? 'bg-white/[0.08] border-[#FF6B35]/50'
+                          : 'bg-white/[0.03] border-white/[0.06]'
                       }`}
                     >
                       <button
@@ -1751,34 +1736,35 @@ const AuthenticatedApp: React.FC<{
                         }}
                         className="flex items-center gap-3 min-w-0 flex-1 text-left py-0.5"
                       >
-                        <div className="w-11 h-11 rounded-xl overflow-hidden bg-[#17171B] border border-white/[0.08] flex-shrink-0 relative flex items-center justify-center">
-                          <span className="text-xs font-semibold text-[#A69B8F] uppercase select-none">
-                            {srv.name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 3) || 'M'}
-                          </span>
-                          {isValidImageUrl(srv.imageUrl) && (
+                        <div className="w-11 h-11 rounded-full overflow-hidden bg-[#101015] flex-shrink-0 relative flex items-center justify-center">
+                          {isValidImageUrl(srv.imageUrl) ? (
                             <img
                               src={srv.imageUrl}
                               alt={srv.name}
                               width={44}
                               height={44}
-                              className="w-full h-full object-cover absolute inset-0 kasatune-photo"
+                              className="w-full h-full object-cover kasatune-photo"
                               onError={(e) => {
                                 (e.currentTarget as HTMLElement).style.display = 'none';
                               }}
                             />
+                          ) : (
+                            <span className="text-xs font-semibold text-[#8E8E93] uppercase">
+                              {srv.name.slice(0, 2)}
+                            </span>
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className={`text-sm font-medium truncate ${activeAlbum === srv.id ? 'text-[#CE7F20]' : 'text-[#F5EBDD]'}`}>
+                          <p className={`text-sm font-medium truncate ${activeAlbum === srv.id ? 'text-[#FF6B35]' : 'text-[#FAFAFA]'}`}>
                             {srv.name}
                           </p>
-                          <p className="text-xs text-[#A69B8F]">Artis</p>
+                          <p className="text-xs text-[#8E8E93]">Artis</p>
                         </div>
                       </button>
                       <button
                         type="button"
                         onClick={() => handleTogglePinServer(srv)}
-                        className="w-10 h-10 rounded-xl flex items-center justify-center text-[#847A70] hover:text-[#F5EBDD] flex-shrink-0"
+                        className="w-10 h-10 rounded-xl flex items-center justify-center text-[#8E8E93] hover:text-[#FAFAFA] flex-shrink-0"
                         aria-label={`Hapus ${srv.name} dari koleksi`}
                       >
                         <X className="w-4 h-4" aria-hidden="true" />
@@ -1791,126 +1777,11 @@ const AuthenticatedApp: React.FC<{
           </div>
         )}
 
-        {/* Center & Right Stage: Home / Main Showcase + Collapsible/Expandable Lyrics / Queue */}
-        <div className={`flex-1 h-full min-w-0 p-2 sm:p-2.5 md:p-0 gap-3 overflow-hidden ${mobileView === 'sidebar' ? 'hidden md:flex' : 'flex'}`}>
-          <div
-            className={`flex-1 h-full min-w-0 ${
-              mobileView === 'lyrics' || mobileView === 'queue'
-                ? 'hidden lg:block'
-                : showLyrics && isLyricsExpanded
-                ? 'hidden'
-                : 'block'
-            }`}
-          >
-            {activeAlbum === 'home' ? (
-              <HomeFeed
-                userName={authUser.name}
-                data={homeDiscovery}
-                isLoading={isLoadingHome}
-                errorMessage={homeError}
-                listenedSeconds={listeningStats.totalSeconds}
-                artistListeningSec={listeningStats.byArtist}
-                activeTrack={activeTrack}
-                isPlaying={isPlaying}
-                onSelectTrack={(trk, list) => {
-                  setHomePlaybackList(list);
-                  handleSelectTrack(trk);
-                }}
-                onTogglePlay={togglePlay}
-                onRefresh={() => loadHomeFeed(true)}
-                isLikedTrack={isLiked}
-                onToggleLikeTrack={toggleLike}
-                onAddToQueue={handleAddToQueue}
-              />
-            ) : (
-              <AlbumShowcase
-                track={activeTrack}
-                tracks={displayTracks}
-                activeTrackId={activeTrack.id}
-                colors={albumColors}
-                isPlaying={isPlaying}
-                onTogglePlay={togglePlay}
-                onSelectTrack={handleSelectTrack}
-                friendStandbyInfo={{
-                  friendName: friendPlayback?.friendName || 'Teman',
-                  avatarUrl: friendPlayback?.avatarUrl,
-                  isStandby: Boolean(
-                    isFriendSyncConnected &&
-                    activeAlbum === 'friend' &&
-                    friendPlayback &&
-                    !friendPlayback.isPlaying &&
-                    !friendPlayback.track
-                  ),
-                }}
-                friendHeaderSlot={
-                  <FriendSpotifyCard
-                    playbackState={friendPlayback}
-                    liveProgressMs={friendLiveProgressMs}
-                    isLoading={isLoadingFriend}
-                    isConnecting={isConnectingFriend}
-                    isConnected={isFriendSyncConnected}
-                    discordUserId={discordUserId}
-                    friendsLiveMap={friendsLiveMap}
-                    onSetDiscordUserId={handleSetDiscordUserId}
-                    onConnectSpotify={handleConnectFriendSpotify}
-                    onRefresh={refetchFriendSpotify}
-                    onToggleConnect={handleToggleFriendSync}
-                    onSwitchToMyMusic={handleSwitchToMyMusic}
-                  />
-                }
-                activeAlbum={activeAlbum}
-                albumEntity={currentAlbumEntity}
-                customPlaylist={customPlaylist}
-                onOpenEditModal={() => setIsEditPlaylistModalOpen(true)}
-                isLikedTrack={isLiked}
-                onToggleLikeTrack={toggleLike}
-                onAddToQueue={handleAddToQueue}
-                onToggleShuffle={toggleShuffle}
-                isShuffle={isShuffle}
-              />
-            )}
-          </div>
-
-          {/* Default Desktop Right Panel: Now Playing + Expandable Mini Lyrics Window */}
-          {showNowPlaying && mobileView !== 'lyrics' && mobileView !== 'queue' && (
-            <div className="hidden lg:block lg:w-[325px] xl:w-[360px] h-full flex-shrink-0">
-              <NowPlayingPanel
-                activeTrack={activeTrack}
-                isPlaying={isPlaying}
-                isLiked={isLiked(activeTrack.id)}
-                onToggleLike={() => toggleLike(activeTrack)}
-                lyrics={lyrics}
-                plainLyrics={plainLyrics}
-                currentProgressMs={displayCurrentTimeMs}
-                isLoadingLyrics={isLoadingSong}
-                onSeekMs={handleSeekFromLyrics}
-                onExpandLyrics={() => {
-                  setIsLyricsExpanded(false);
-                  setRightPanelMode('lyrics');
-                }}
-                onOpenQueue={() => {
-                  setIsLyricsExpanded(false);
-                  setRightPanelMode('queue');
-                }}
-                queueCount={manualQueue.length}
-                upcomingTracks={upcomingAutoTracks}
-                onSelectUpcomingTrack={handleSelectTrack}
-                onAddToQueue={handleAddToQueue}
-              />
-            </div>
-          )}
-
-          {/* Right / Expandable Lyrics Theater Panel */}
-          {(showLyrics || mobileView === 'lyrics') && (
-            <div
-              className={`h-full flex-shrink-0 ${
-                mobileView === 'lyrics'
-                  ? 'w-full block lg:w-[340px] xl:w-[390px]'
-                  : isLyricsExpanded
-                  ? 'hidden lg:block lg:flex-1'
-                  : 'hidden lg:block lg:w-[340px] xl:w-[390px]'
-              }`}
-            >
+        {/* Unified Fluid Center Canvas */}
+        <div className={`flex-1 h-full min-w-0 overflow-hidden ${mobileView === 'sidebar' ? 'hidden md:block' : 'block'}`}>
+          {/* Mobile Dedicated Views or Expanded Desktop Focus Lyrics View */}
+          {mobileView === 'lyrics' ? (
+            <div className="lg:hidden h-full p-2.5 pb-20">
               <DynamicLyrics
                 lyrics={lyrics}
                 plainLyrics={plainLyrics}
@@ -1920,25 +1791,10 @@ const AuthenticatedApp: React.FC<{
                 onSeek={handleSeekFromLyrics}
                 trackTitle={activeTrack.title}
                 artistName={activeTrack.artist}
-                isExpanded={isLyricsExpanded}
-                onToggleExpand={() => setIsLyricsExpanded((v) => !v)}
-                onBackToNowPlaying={() => {
-                  setIsLyricsExpanded(false);
-                  setRightPanelMode('nowplaying');
-                }}
               />
             </div>
-          )}
-
-          {/* Right Queue (Antrian) Panel */}
-          {(showQueue || mobileView === 'queue') && (
-            <div
-              className={`h-full flex-shrink-0 ${
-                mobileView === 'queue'
-                  ? 'w-full block lg:w-[340px] xl:w-[390px]'
-                  : 'hidden lg:block lg:w-[340px] xl:w-[390px]'
-              }`}
-            >
+          ) : mobileView === 'queue' ? (
+            <div className="lg:hidden h-full p-2.5 pb-20">
               <QueuePanel
                 activeTrack={activeTrack}
                 isPlaying={isPlaying}
@@ -1953,18 +1809,179 @@ const AuthenticatedApp: React.FC<{
                 onSelectUpcomingTrack={handleSelectTrack}
               />
             </div>
+          ) : showLyrics && isLyricsExpanded ? (
+            <div className="hidden lg:block h-full max-w-[1060px] mx-auto px-6 pt-3 pb-24">
+              <DynamicLyrics
+                lyrics={lyrics}
+                plainLyrics={plainLyrics}
+                currentProgressMs={displayCurrentTimeMs}
+                colors={albumColors}
+                isLoading={isLoadingSong}
+                onSeek={handleSeekFromLyrics}
+                trackTitle={activeTrack.title}
+                artistName={activeTrack.artist}
+                isExpanded={true}
+                onToggleExpand={() => setIsLyricsExpanded(false)}
+                onBackToNowPlaying={() => {
+                  setIsLyricsExpanded(false);
+                  setRightPanelMode('nowplaying');
+                }}
+                onClose={() => {
+                  setIsLyricsExpanded(false);
+                  setRightPanelMode(null);
+                }}
+              />
+            </div>
+          ) : activeAlbum === 'home' ? (
+            <HomeFeed
+              data={homeDiscovery}
+              isLoading={isLoadingHome}
+              errorMessage={homeError}
+              listenedSeconds={listeningStats.totalSeconds}
+              artistListeningSec={listeningStats.byArtist}
+              pinnedServers={pinnedServers}
+              onSelectArtist={(srv) => {
+                handleSelectAlbum(srv.id as AlbumFilterType, srv);
+                setMobileView('player');
+              }}
+              onOpenAddArtist={() => setIsAddArtistModalOpen(true)}
+              activeTrack={activeTrack}
+              isPlaying={isPlaying}
+              onSelectTrack={(trk, list) => {
+                setHomePlaybackList(list);
+                handleSelectTrack(trk);
+              }}
+              onTogglePlay={togglePlay}
+              onRefresh={() => loadHomeFeed(true)}
+              isLikedTrack={isLiked}
+              onToggleLikeTrack={toggleLike}
+              onAddToQueue={handleAddToQueue}
+            />
+          ) : (
+            <AlbumShowcase
+              track={activeTrack}
+              tracks={displayTracks}
+              activeTrackId={activeTrack.id}
+              colors={albumColors}
+              isPlaying={isPlaying}
+              onTogglePlay={togglePlay}
+              onSelectTrack={handleSelectTrack}
+              friendStandbyInfo={{
+                friendName: friendPlayback?.friendName || 'Teman',
+                avatarUrl: friendPlayback?.avatarUrl,
+                isStandby: Boolean(
+                  isFriendSyncConnected &&
+                  activeAlbum === 'friend' &&
+                  friendPlayback &&
+                  !friendPlayback.isPlaying &&
+                  !friendPlayback.track
+                ),
+              }}
+              friendHeaderSlot={
+                <FriendSpotifyCard
+                  playbackState={friendPlayback}
+                  liveProgressMs={friendLiveProgressMs}
+                  isLoading={isLoadingFriend}
+                  isConnecting={isConnectingFriend}
+                  isConnected={isFriendSyncConnected}
+                  discordUserId={discordUserId}
+                  friendsLiveMap={friendsLiveMap}
+                  onSetDiscordUserId={handleSetDiscordUserId}
+                  onConnectSpotify={handleConnectFriendSpotify}
+                  onRefresh={refetchFriendSpotify}
+                  onToggleConnect={handleToggleFriendSync}
+                  onSwitchToMyMusic={handleSwitchToMyMusic}
+                />
+              }
+              activeAlbum={activeAlbum}
+              albumEntity={currentAlbumEntity}
+              customPlaylist={customPlaylist}
+              onOpenEditModal={() => setIsEditPlaylistModalOpen(true)}
+              isLikedTrack={isLiked}
+              onToggleLikeTrack={toggleLike}
+              onAddToQueue={handleAddToQueue}
+              onToggleShuffle={toggleShuffle}
+              isShuffle={isShuffle}
+              pinnedServers={pinnedServers}
+              onSelectArtist={(srv) => handleSelectAlbum(srv.id as AlbumFilterType, srv)}
+              onTogglePinArtist={handleTogglePinServer}
+              onOpenAddArtist={() => setIsAddArtistModalOpen(true)}
+            />
           )}
         </div>
+
+        {/* Desktop Slide-Over Glass Drawer (Now Playing / Docked Lyrics / Queue) */}
+        {rightPanelMode && !(showLyrics && isLyricsExpanded) && (
+          <div className="hidden lg:block fixed top-[74px] right-5 bottom-[84px] w-[355px] xl:w-[380px] z-40">
+            {showNowPlaying && (
+              <NowPlayingPanel
+                activeTrack={activeTrack}
+                isPlaying={isPlaying}
+                isLiked={isLiked(activeTrack.id)}
+                onToggleLike={() => toggleLike(activeTrack)}
+                lyrics={lyrics}
+                plainLyrics={plainLyrics}
+                currentProgressMs={displayCurrentTimeMs}
+                isLoadingLyrics={isLoadingSong}
+                onSeekMs={handleSeekFromLyrics}
+                onExpandLyrics={() => {
+                  setIsLyricsExpanded(true);
+                  setRightPanelMode('lyrics');
+                }}
+                onOpenQueue={() => setRightPanelMode('queue')}
+                onClose={() => setRightPanelMode(null)}
+                queueCount={manualQueue.length}
+                upcomingTracks={upcomingAutoTracks}
+                onSelectUpcomingTrack={handleSelectTrack}
+                onAddToQueue={handleAddToQueue}
+              />
+            )}
+
+            {showLyrics && (
+              <DynamicLyrics
+                lyrics={lyrics}
+                plainLyrics={plainLyrics}
+                currentProgressMs={displayCurrentTimeMs}
+                colors={albumColors}
+                isLoading={isLoadingSong}
+                onSeek={handleSeekFromLyrics}
+                trackTitle={activeTrack.title}
+                artistName={activeTrack.artist}
+                isExpanded={false}
+                onToggleExpand={() => setIsLyricsExpanded(true)}
+                onBackToNowPlaying={() => setRightPanelMode('nowplaying')}
+                onClose={() => setRightPanelMode(null)}
+              />
+            )}
+
+            {showQueue && (
+              <QueuePanel
+                activeTrack={activeTrack}
+                isPlaying={isPlaying}
+                manualQueue={manualQueue}
+                upcomingTracks={upcomingAutoTracks}
+                isShuffle={isShuffle}
+                isTrackCached={isTrackCached}
+                onPlayQueuedTrack={handlePlayQueuedTrack}
+                onRemoveQueuedTrack={handleRemoveQueuedTrack}
+                onMoveQueuedTrack={handleMoveQueuedTrack}
+                onClearQueue={handleClearQueue}
+                onSelectUpcomingTrack={handleSelectTrack}
+                onClose={() => setRightPanelMode(null)}
+              />
+            )}
+          </div>
+        )}
       </main>
 
       {/* Queue Feedback Toast */}
       {queueToast && (
-        <div className="fixed bottom-32 md:bottom-24 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-xl bg-[#161619] border border-[#CE7F20]/55 text-xs text-[#F5EBDD] max-w-[90vw] truncate pointer-events-none shadow-xl">
+        <div className="fixed bottom-32 md:bottom-24 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-xl bg-[#0C0C0F]/95 border border-[#FF6B35]/50 text-xs text-[#FAFAFA] max-w-[90vw] truncate pointer-events-none shadow-xl">
           {queueToast}
         </div>
       )}
 
-      {/* 3. Floating Glass Waveform Player Console */}
+      {/* 3. Ultra-Slim Floating Glass Player Pill */}
       <PlayerBar
         trackTitle={activeTrack.title}
         artistName={activeTrack.artist}
@@ -1989,30 +2006,39 @@ const AuthenticatedApp: React.FC<{
         beatPulse={visualizerData.beatPulse}
         showLyrics={showLyrics}
         onToggleLyrics={() => {
-          setIsLyricsExpanded(false);
-          setRightPanelMode((prev) => (prev === 'lyrics' ? 'nowplaying' : 'lyrics'));
           if (window.innerWidth < 1024) {
             setMobileView((prev) => (prev === 'lyrics' ? 'player' : 'lyrics'));
+          } else {
+            setIsLyricsExpanded(false);
+            setRightPanelMode((prev) => (prev === 'lyrics' ? null : 'lyrics'));
           }
         }}
         showQueue={showQueue}
         queueCount={manualQueue.length}
         onToggleQueue={() => {
-          setIsLyricsExpanded(false);
-          setRightPanelMode((prev) => (prev === 'queue' ? 'nowplaying' : 'queue'));
           if (window.innerWidth < 1024) {
             setMobileView((prev) => (prev === 'queue' ? 'player' : 'queue'));
+          } else {
+            setIsLyricsExpanded(false);
+            setRightPanelMode((prev) => (prev === 'queue' ? null : 'queue'));
           }
         }}
-        onOpenPlayer={() => setMobileView('player')}
+        onOpenPlayer={() => {
+          if (window.innerWidth >= 1024) {
+            setIsLyricsExpanded(false);
+            setRightPanelMode((prev) => (prev === 'nowplaying' ? null : 'nowplaying'));
+          } else {
+            setMobileView('player');
+          }
+        }}
         isLiked={isLiked(activeTrack.id)}
         onToggleLike={() => toggleLike(activeTrack)}
       />
 
-      {/* 3.5 Dedicated Mobile Bottom Navigation Bar (4 Clean Tabs, 44px+ tap targets) */}
+      {/* 3.5 Clean Minimal Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Navigasi Utama Mobile"
-        className="md:hidden w-full bg-[#0D0D0F] border-t border-white/[0.08] px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] grid grid-cols-4 gap-1 flex-shrink-0 z-40"
+        className="md:hidden w-full bg-[#050507]/95 backdrop-blur-lg border-t border-white/[0.06] px-2 pt-1 pb-[max(0.45rem,env(safe-area-inset-bottom))] grid grid-cols-4 gap-1 flex-shrink-0 z-40"
       >
         <button
           type="button"
@@ -2024,10 +2050,10 @@ const AuthenticatedApp: React.FC<{
             }
           }}
           className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl ${
-            mobileView === 'player' ? 'text-[#F5EBDD]' : 'text-[#847A70]'
+            mobileView === 'player' ? 'text-[#FAFAFA]' : 'text-[#8E8E93]'
           }`}
         >
-          <Home className={`w-5 h-5 ${mobileView === 'player' ? 'text-[#CE7F20]' : ''}`} aria-hidden="true" />
+          <Home className={`w-4 h-4 ${mobileView === 'player' ? 'text-[#FF6B35]' : ''}`} aria-hidden="true" />
           <span className="text-[10px] font-medium">Beranda</span>
         </button>
 
@@ -2035,10 +2061,10 @@ const AuthenticatedApp: React.FC<{
           type="button"
           onClick={() => setMobileView('lyrics')}
           className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl ${
-            mobileView === 'lyrics' ? 'text-[#F5EBDD]' : 'text-[#847A70]'
+            mobileView === 'lyrics' ? 'text-[#FAFAFA]' : 'text-[#8E8E93]'
           }`}
         >
-          <Mic2 className={`w-5 h-5 ${mobileView === 'lyrics' ? 'text-[#CE7F20]' : ''}`} aria-hidden="true" />
+          <Mic2 className={`w-4 h-4 ${mobileView === 'lyrics' ? 'text-[#FF6B35]' : ''}`} aria-hidden="true" />
           <span className="text-[10px] font-medium">Lirik</span>
         </button>
 
@@ -2046,15 +2072,13 @@ const AuthenticatedApp: React.FC<{
           type="button"
           onClick={() => setMobileView('queue')}
           className={`min-h-[44px] relative flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl ${
-            mobileView === 'queue' ? 'text-[#F5EBDD]' : 'text-[#847A70]'
+            mobileView === 'queue' ? 'text-[#FAFAFA]' : 'text-[#8E8E93]'
           }`}
         >
           <div className="relative">
-            <ListMusic className={`w-5 h-5 ${mobileView === 'queue' ? 'text-[#CE7F20]' : ''}`} aria-hidden="true" />
+            <ListMusic className={`w-4 h-4 ${mobileView === 'queue' ? 'text-[#FF6B35]' : ''}`} aria-hidden="true" />
             {manualQueue.length > 0 && (
-              <span className="absolute -top-1 -right-2.5 min-w-[14px] h-[14px] px-1 rounded-full bg-[#CE7F20] text-[#060607] text-[9px] font-bold flex items-center justify-center leading-none">
-                {manualQueue.length > 9 ? '9+' : manualQueue.length}
-              </span>
+              <span className="absolute -top-0.5 -right-1.5 w-1.5 h-1.5 rounded-full bg-[#FF6B35]" />
             )}
           </div>
           <span className="text-[10px] font-medium">Antrian</span>
@@ -2064,10 +2088,10 @@ const AuthenticatedApp: React.FC<{
           type="button"
           onClick={() => setMobileView('sidebar')}
           className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl ${
-            mobileView === 'sidebar' ? 'text-[#F5EBDD]' : 'text-[#847A70]'
+            mobileView === 'sidebar' ? 'text-[#FAFAFA]' : 'text-[#8E8E93]'
           }`}
         >
-          <Library className={`w-5 h-5 ${mobileView === 'sidebar' ? 'text-[#CE7F20]' : ''}`} aria-hidden="true" />
+          <Library className={`w-4 h-4 ${mobileView === 'sidebar' ? 'text-[#FF6B35]' : ''}`} aria-hidden="true" />
           <span className="text-[10px] font-medium">Koleksi</span>
         </button>
       </nav>

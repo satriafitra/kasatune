@@ -13,8 +13,8 @@
     height: 100dvh;
     margin: 0;
     padding: 0;
-    background-color: #060607;
-    color: #F5EBDD;
+    background-color: #050507;
+    color: #FAFAFA;
     font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     overflow: hidden;
     overscroll-behavior: none;
@@ -44,7 +44,7 @@
   input:focus-visible,
   textarea:focus-visible,
   [tabindex]:focus-visible {
-    outline: 2px solid #CE7F20;
+    outline: 2px solid #FF6B35;
     outline-offset: 2px;
   }
 
@@ -58,12 +58,12 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background: rgba(245, 235, 221, 0.14);
+    background: rgba(250, 250, 250, 0.12);
     border-radius: 999px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(206, 127, 32, 0.65);
+    background: rgba(255, 107, 53, 0.55);
   }
 
   .custom-scrollbar::-webkit-scrollbar {
@@ -71,80 +71,80 @@
   }
 
   .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: rgba(245, 235, 221, 0.12);
+    background: rgba(250, 250, 250, 0.1);
     border-radius: 999px;
   }
 
   .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: #CE7F20;
+    background: #FF6B35;
   }
 }
 
 @layer components {
-  /* Purposeful Amber Light Blooms ("bercak cahaya oranye") for focal headers & full-screen backdrop */
-  .kasatune-amber-bloom {
+  /* Unified Deep Obsidian Canvas + Textured Orange Ambient Lighting */
+  .kasatune-unified-canvas {
+    background-color: #050507;
     background-image:
-      radial-gradient(ellipse 62% 55% at 88% 8%, rgba(224, 108, 30, 0.34) 0%, rgba(168, 52, 14, 0.18) 42%, transparent 74%),
-      radial-gradient(circle at 65% 22%, rgba(206, 127, 32, 0.18) 0%, transparent 55%);
+      radial-gradient(ellipse 68% 52% at 78% -6%, rgba(255, 107, 53, 0.22) 0%, rgba(196, 62, 24, 0.09) 42%, transparent 74%),
+      radial-gradient(ellipse 52% 45% at 14% 18%, rgba(255, 122, 48, 0.10) 0%, transparent 66%),
+      linear-gradient(180deg, #050507 0%, #08080B 55%, #0A0A0D 100%);
   }
 
-  .kasatune-auth-bloom {
-    background-image:
-      radial-gradient(ellipse 58% 52% at 16% 18%, rgba(218, 104, 24, 0.28) 0%, rgba(128, 42, 10, 0.14) 45%, transparent 72%),
-      radial-gradient(ellipse 46% 48% at 88% 82%, rgba(206, 127, 32, 0.20) 0%, rgba(83, 52, 26, 0.12) 48%, transparent 74%);
+  /* Organic Film-Grain SVG Noise Texture (3.5% - 4.5% opacity over glows & canvas) */
+  .kasatune-grain {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+    background-repeat: repeat;
+    background-size: 220px 220px;
+    opacity: 0.045;
+    mix-blend-mode: overlay;
   }
 
-  /* Single focal glassmorphic dock / auth card surface (R-10 dose cap) */
+  /* Pure Obsidian Black Lyrics Stage with Warm Textured Orange & Terracotta Multi-Tone Bloom */
+  .kasatune-lyrics-bg {
+    background-color: #050507;
+    background-image:
+      radial-gradient(ellipse 82% 58% at 86% 10%, rgba(255, 107, 53, 0.24) 0%, rgba(168, 48, 28, 0.12) 44%, transparent 76%),
+      radial-gradient(ellipse 70% 60% at 10% 90%, rgba(132, 42, 74, 0.15) 0%, rgba(44, 34, 78, 0.10) 46%, transparent 78%);
+  }
+
+  /* Refined Floating Glassmorphism strictly for floating surfaces (Navbar, Player Pill, Drawers, Modals) */
+  .kasatune-glass {
+    background: rgba(15, 15, 18, 0.58);
+    backdrop-filter: blur(20px) saturate(150%);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .kasatune-glass-drawer {
+    background: rgba(10, 10, 13, 0.78);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    box-shadow: -20px 0 60px rgba(0, 0, 0, 0.72);
+  }
+
   .kasatune-glass-dock {
-    background: rgba(24, 22, 20, 0.78);
-    backdrop-filter: blur(22px) saturate(160%);
-    -webkit-backdrop-filter: blur(22px) saturate(160%);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.65);
+    background: rgba(15, 15, 18, 0.62);
+    backdrop-filter: blur(22px) saturate(165%);
+    -webkit-backdrop-filter: blur(22px) saturate(165%);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
   }
 
-  .kasatune-glass-panel {
-    background: rgba(18, 17, 16, 0.72);
-    backdrop-filter: blur(24px) saturate(150%);
-    -webkit-backdrop-filter: blur(24px) saturate(150%);
-    border: 1px solid rgba(255, 255, 255, 0.11);
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
-  }
-
-  /* Card & Photo hover choreography (MOTION 2: guides attention to playable cover media) */
-  .kasatune-card {
-    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 240ms ease,
-      background-color 240ms ease;
-  }
-
-  .kasatune-card:hover {
-    transform: translateY(-2px);
-    border-color: rgba(206, 127, 32, 0.42);
-  }
-
+  /* Smooth inside-frame artwork zoom */
   .kasatune-photo {
     transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1),
-      filter 360ms ease;
+      opacity 260ms ease;
     will-change: transform;
   }
 
-  .group:hover .kasatune-photo,
-  .kasatune-card:hover .kasatune-photo {
-    transform: scale(1.06);
-  }
-
-  /* Pure black lyrics stage with modern orange + terracotta + twilight ambient gradient */
-  .kasatune-lyrics-bg {
-    background-color: #070708;
-    background-image:
-      radial-gradient(ellipse 85% 60% at 88% 12%, rgba(218, 108, 28, 0.28) 0%, rgba(168, 52, 26, 0.14) 44%, transparent 76%),
-      radial-gradient(ellipse 75% 65% at 12% 88%, rgba(124, 45, 78, 0.18) 0%, rgba(56, 38, 86, 0.12) 45%, transparent 78%);
+  .group:hover .kasatune-photo {
+    transform: scale(1.045);
   }
 
   .kasatune-lyric-font {
     font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.015em;
   }
 
   .kasatune-lyric-line {
@@ -159,14 +159,14 @@
     -webkit-mask-image: linear-gradient(
       to bottom,
       transparent 0%,
-      black 8%,
+      black 9%,
       black 88%,
       transparent 100%
     );
     mask-image: linear-gradient(
       to bottom,
       transparent 0%,
-      black 8%,
+      black 9%,
       black 88%,
       transparent 100%
     );
@@ -174,17 +174,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .kasatune-card,
   .kasatune-photo,
+  .kasatune-lyric-line,
   * {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  .kasatune-card:hover,
-  .group:hover .kasatune-photo,
-  .kasatune-card:hover .kasatune-photo {
+  .group:hover .kasatune-photo {
     transform: none !important;
   }
 }

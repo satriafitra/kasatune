@@ -1,9 +1,10 @@
 /**
- * AlbumShowcase Component
- * Obsidian dark artist/favorites/album showcase (#111114) with:
- * - Warm corner amber light bloom (.kasatune-amber-bloom) & seamless photo-to-canvas fade
- * - Inside-frame hover artwork zoom (.kasatune-photo)
- * - Accessible button rows + clearance above the floating glass PlayerBar dock
+ * AlbumShowcase Component (Unified Borderless Editorial Canvas)
+ * Displays:
+ * - Artists Directory Hub (when activeAlbum === 'artists')
+ * - Artist Discography Stage with seamless full-bleed cover gradient fade
+ * - Favorites Playlist Stage
+ * - Friend Live Sync Stage
  */
 
 import React, { useState } from 'react';
@@ -11,18 +12,22 @@ import {
   Play,
   Pause,
   Heart,
-  Volume2,
   Pencil,
   Shuffle,
-  Check,
   ListPlus,
+  X,
 } from 'lucide-react';
 import type { BackendRadioheadTrack } from '../api/backend';
 import type { AlbumColors } from '../hooks/useAlbumColor';
 import type { AlbumFilterType } from './DiscordServerRail';
 import type { CustomPlaylistData } from '../hooks/useCustomPlaylist';
 import type { PinnedServerItem } from './AddAlbumModal';
-import { computeRealtimeStreams, getMonthlyListeners, isSameTrack, isValidImageUrl } from '../api/liveSearch';
+import {
+  computeRealtimeStreams,
+  getMonthlyListeners,
+  isSameTrack,
+  isValidImageUrl,
+} from '../api/liveSearch';
 
 interface AlbumShowcaseProps {
   track: BackendRadioheadTrack | null;
@@ -47,6 +52,10 @@ interface AlbumShowcaseProps {
   onAddToQueue?: (track: BackendRadioheadTrack) => void;
   onToggleShuffle?: () => void;
   isShuffle?: boolean;
+  pinnedServers?: PinnedServerItem[];
+  onSelectArtist?: (artist: PinnedServerItem) => void;
+  onTogglePinArtist?: (artist: PinnedServerItem) => void;
+  onOpenAddArtist?: () => void;
 }
 
 export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
@@ -67,13 +76,19 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
   onAddToQueue,
   onToggleShuffle,
   isShuffle = false,
+  pinnedServers = [],
+  onSelectArtist,
+  onTogglePinArtist,
+  onOpenAddArtist,
 }) => {
   const [isFollowing, setIsFollowing] = useState(false);
 
+  const isArtistsHub = activeAlbum === 'artists';
   const isFavorites = activeAlbum === 'favorites';
   const isFriend = activeAlbum === 'friend';
 
   const isArtistView =
+    !isArtistsHub &&
     !isFavorites &&
     !isFriend &&
     (albumEntity?.type === 'artist' ||
@@ -139,93 +154,176 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
     }
   };
 
+  if (isArtistsHub) {
+    return (
+      <div className="w-full h-full overflow-y-auto overflow-x-hidden select-none custom-scrollbar">
+        <div className="max-w-[1180px] mx-auto px-4 sm:px-8 pt-6 sm:pt-10 pb-36 md:pb-28 space-y-8">
+          <div className="flex items-end justify-between gap-4 border-b border-white/[0.06] pb-5">
+            <div>
+              <h1 className="text-2xl sm:text-4xl font-bold text-[#FAFAFA] tracking-tight">
+                Artis Tersimpan
+              </h1>
+              <p className="text-xs sm:text-sm text-[#8E8E93] mt-1">
+                {pinnedServers.length} artis di perpustakaan akunmu
+              </p>
+            </div>
+            {onOpenAddArtist && (
+              <button
+                type="button"
+                onClick={onOpenAddArtist}
+                className="h-10 px-4 rounded-xl bg-[#FF6B35] text-[#050507] text-xs font-semibold flex-shrink-0"
+              >
+                + Tambah Artis
+              </button>
+            )}
+          </div>
+
+          {pinnedServers.length === 0 ? (
+            <div className="py-16 text-center space-y-3">
+              <p className="text-sm font-medium text-[#FAFAFA]">Belum ada artis tersimpan</p>
+              <p className="text-xs text-[#8E8E93]">
+                Tambahkan artis favoritmu agar mudah dibuka kembali kapan saja.
+              </p>
+              {onOpenAddArtist && (
+                <button
+                  type="button"
+                  onClick={onOpenAddArtist}
+                  className="h-10 px-5 rounded-xl bg-[#FF6B35] text-[#050507] text-xs font-semibold"
+                >
+                  Cari Artis
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6">
+              {pinnedServers.map((srv) => (
+                <div key={srv.id} className="group relative space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onSelectArtist?.(srv)}
+                    className="w-full text-left space-y-2.5"
+                  >
+                    <div className="aspect-square rounded-2xl overflow-hidden bg-[#101015]">
+                      {isValidImageUrl(srv.imageUrl) ? (
+                        <img
+                          src={srv.imageUrl}
+                          alt={srv.name}
+                          width={220}
+                          height={220}
+                          className="w-full h-full object-cover kasatune-photo"
+                          onError={(e) => {
+                            (e.currentTarget as HTMLElement).style.display = 'none';
+                          }}
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-lg font-semibold text-[#8E8E93]">
+                          {srv.name.slice(0, 2)}
+                        </div>
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-[#FAFAFA] group-hover:text-[#FF6B35] truncate transition-colors">
+                        {srv.name}
+                      </p>
+                      <p className="text-xs text-[#8E8E93]">Artis</p>
+                    </div>
+                  </button>
+
+                  {onTogglePinArtist && (
+                    <button
+                      type="button"
+                      onClick={() => onTogglePinArtist(srv)}
+                      className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-black/70 text-[#FAFAFA] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 flex items-center justify-center transition-opacity"
+                      title="Hapus artis"
+                      aria-label={`Hapus ${srv.name}`}
+                    >
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="w-full h-full bg-[#111114] rounded-2xl border border-white/[0.08] flex flex-col overflow-y-auto overflow-x-hidden select-none relative custom-scrollbar pb-28 md:pb-24">
-      {/* Friend Live Sync Panel ONLY when viewing Friend mode */}
-      {isFriend && friendHeaderSlot && (
-        <div className="border-b border-white/[0.07] bg-[#0D0D0F] pt-2 flex-shrink-0">
-          {friendHeaderSlot}
-        </div>
-      )}
+    <div className="w-full h-full overflow-y-auto overflow-x-hidden select-none custom-scrollbar">
+      <div className="max-w-[1180px] mx-auto px-4 sm:px-8 pt-4 sm:pt-8 pb-36 md:pb-28 space-y-7">
+        {/* Friend Live Sync Card ONLY when viewing Friend mode */}
+        {isFriend && friendHeaderSlot && (
+          <div className="pt-1">{friendHeaderSlot}</div>
+        )}
 
-      {/* 1. Seamless Artist Photo-to-Obsidian Background Gradient Header */}
-      {isArtistView ? (
-        <div className="group relative w-full min-h-[200px] sm:min-h-[260px] flex flex-col justify-end p-4 sm:p-7 overflow-hidden flex-shrink-0 bg-[#141210]">
-          <div className="absolute inset-0 z-0">
-            <img
-              src={coverImage}
-              alt={artistName}
-              width={900}
-              height={320}
-              fetchPriority="high"
-              className="w-full h-full object-cover object-center opacity-80 kasatune-photo"
-              onError={(e) => {
-                (e.currentTarget as HTMLElement).style.display = 'none';
-              }}
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#111114] via-[#111114]/60 to-black/25" />
-          </div>
+        {/* 1. Seamless Stage Header */}
+        {isArtistView ? (
+          <div className="group relative w-full min-h-[210px] sm:min-h-[270px] rounded-3xl overflow-hidden flex flex-col justify-end p-5 sm:p-8 bg-[#0E0E12]">
+            <div className="absolute inset-0 z-0">
+              <img
+                src={coverImage}
+                alt={artistName}
+                width={900}
+                height={320}
+                fetchPriority="high"
+                className="w-full h-full object-cover object-center opacity-75 kasatune-photo"
+                onError={(e) => {
+                  (e.currentTarget as HTMLElement).style.display = 'none';
+                }}
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#050507] via-[#050507]/60 to-transparent" />
+            </div>
 
-          <div className="relative z-10 flex flex-col gap-1 max-w-3xl min-w-0">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#CE7F20]">
-              Artis
-            </span>
-            <h1 className="text-2xl sm:text-5xl font-bold text-[#F5EBDD] tracking-tight leading-tight break-words">
-              {artistName}
-            </h1>
-            <p className="text-xs sm:text-sm text-[#D8CCC0]">
-              {monthlyListeners} &middot; {tracks.length} Lagu
-            </p>
+            <div className="relative z-10 flex flex-col gap-1 max-w-3xl min-w-0">
+              <span className="text-xs font-medium text-[#FF6B35]">Artis</span>
+              <h1 className="text-3xl sm:text-5xl font-bold text-[#FAFAFA] tracking-tight leading-tight break-words">
+                {artistName}
+              </h1>
+              <p className="text-xs sm:text-sm text-[#8E8E93] mt-0.5">
+                {monthlyListeners} &middot; {tracks.length} lagu
+              </p>
+            </div>
           </div>
-        </div>
-      ) : isFavorites ? (
-        <div className="w-full p-4 sm:p-7 flex flex-col justify-end relative overflow-hidden flex-shrink-0 bg-[#111114] kasatune-amber-bloom border-b border-white/[0.06]">
-          <div className="flex flex-row items-center sm:items-end gap-4 sm:gap-5 z-10">
-            <div className="group w-20 h-20 sm:w-32 sm:h-32 rounded-2xl overflow-hidden bg-[#0D0D0F] border border-white/[0.1] flex-shrink-0">
+        ) : isFavorites ? (
+          <div className="flex flex-row items-center sm:items-end gap-5 sm:gap-7 pt-2">
+            <div className="group w-24 h-24 sm:w-36 sm:h-36 rounded-2xl overflow-hidden bg-[#101015] flex-shrink-0">
               <img
                 src={
                   customPlaylist?.coverUrl ||
                   'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop&q=80'
                 }
                 alt={customPlaylist?.name || 'Favorit'}
-                width={128}
-                height={128}
+                width={144}
+                height={144}
                 className="w-full h-full object-cover kasatune-photo"
               />
             </div>
 
             <div className="flex flex-col gap-1 text-left min-w-0 flex-1">
-              <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] text-[#CE7F20]">
-                Playlist Favorit
-              </span>
-              <h1 className="text-xl sm:text-4xl font-bold text-[#F5EBDD] tracking-tight leading-tight truncate">
+              <span className="text-xs font-medium text-[#FF6B35]">Koleksi</span>
+              <h1 className="text-2xl sm:text-4xl font-bold text-[#FAFAFA] tracking-tight leading-tight truncate">
                 {customPlaylist?.name || 'Favorit Saya'}
               </h1>
-              <p className="text-xs text-[#A69B8F] truncate">
-                {customPlaylist?.description || 'Daftar lagu tersimpan'} &middot;{' '}
-                <span className="text-[#F5EBDD]">{tracks.length} lagu</span>
+              <p className="text-xs sm:text-sm text-[#8E8E93] truncate">
+                {customPlaylist?.description || 'Daftar lagu favorit'} &middot; {tracks.length} lagu
               </p>
             </div>
           </div>
-        </div>
-      ) : (
-        <div className="w-full p-4 sm:p-7 flex flex-col justify-end relative overflow-hidden flex-shrink-0 bg-[#111114] kasatune-amber-bloom border-b border-white/[0.06]">
-          {activeAlbum === 'friend' && friendStandbyInfo?.isStandby && (
-            <div className="mb-3 px-3 py-2 rounded-xl bg-[#0D0D0F]/90 border border-white/[0.09] flex items-center gap-2 z-20">
-              <span className="w-2 h-2 rounded-full bg-[#607938] flex-shrink-0" />
-              <p className="text-xs text-[#F5EBDD] truncate">
-                {friendStandbyInfo.friendName} sedang Standby (Menunggu lagu diputar)
-              </p>
-            </div>
-          )}
+        ) : (
+          <div className="flex flex-row items-center sm:items-end gap-5 sm:gap-7 pt-2">
+            {activeAlbum === 'friend' && friendStandbyInfo?.isStandby && (
+              <div className="mb-3 px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/[0.07] text-xs text-[#FAFAFA]">
+                {friendStandbyInfo.friendName} sedang standby
+              </div>
+            )}
 
-          <div className="flex flex-row items-center sm:items-end gap-4 sm:gap-5 z-10">
-            <div className="group w-20 h-20 sm:w-32 sm:h-32 rounded-2xl overflow-hidden bg-[#0D0D0F] border border-white/[0.1] flex-shrink-0">
+            <div className="group w-24 h-24 sm:w-36 sm:h-36 rounded-2xl overflow-hidden bg-[#101015] flex-shrink-0">
               <img
                 src={coverImage}
                 alt={albumTitle}
-                width={128}
-                height={128}
+                width={144}
+                height={144}
                 onError={(e) => {
                   (e.currentTarget as HTMLElement).style.display = 'none';
                 }}
@@ -234,217 +332,194 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
             </div>
 
             <div className="flex flex-col gap-1 min-w-0 flex-1 text-left">
-              <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] text-[#607938]">
+              <span className="text-xs font-medium text-[#FF6B35]">
                 {isFriend ? 'Live Sync' : 'Album'}
               </span>
-              <h1 className="text-xl sm:text-4xl font-bold text-[#F5EBDD] tracking-tight leading-tight truncate">
+              <h1 className="text-2xl sm:text-4xl font-bold text-[#FAFAFA] tracking-tight leading-tight truncate">
                 {albumTitle}
               </h1>
-              <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#A69B8F]">
-                <span className="text-[#F5EBDD] font-medium truncate">{artistName}</span>
-                <span>&middot;</span>
-                <span>{releaseYear}</span>
-                <span>&middot;</span>
-                <span>{tracks.length} Lagu</span>
-              </div>
+              <p className="text-xs sm:text-sm text-[#8E8E93] truncate">
+                {artistName} &middot; {releaseYear} &middot; {tracks.length} lagu
+              </p>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* 2. Action Bar */}
-      <div className="px-4 sm:px-7 py-3.5 flex items-center gap-2.5 flex-shrink-0 bg-[#111114]">
-        <button
-          type="button"
-          onClick={handleMasterPlayToggle}
-          className="h-10 px-5 rounded-xl bg-[#CE7F20] hover:bg-[#E08E2B] text-[#060607] text-xs font-semibold flex items-center gap-2 flex-shrink-0 transition-colors"
-          title={isStagePlaying ? 'Jeda Musik' : 'Putar Semua'}
-        >
-          {isStagePlaying ? (
-            <Pause className="w-3.5 h-3.5 fill-current stroke-current" aria-hidden="true" />
+        {/* 2. Clean Action Row */}
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={handleMasterPlayToggle}
+            className="h-10 px-5 rounded-full bg-[#FF6B35] hover:bg-[#FF7A30] text-[#050507] text-xs font-semibold flex items-center gap-2 transition-colors"
+            title={isStagePlaying ? 'Jeda' : 'Putar semua'}
+          >
+            {isStagePlaying ? (
+              <Pause className="w-3.5 h-3.5 fill-current stroke-current" aria-hidden="true" />
+            ) : (
+              <Play className="w-3.5 h-3.5 fill-current stroke-current translate-x-0.5" aria-hidden="true" />
+            )}
+            <span>{isStagePlaying ? 'Jeda' : 'Putar'}</span>
+          </button>
+
+          {onToggleShuffle && (
+            <button
+              type="button"
+              onClick={onToggleShuffle}
+              className={`h-10 px-4 rounded-full border text-xs font-medium flex items-center gap-1.5 transition-colors ${
+                isShuffle
+                  ? 'border-[#FF6B35]/60 text-[#FF6B35] bg-[#FF6B35]/10'
+                  : 'border-white/[0.08] text-[#8E8E93] hover:text-[#FAFAFA]'
+              }`}
+            >
+              <Shuffle className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Acak</span>
+            </button>
+          )}
+
+          {isArtistView && (
+            <button
+              type="button"
+              onClick={() => setIsFollowing((v) => !v)}
+              className={`h-10 px-4 rounded-full border text-xs font-medium transition-colors ${
+                isFollowing
+                  ? 'border-[#FF6B35]/60 text-[#FF6B35]'
+                  : 'border-white/[0.08] text-[#FAFAFA] hover:border-white/25'
+              }`}
+            >
+              {isFollowing ? 'Mengikuti' : 'Ikuti'}
+            </button>
+          )}
+
+          {isFavorites && onOpenEditModal && (
+            <button
+              type="button"
+              onClick={onOpenEditModal}
+              className="h-10 px-4 rounded-full border border-white/[0.08] text-[#FAFAFA] hover:border-white/25 flex items-center gap-1.5 text-xs font-medium transition-colors"
+            >
+              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Edit</span>
+            </button>
+          )}
+        </div>
+
+        {/* 3. Borderless Track Table */}
+        <div className="space-y-2">
+          <div className="flex items-baseline justify-between border-b border-white/[0.06] pb-2.5">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#8E8E93]">
+              {isArtistView ? 'Populer' : 'Daftar Lagu'}
+            </h2>
+            {tracks.length > 0 && (
+              <span className="text-xs font-mono tabular-nums text-[#8E8E93]">
+                {tracks.length} lagu
+              </span>
+            )}
+          </div>
+
+          {isFavorites && tracks.length === 0 ? (
+            <div className="py-16 text-center space-y-1.5">
+              <p className="text-sm font-semibold text-[#FAFAFA]">Belum Ada Lagu Favorit</p>
+              <p className="text-xs text-[#8E8E93]">
+                Ketuk ikon hati pada lagu mana saja untuk menyimpannya.
+              </p>
+            </div>
+          ) : tracks.length === 0 ? (
+            <div className="py-16 text-center text-xs text-[#8E8E93]">
+              Memuat daftar lagu...
+            </div>
           ) : (
-            <Play className="w-3.5 h-3.5 fill-current stroke-current translate-x-0.5" aria-hidden="true" />
-          )}
-          <span>{isStagePlaying ? 'Jeda' : 'Putar'}</span>
-        </button>
+            <div className="divide-y divide-white/[0.04]">
+              {tracks.map((t, index) => {
+                const isActive = isSameTrack(t, track) || t.id === activeTrackId;
+                const isLiked = isLikedTrack ? isLikedTrack(t.id) : false;
+                const streamsFormatted = computeRealtimeStreams(t.title, t.artist, index, (t as any).rank);
 
-        {onToggleShuffle && (
-          <button
-            type="button"
-            onClick={onToggleShuffle}
-            className={`h-10 px-3.5 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors ${
-              isShuffle
-                ? 'bg-[#607938]/20 border-[#607938] text-[#F5EBDD]'
-                : 'bg-[#17171B] border-white/[0.08] text-[#A69B8F] hover:text-[#F5EBDD]'
-            }`}
-            title={isShuffle ? 'Acak Aktif' : 'Acak Pemutaran'}
-          >
-            <Shuffle className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Acak</span>
-          </button>
-        )}
-
-        {isArtistView && (
-          <button
-            type="button"
-            onClick={() => setIsFollowing((v) => !v)}
-            className={`h-10 px-3.5 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors ${
-              isFollowing
-                ? 'bg-[#607938]/20 border-[#607938] text-[#F5EBDD]'
-                : 'bg-[#17171B] border-white/[0.08] text-[#F5EBDD] hover:border-white/20'
-            }`}
-          >
-            {isFollowing && <Check className="w-3.5 h-3.5 text-[#607938]" aria-hidden="true" />}
-            <span>{isFollowing ? 'Mengikuti' : 'Ikuti'}</span>
-          </button>
-        )}
-
-        {isFavorites && onOpenEditModal && (
-          <button
-            type="button"
-            onClick={onOpenEditModal}
-            className="h-10 px-3.5 rounded-xl bg-[#17171B] border border-white/[0.08] hover:border-[#CE7F20]/40 text-[#F5EBDD] flex items-center gap-1.5 text-xs font-medium transition-colors"
-            title="Edit rincian playlist"
-          >
-            <Pencil className="w-3.5 h-3.5 text-[#CE7F20]" aria-hidden="true" />
-            <span>Edit</span>
-          </button>
-        )}
-      </div>
-
-      {/* 3. Tracklist */}
-      <div className="px-2.5 sm:px-7 pb-6 pt-1 flex-1 flex flex-col bg-[#111114]">
-        <div className="flex items-center justify-between px-2 pb-2 mb-1 border-b border-white/[0.06]">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#A69B8F]">
-            {isArtistView ? 'Populer' : 'Daftar Lagu'}
-          </h2>
-          {tracks.length > 0 && (
-            <span className="text-[11px] font-mono tabular-nums text-[#847A70]">
-              {tracks.length} lagu
-            </span>
-          )}
-        </div>
-
-        {isFavorites && tracks.length === 0 ? (
-          <div className="flex-1 flex flex-col items-center justify-center py-12 text-center text-[#A69B8F]">
-            <Heart className="w-7 h-7 text-[#CE7F20] mb-3" aria-hidden="true" />
-            <h3 className="text-sm font-semibold text-[#F5EBDD] mb-1">Belum Ada Lagu Favorit</h3>
-            <p className="text-xs text-[#847A70] max-w-xs">
-              Ketuk ikon hati pada lagu apa saja untuk menyimpannya di sini.
-            </p>
-          </div>
-        ) : tracks.length === 0 ? (
-          <div className="flex-1 flex flex-col items-center justify-center py-12 text-center text-[#847A70]">
-            <p className="text-xs">Memuat daftar lagu...</p>
-          </div>
-        ) : (
-          <div className="divide-y divide-white/[0.04]">
-            {tracks.map((t, index) => {
-              const isActive = isSameTrack(t, track) || t.id === activeTrackId;
-              const isLiked = isLikedTrack ? isLikedTrack(t.id) : false;
-              const streamsFormatted = computeRealtimeStreams(t.title, t.artist, index, (t as any).rank);
-
-              return (
-                <div
-                  key={t.id}
-                  className={`group flex items-center gap-2 sm:gap-3.5 px-2 sm:px-3 py-2 rounded-xl text-sm transition-colors ${
-                    isActive
-                      ? 'bg-[#53341A]/35 text-[#F5EBDD]'
-                      : 'hover:bg-white/[0.04] text-[#A69B8F]'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isActive) {
-                        onTogglePlay();
-                      } else {
-                        onSelectTrack(t);
-                      }
-                    }}
-                    className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1 text-left py-0.5"
+                return (
+                  <div
+                    key={t.id}
+                    className={`group flex items-center gap-3 sm:gap-4 px-2 py-2.5 rounded-xl transition-colors ${
+                      isActive ? 'bg-white/[0.05]' : 'hover:bg-white/[0.03]'
+                    }`}
                   >
-                    <div className="w-6 h-6 flex items-center justify-center flex-shrink-0">
-                      {isActive ? (
-                        isPlaying ? (
-                          <Volume2 className="w-4 h-4 text-[#CE7F20]" aria-hidden="true" />
-                        ) : (
-                          <Play className="w-3.5 h-3.5 text-[#CE7F20] fill-current translate-x-0.5" aria-hidden="true" />
-                        )
-                      ) : (
-                        <span className="text-xs font-mono tabular-nums text-[#847A70]">
-                          {String(index + 1).padStart(2, '0')}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 bg-[#17171B] border border-white/[0.07]">
-                      <img
-                        src={t.coverUrl}
-                        alt={t.title}
-                        width={40}
-                        height={40}
-                        onError={(e) => {
-                          (e.currentTarget as HTMLElement).style.display = 'none';
-                        }}
-                        className="w-full h-full object-cover block kasatune-photo"
-                      />
-                    </div>
-
-                    <div className="flex flex-col min-w-0 flex-1">
-                      <span
-                        className={`truncate text-sm leading-tight ${
-                          isActive ? 'text-[#CE7F20] font-semibold' : 'text-[#F5EBDD] font-medium'
-                        }`}
-                      >
-                        {t.title}
-                      </span>
-                      <span className="text-xs text-[#A69B8F] truncate pt-0.5">
-                        {t.artist}
-                      </span>
-                    </div>
-                  </button>
-
-                  <div className="hidden md:block text-[11px] font-mono tabular-nums text-[#847A70] truncate max-w-[110px]">
-                    {streamsFormatted}
-                  </div>
-
-                  <div className="flex items-center gap-1 flex-shrink-0">
-                    {onAddToQueue && (
-                      <button
-                        type="button"
-                        onClick={() => onAddToQueue(t)}
-                        className="w-9 h-9 rounded-lg flex items-center justify-center text-[#847A70] hover:text-[#F5EBDD] hover:bg-white/[0.06] transition-colors"
-                        title="Tambah ke antrian"
-                        aria-label={`Tambah ${t.title} ke antrian`}
-                      >
-                        <ListPlus className="w-4 h-4" aria-hidden="true" />
-                      </button>
-                    )}
-
                     <button
                       type="button"
-                      onClick={() => onToggleLikeTrack?.(t)}
-                      className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${
-                        isLiked
-                          ? 'text-[#CE7F20]'
-                          : 'text-[#847A70] hover:text-[#F5EBDD] hover:bg-white/[0.06]'
-                      }`}
-                      title={isLiked ? 'Hapus dari favorit' : 'Simpan ke favorit'}
-                      aria-label={isLiked ? `Hapus ${t.title} dari favorit` : `Simpan ${t.title} ke favorit`}
+                      onClick={() => (isActive ? onTogglePlay() : onSelectTrack(t))}
+                      className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1 text-left"
                     >
-                      <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#CE7F20]' : ''}`} aria-hidden="true" />
+                      <span
+                        className={`w-6 text-xs font-mono tabular-nums flex-shrink-0 ${
+                          isActive ? 'text-[#FF6B35] font-semibold' : 'text-[#8E8E93]'
+                        }`}
+                      >
+                        {String(index + 1).padStart(2, '0')}
+                      </span>
+
+                      <div className="w-10 h-10 rounded-xl overflow-hidden flex-shrink-0 bg-[#101015]">
+                        <img
+                          src={t.coverUrl}
+                          alt={t.title}
+                          width={40}
+                          height={40}
+                          onError={(e) => {
+                            (e.currentTarget as HTMLElement).style.display = 'none';
+                          }}
+                          className="w-full h-full object-cover kasatune-photo"
+                        />
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={`text-sm font-medium truncate ${
+                            isActive ? 'text-[#FF6B35]' : 'text-[#FAFAFA]'
+                          }`}
+                        >
+                          {t.title}
+                        </p>
+                        <p className="text-xs text-[#8E8E93] truncate mt-0.5">
+                          {t.artist}
+                        </p>
+                      </div>
                     </button>
 
-                    <span className="text-xs font-mono tabular-nums text-[#847A70] text-right min-w-[36px] pr-1">
-                      {formatDuration(t.durationMs)}
+                    <span className="hidden md:block text-xs font-mono tabular-nums text-[#8E8E93]">
+                      {streamsFormatted}
                     </span>
+
+                    <div className="flex items-center gap-1 flex-shrink-0">
+                      {onAddToQueue && (
+                        <button
+                          type="button"
+                          onClick={() => onAddToQueue(t)}
+                          className="w-9 h-9 rounded-lg flex items-center justify-center text-[#8E8E93] hover:text-[#FAFAFA] md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                          title="Tambah ke antrian"
+                          aria-label={`Tambah ${t.title} ke antrian`}
+                        >
+                          <ListPlus className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => onToggleLikeTrack?.(t)}
+                        className={`w-9 h-9 rounded-lg flex items-center justify-center transition-opacity ${
+                          isLiked
+                            ? 'text-[#FF6B35] opacity-100'
+                            : 'text-[#8E8E93] hover:text-[#FAFAFA] md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100'
+                        }`}
+                        aria-label="Favorit"
+                      >
+                        <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#FF6B35]' : ''}`} aria-hidden="true" />
+                      </button>
+
+                      <span className="text-xs font-mono tabular-nums text-[#8E8E93] min-w-[38px] text-right pr-1">
+                        {formatDuration(t.durationMs)}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
