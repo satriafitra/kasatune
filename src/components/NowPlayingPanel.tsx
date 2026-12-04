@@ -29,6 +29,7 @@ interface NowPlayingPanelProps {
   upcomingTracks: BackendRadioheadTrack[];
   onSelectUpcomingTrack: (track: BackendRadioheadTrack) => void;
   onAddToQueue?: (track: BackendRadioheadTrack) => void;
+  onSelectArtist?: (artistName: string, track?: BackendRadioheadTrack) => void;
 }
 
 export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
@@ -46,6 +47,7 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
   queueCount,
   upcomingTracks,
   onSelectUpcomingTrack,
+  onSelectArtist,
 }) => {
   const activeIndex = findActiveLyricIndex(lyrics, currentProgressMs);
 
@@ -129,9 +131,20 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
             <h2 className="text-sm font-bold text-[#FAFAFA] truncate leading-snug">
               {activeTrack.title}
             </h2>
-            <p className="text-xs text-[#8E8E93] truncate mt-0.5">
-              {activeTrack.artist}
-            </p>
+            {onSelectArtist ? (
+              <button
+                type="button"
+                onClick={() => onSelectArtist(activeTrack.artist, activeTrack)}
+                className="text-xs text-[#8E8E93] hover:text-[#FF6B35] hover:underline truncate mt-0.5 block max-w-full text-left transition-colors"
+                title={`Lihat halaman album ${activeTrack.artist}`}
+              >
+                {activeTrack.artist}
+              </button>
+            ) : (
+              <p className="text-xs text-[#8E8E93] truncate mt-0.5">
+                {activeTrack.artist}
+              </p>
+            )}
           </div>
 
           <button

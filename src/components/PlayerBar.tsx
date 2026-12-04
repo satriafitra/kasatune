@@ -52,6 +52,7 @@ interface PlayerBarProps {
   queueCount?: number;
   onToggleQueue?: () => void;
   onOpenPlayer?: () => void;
+  onSelectArtist?: (artistName: string) => void;
   isLiked?: boolean;
   onToggleLike?: () => void;
 }
@@ -98,6 +99,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
   queueCount = 0,
   onToggleQueue,
   onOpenPlayer,
+  onSelectArtist,
   isLiked = false,
   onToggleLike,
 }) => {
@@ -263,9 +265,22 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                 <h2 className="text-xl font-bold text-[#FAFAFA] truncate leading-tight">
                   {trackTitle}
                 </h2>
-                <p className="text-sm text-[#8E8E93] truncate mt-0.5">
-                  {artistName}
-                </p>
+                {onSelectArtist ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileSheetOpen(false);
+                      onSelectArtist(artistName);
+                    }}
+                    className="text-sm text-[#8E8E93] hover:text-[#FF6B35] hover:underline truncate mt-0.5 block max-w-full text-left transition-colors"
+                  >
+                    {artistName}
+                  </button>
+                ) : (
+                  <p className="text-sm text-[#8E8E93] truncate mt-0.5">
+                    {artistName}
+                  </p>
+                )}
               </div>
               <button
                 type="button"
@@ -377,33 +392,49 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             <button
               type="button"
               onClick={onOpenPlayer}
-              className="group flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-full pr-1"
+              className="w-9 h-9 rounded-full overflow-hidden flex-shrink-0 bg-[#101015] group"
               title="Buka Now Playing"
+              aria-label="Buka Now Playing"
             >
-              <div className="w-9 h-9 rounded-full overflow-hidden flex-shrink-0 bg-[#101015]">
-                {albumImageUrl && (
-                  <img
-                    src={albumImageUrl}
-                    alt={trackTitle}
-                    width={36}
-                    height={36}
-                    referrerPolicy="no-referrer"
-                    onError={(e) => {
-                      (e.currentTarget as HTMLElement).style.display = 'none';
-                    }}
-                    className="w-full h-full object-cover kasatune-photo"
-                  />
-                )}
-              </div>
-              <div className="min-w-0 flex flex-col justify-center">
+              {albumImageUrl && (
+                <img
+                  src={albumImageUrl}
+                  alt={trackTitle}
+                  width={36}
+                  height={36}
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    (e.currentTarget as HTMLElement).style.display = 'none';
+                  }}
+                  className="w-full h-full object-cover kasatune-photo"
+                />
+              )}
+            </button>
+
+            <div className="min-w-0 flex-1 flex flex-col justify-center">
+              {onSelectArtist ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectArtist(artistName)}
+                  className="text-[11px] text-[#8E8E93] hover:text-[#FF6B35] hover:underline truncate leading-tight text-left max-w-full transition-colors"
+                  title={`Lihat halaman album ${artistName}`}
+                >
+                  {artistName}
+                </button>
+              ) : (
                 <span className="text-[11px] text-[#8E8E93] truncate leading-tight">
                   {artistName}
                 </span>
-                <span className="text-xs font-semibold text-[#FAFAFA] truncate leading-tight mt-0.5">
-                  {trackTitle}
-                </span>
-              </div>
-            </button>
+              )}
+              <button
+                type="button"
+                onClick={onOpenPlayer}
+                className="text-xs font-semibold text-[#FAFAFA] hover:text-[#FF6B35] truncate leading-tight mt-0.5 text-left max-w-full transition-colors"
+                title="Buka Now Playing"
+              >
+                {trackTitle}
+              </button>
+            </div>
 
             <button
               type="button"

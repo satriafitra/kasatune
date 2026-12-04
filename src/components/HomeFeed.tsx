@@ -28,6 +28,7 @@ interface HomeFeedProps {
   artistListeningSec?: Record<string, number>;
   pinnedServers?: PinnedServerItem[];
   onSelectArtist?: (artist: PinnedServerItem) => void;
+  onSelectArtistByName?: (artistName: string, track: BackendRadioheadTrack) => void;
   onOpenAddArtist?: () => void;
   activeTrack: BackendRadioheadTrack | null;
   isPlaying: boolean;
@@ -89,6 +90,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
   artistListeningSec = {},
   pinnedServers = [],
   onSelectArtist,
+  onSelectArtistByName,
   onOpenAddArtist,
   activeTrack,
   isPlaying,
@@ -435,45 +437,61 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                           isActive ? 'bg-white/[0.05]' : 'hover:bg-white/[0.03]'
                         }`}
                       >
-                        <button
-                          type="button"
-                          onClick={() => handlePlayItem(t, topGlobal)}
-                          className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1 text-left"
-                        >
-                          <span
-                            className={`w-6 text-xs font-mono tabular-nums flex-shrink-0 ${
-                              isActive ? 'text-[#FF6B35] font-semibold' : 'text-[#8E8E93]'
-                            }`}
+                        <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
+                          <button
+                            type="button"
+                            onClick={() => handlePlayItem(t, topGlobal)}
+                            className="flex items-center gap-3 sm:gap-4 flex-shrink-0 text-left"
+                            aria-label={`Putar ${t.title}`}
                           >
-                            {String(index + 1).padStart(2, '0')}
-                          </span>
+                            <span
+                              className={`w-6 text-xs font-mono tabular-nums flex-shrink-0 ${
+                                isActive ? 'text-[#FF6B35] font-semibold' : 'text-[#8E8E93]'
+                              }`}
+                            >
+                              {String(index + 1).padStart(2, '0')}
+                            </span>
 
-                          <div className="w-11 h-11 rounded-xl overflow-hidden flex-shrink-0 bg-[#101015]">
-                            <img
-                              src={t.coverUrl}
-                              alt={t.title}
-                              width={44}
-                              height={44}
-                              className="w-full h-full object-cover kasatune-photo"
-                              onError={(e) => {
-                                (e.currentTarget as HTMLElement).style.display = 'none';
-                              }}
-                            />
-                          </div>
+                            <div className="w-11 h-11 rounded-xl overflow-hidden flex-shrink-0 bg-[#101015]">
+                              <img
+                                src={t.coverUrl}
+                                alt={t.title}
+                                width={44}
+                                height={44}
+                                className="w-full h-full object-cover kasatune-photo"
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLElement).style.display = 'none';
+                                }}
+                              />
+                            </div>
+                          </button>
 
                           <div className="min-w-0 flex-1">
-                            <p
-                              className={`text-sm font-medium truncate ${
+                            <button
+                              type="button"
+                              onClick={() => handlePlayItem(t, topGlobal)}
+                              className={`text-sm font-medium truncate block max-w-full text-left ${
                                 isActive ? 'text-[#FF6B35]' : 'text-[#FAFAFA]'
                               }`}
                             >
                               {t.title}
-                            </p>
-                            <p className="text-xs text-[#8E8E93] truncate mt-0.5">
-                              {t.artist}
-                            </p>
+                            </button>
+                            {onSelectArtistByName ? (
+                              <button
+                                type="button"
+                                onClick={() => onSelectArtistByName(t.artist, t)}
+                                className="text-xs text-[#8E8E93] hover:text-[#FF6B35] hover:underline truncate mt-0.5 block max-w-full text-left transition-colors"
+                                title={`Lihat halaman album ${t.artist}`}
+                              >
+                                {t.artist}
+                              </button>
+                            ) : (
+                              <p className="text-xs text-[#8E8E93] truncate mt-0.5">
+                                {t.artist}
+                              </p>
+                            )}
                           </div>
-                        </button>
+                        </div>
 
                         <div className="flex items-center gap-1 flex-shrink-0">
                           {onAddToQueue && (

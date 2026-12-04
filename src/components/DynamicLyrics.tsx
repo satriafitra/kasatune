@@ -6,7 +6,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Maximize2, Minimize2, Disc3, X } from 'lucide-react';
+import { Maximize2, Minimize2, X } from 'lucide-react';
 import type { LyricLine } from '../utils/lrcParser';
 import { findActiveLyricIndex, formatTime } from '../utils/lrcParser';
 import type { AlbumColors } from '../hooks/useAlbumColor';
@@ -20,6 +20,7 @@ interface DynamicLyricsProps {
   onSeek: (timeMs: number) => void;
   trackTitle: string;
   artistName?: string;
+  onSelectArtist?: (artistName: string) => void;
   isExpanded?: boolean;
   onToggleExpand?: () => void;
   onBackToNowPlaying?: () => void;
@@ -34,6 +35,7 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
   onSeek,
   trackTitle,
   artistName,
+  onSelectArtist,
   isExpanded = false,
   onToggleExpand,
   onBackToNowPlaying,
@@ -85,34 +87,33 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
             {trackTitle}
           </p>
           {artistName && (
-            <p className="text-[11px] text-[#8E8E93] truncate">
-              {artistName}
-            </p>
+            onSelectArtist ? (
+              <button
+                type="button"
+                onClick={() => onSelectArtist(artistName)}
+                className="text-[11px] text-[#8E8E93] hover:text-[#FF6B35] hover:underline truncate block max-w-full text-left transition-colors"
+                title={`Lihat halaman album ${artistName}`}
+              >
+                {artistName}
+              </button>
+            ) : (
+              <p className="text-[11px] text-[#8E8E93] truncate">
+                {artistName}
+              </p>
+            )
           )}
         </div>
 
         <div className="flex items-center gap-1.5 flex-shrink-0">
-          {onBackToNowPlaying && (
+          {(onBackToNowPlaying || onToggleExpand) && (
             <button
               type="button"
-              onClick={onBackToNowPlaying}
-              className="hidden lg:flex h-8 px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.11] text-[#FAFAFA] text-[11px] font-medium items-center gap-1.5 transition-colors"
-              aria-label="Kembali ke tampilan Now Playing"
+              onClick={onBackToNowPlaying || onToggleExpand}
+              className="hidden lg:flex w-8 h-8 rounded-lg bg-white/[0.08] hover:bg-[#FF6B35]/25 text-[#FAFAFA] items-center justify-center transition-colors"
+              title={onBackToNowPlaying || isExpanded ? 'Perkecil ke Now Playing' : 'Perbesar lirik'}
+              aria-label={onBackToNowPlaying || isExpanded ? 'Perkecil lirik' : 'Perbesar tampilan lirik'}
             >
-              <Disc3 className="w-3.5 h-3.5 text-[#FF6B35]" aria-hidden="true" />
-              <span>Now Playing</span>
-            </button>
-          )}
-
-          {onToggleExpand && (
-            <button
-              type="button"
-              onClick={onToggleExpand}
-              className="hidden lg:flex w-8 h-8 rounded-lg bg-white/[0.06] hover:bg-white/[0.11] text-[#FAFAFA] items-center justify-center transition-colors"
-              title={isExpanded ? 'Perkecil tampilan lirik' : 'Perluas tampilan lirik'}
-              aria-label={isExpanded ? 'Perkecil panel lirik' : 'Perluas tampilan lirik'}
-            >
-              {isExpanded ? (
+              {onBackToNowPlaying || isExpanded ? (
                 <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
               ) : (
                 <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />

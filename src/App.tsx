@@ -846,6 +846,12 @@ const AuthenticatedApp: React.FC<{
             songs = await fetchAlbumTracks(entity.collectionId);
           } else if (targetArtist) {
             songs = await fetchArtistTracks(targetArtist);
+            if (songs.length === 0) {
+              const primaryArtist = targetArtist.split(/\s*(?:,|&|feat\.?|ft\.?|x)\s*/i)[0]?.trim();
+              if (primaryArtist && primaryArtist.toLowerCase() !== targetArtist.toLowerCase()) {
+                songs = await fetchArtistTracks(primaryArtist);
+              }
+            }
           }
           if (isSubscribed && songs.length > 0) {
             updateOnlineAlbumTracks(activeAlbum, songs);
@@ -1256,7 +1262,50 @@ const AuthenticatedApp: React.FC<{
     [tracks, selectTrack, loadTrack, seekToSeconds]
   );
 
-  // Synchronous Track Change Handler: Guarantees audio & lyrics stay 100% in sync and AUTOPLAYS
+  // Navigate cleanly to an Artist's album & discography page when clicking their name
+  const handleOpenArtistPage = useCallback(
+    (rawArtistName: string, fallbackTrack?: BackendRadioheadTrack) => {
+      const cleanName = (rawArtistName || '').trim();
+      if (!cleanName) return;
+
+      const normalized = cleanName.toLowerCase();
+      const matchedPinned = pinnedServers.find(
+        (s) => s.artist.trim().toLowerCase() === normalized || s.name.trim().toLowerCase() === normalized
+      );
+      const matchedCatalog = CATALOG_ALBUMS.find(
+        (c) => c.artist.trim().toLowerCase() === normalized || c.name.trim().toLowerCase() === normalized
+      );
+
+      const targetAlbumId =
+        matchedPinned?.id ||
+        matchedCatalog?.id ||
+        `online-artist-${encodeURIComponent(cleanName)}`;
+
+      const resolvedEntity: PinnedServerItem =
+        matchedPinned ||
+        matchedCatalog || {
+          id: targetAlbumId,
+          name: cleanName,
+          artist: cleanName,
+          albumTitle: fallbackTrack?.album || 'Diskografi Artis',
+          year: fallbackTrack?.year || new Date().getFullYear(),
+          imageUrl: fallbackTrack?.coverUrl || '',
+          type: 'artist',
+        };
+
+      setActiveAlbum(targetAlbumId as AlbumFilterType);
+      setCurrentAlbumEntity(resolvedEntity);
+      setMobileView('player');
+      setIsLyricsExpanded(false);
+      try {
+        safeLocalSet(kActiveAlbum, targetAlbumId);
+        safeLocalSet(kActiveEntity, JSON.stringify(resolvedEntity));
+      } catch {}
+    },
+    [pinnedServers, kActiveAlbum, kActiveEntity]
+  );
+
+  // Synchronous Track Change Handler: Guarantees audio & lyrics stay 100% in sync, AUTOPLAYS, and opens Now Playing drawer
   const handleSelectTrack = useCallback((track: BackendRadioheadTrack) => {
     // If friend is not playing and user explicitly chose a track, switch to autonomous mode
     if (activeAlbum === 'friend' && friendPlayback && !friendPlayback.isPlaying) {
@@ -1269,8 +1318,12 @@ const AuthenticatedApp: React.FC<{
       localStorage.setItem(kActiveAlbum, activeAlbum);
     } catch {}
 
-    // On mobile, auto-navigate to player stage upon selecting a track
+    // On mobile, auto-navigate to player stage; on desktop, immediately pop open the Now Playing side drawer
     setMobileView('player');
+    if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+      setIsLyricsExpanded(false);
+      setRightPanelMode('nowplaying');
+    }
 
     if (isSameTrack(track, activeTrack)) {
       togglePlay();
@@ -1416,6 +1469,10 @@ const AuthenticatedApp: React.FC<{
       const target = manualQueue[index];
       if (!target) return;
       updateManualQueue((prev) => prev.slice(index + 1));
+      if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+        setIsLyricsExpanded(false);
+        setRightPanelMode('nowplaying');
+      }
       selectTrack(target);
       loadTrack(
         resolvePlayableUrl(target),
@@ -1845,6 +1902,7 @@ const AuthenticatedApp: React.FC<{
                 handleSelectAlbum(srv.id as AlbumFilterType, srv);
                 setMobileView('player');
               }}
+              onSelectArtistByName={(artistName, trk) => handleOpenArtistPage(artistName, trk)}
               onOpenAddArtist={() => setIsAddArtistModalOpen(true)}
               activeTrack={activeTrack}
               isPlaying={isPlaying}
@@ -1943,6 +2001,7 @@ const AuthenticatedApp: React.FC<{
                   upcomingTracks={upcomingAutoTracks}
                   onSelectUpcomingTrack={handleSelectTrack}
                   onAddToQueue={handleAddToQueue}
+                  onSelectArtist={(artistName, trk) => handleOpenArtistPage(artistName, trk || activeTrack)}
                 />
               )}
 
@@ -1956,6 +2015,7 @@ const AuthenticatedApp: React.FC<{
                   onSeek={handleSeekFromLyrics}
                   trackTitle={activeTrack.title}
                   artistName={activeTrack.artist}
+                  onSelectArtist={(artistName) => handleOpenArtistPage(artistName, activeTrack)}
                   isExpanded={false}
                   onBackToNowPlaying={() => setRightPanelMode('nowplaying')}
                   onClose={() => setRightPanelMode(null)}
@@ -2040,6 +2100,7 @@ const AuthenticatedApp: React.FC<{
             setMobileView('player');
           }
         }}
+        onSelectArtist={(artistName) => handleOpenArtistPage(artistName, activeTrack)}
         isLiked={isLiked(activeTrack.id)}
         onToggleLike={() => toggleLike(activeTrack)}
       />
