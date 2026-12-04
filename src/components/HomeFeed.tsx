@@ -252,12 +252,12 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
           <>
             {/* Section: Sorotan 2026 (Editorial Full-Bleed Portrait Ranking Cards) */}
             {spotlightCards.length > 0 && (
-              <section className="space-y-5">
+              <section className="space-y-1">
                 <h2 className="text-lg sm:text-xl font-semibold text-[#FAFAFA] tracking-tight">
                   Sorotan {year}
                 </h2>
 
-                <div className="flex gap-5 overflow-x-auto pb-2 sm:pb-0 sm:overflow-visible sm:grid sm:grid-cols-3 sm:gap-7 snap-x snap-mandatory">
+                <div className="flex gap-7 overflow-x-auto pt-7 pl-6 pr-2 pb-2 sm:pt-8 sm:pl-4 sm:pr-1 sm:pb-0 sm:overflow-visible sm:grid sm:grid-cols-3 sm:gap-8 snap-x snap-mandatory">
                   {spotlightCards.map((t, idx) => {
                     const isActive = isSameTrack(t, activeTrack);
                     return (
@@ -267,85 +267,83 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                         onClick={() =>
                           handlePlayItem(t, gtaTrending.length > 0 ? gtaTrending : topGlobal)
                         }
-                        className="group relative aspect-[4/5] rounded-3xl overflow-hidden bg-[#101015] flex-shrink-0 w-[68vw] max-w-[270px] sm:w-auto sm:max-w-none snap-start text-center border border-white/[0.07] shadow-[0_24px_48px_rgba(0,0,0,0.55)]"
+                        className="group relative flex-shrink-0 w-[68vw] max-w-[270px] sm:w-auto sm:max-w-none snap-start text-center"
                       >
-                        <img
-                          src={t.coverUrl}
-                          alt={`${t.title} - ${t.artist}`}
-                          width={360}
-                          height={480}
-                          fetchPriority={idx === 0 ? 'high' : 'auto'}
-                          className="w-full h-full object-cover kasatune-photo"
-                          onError={(e) => {
-                            (e.currentTarget as HTMLElement).style.display = 'none';
-                          }}
-                        />
-
-                        {/* Subtle top edge darkening (no blur) for raised rank contrast + gentle hover tint */}
-                        <div
-                          className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#050507]/55 via-[#050507]/15 to-transparent"
-                          aria-hidden="true"
-                        />
-                        <div
-                          className="pointer-events-none absolute inset-0 bg-black/0 group-hover:bg-black/15 transition-colors duration-300"
-                          aria-hidden="true"
-                        />
-
-                        {/* Sculpted Raised 3D Editorial Rank Number Top-Left */}
+                        {/* Sculpted Raised 3D Editorial Rank Number Breaking Outside Top-Left Card Edge */}
                         <span
                           aria-hidden="true"
-                          className="pointer-events-none absolute top-4 left-5 z-10 text-5xl sm:text-[54px] font-extrabold leading-none tracking-tight select-none transition-transform duration-300 group-hover:-translate-y-0.5"
+                          className="pointer-events-none absolute -top-6 -left-2 sm:-top-7 sm:-left-4 z-20 text-[62px] sm:text-[78px] font-black leading-none tracking-tighter select-none transition-transform duration-300 group-hover:-translate-y-1 group-hover:scale-105"
                           style={{
                             backgroundImage:
                               'linear-gradient(180deg, #FFFFFF 0%, #F5F2EE 52%, #CFC6BC 100%)',
                             WebkitBackgroundClip: 'text',
                             backgroundClip: 'text',
                             color: 'transparent',
-                            WebkitTextStroke: '1px rgba(255, 255, 255, 0.28)',
+                            WebkitTextStroke: '1.5px rgba(255, 255, 255, 0.3)',
                             filter:
-                              'drop-shadow(0 2px 0 rgba(12, 12, 16, 0.95)) drop-shadow(0 4px 1px rgba(0, 0, 0, 0.65)) drop-shadow(0 12px 22px rgba(0, 0, 0, 0.92))',
+                              'drop-shadow(0 3px 0 rgba(10, 10, 14, 0.96)) drop-shadow(0 6px 2px rgba(0, 0, 0, 0.72)) drop-shadow(0 14px 26px rgba(0, 0, 0, 0.94))',
                           }}
                         >
                           {idx + 1}
                         </span>
 
-                        {/* Subtle Play/Pause Trigger Top-Right */}
-                        <span
-                          className={`absolute top-4 right-4 z-10 w-10 h-10 rounded-full bg-[#FF6B35] text-[#050507] flex items-center justify-center shadow-lg transition-all duration-300 ${
-                            isActive
-                              ? 'opacity-100 scale-100'
-                              : 'opacity-0 scale-90 group-hover:opacity-100 group-hover:scale-100'
-                          }`}
-                        >
-                          {isActive && isPlaying ? (
-                            <Pause className="w-4 h-4 fill-current stroke-current" aria-hidden="true" />
-                          ) : (
-                            <Play className="w-4 h-4 fill-current stroke-current translate-x-0.5" aria-hidden="true" />
-                          )}
-                        </span>
+                        {/* Inner Portrait Card Frame */}
+                        <div className="relative w-full aspect-[4/5] rounded-3xl overflow-hidden bg-[#101015] border border-white/[0.07] shadow-[0_24px_48px_rgba(0,0,0,0.55)]">
+                          <img
+                            src={t.coverUrl}
+                            alt={`${t.title} - ${t.artist}`}
+                            width={360}
+                            height={480}
+                            fetchPriority={idx === 0 ? 'high' : 'auto'}
+                            className="w-full h-full object-cover kasatune-photo"
+                            onError={(e) => {
+                              (e.currentTarget as HTMLElement).style.display = 'none';
+                            }}
+                          />
 
-                        {/* Elegant Smooth Black Upward Gradient Overlay (zero photo blur) */}
-                        <div
-                          className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%]"
-                          style={{
-                            background:
-                              'linear-gradient(to top, rgba(5, 5, 7, 0.98) 0%, rgba(5, 5, 7, 0.86) 28%, rgba(5, 5, 7, 0.42) 60%, rgba(5, 5, 7, 0) 100%)',
-                          }}
-                          aria-hidden="true"
-                        />
+                          <div
+                            className="pointer-events-none absolute inset-0 bg-black/0 group-hover:bg-black/15 transition-colors duration-300"
+                            aria-hidden="true"
+                          />
 
-                        {/* Centered Editorial Caption Inside Card */}
-                        <div className="absolute bottom-5 inset-x-4 z-10 text-center space-y-1">
-                          <p
-                            className={`font-bold text-lg leading-snug line-clamp-1 drop-shadow-sm ${
-                              isActive ? 'text-[#FF7A30]' : 'text-white'
+                          {/* Subtle Play/Pause Trigger Top-Right */}
+                          <span
+                            className={`absolute top-4 right-4 z-10 w-10 h-10 rounded-full bg-[#FF6B35] text-[#050507] flex items-center justify-center shadow-lg transition-all duration-300 ${
+                              isActive
+                                ? 'opacity-100 scale-100'
+                                : 'opacity-0 scale-90 group-hover:opacity-100 group-hover:scale-100'
                             }`}
                           >
-                            {t.title}
-                          </p>
-                          <p className="text-sm text-white/80 truncate">
-                            {t.artist} · {getArtistTimeLabel(t)}
-                          </p>
+                            {isActive && isPlaying ? (
+                              <Pause className="w-4 h-4 fill-current stroke-current" aria-hidden="true" />
+                            ) : (
+                              <Play className="w-4 h-4 fill-current stroke-current translate-x-0.5" aria-hidden="true" />
+                            )}
+                          </span>
+
+                          {/* Elegant Smooth Black Upward Gradient Overlay (zero photo blur) */}
+                          <div
+                            className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%]"
+                            style={{
+                              background:
+                                'linear-gradient(to top, rgba(5, 5, 7, 0.98) 0%, rgba(5, 5, 7, 0.86) 28%, rgba(5, 5, 7, 0.42) 60%, rgba(5, 5, 7, 0) 100%)',
+                            }}
+                            aria-hidden="true"
+                          />
+
+                          {/* Centered Editorial Caption Inside Card */}
+                          <div className="absolute bottom-5 inset-x-4 z-10 text-center space-y-1">
+                            <p
+                              className={`font-bold text-lg leading-snug line-clamp-1 drop-shadow-sm ${
+                                isActive ? 'text-[#FF7A30]' : 'text-white'
+                              }`}
+                            >
+                              {t.title}
+                            </p>
+                            <p className="text-sm text-white/80 truncate">
+                              {t.artist} · {getArtistTimeLabel(t)}
+                            </p>
+                          </div>
                         </div>
                       </button>
                     );
