@@ -140,7 +140,7 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
         onTouchMove={handleUserManualScroll}
         className="relative z-10 flex-1 overflow-y-auto overflow-x-hidden px-5 sm:px-8 pt-10 pb-28 md:pb-24 scroll-smooth custom-scrollbar kasatune-lyrics-mask"
       >
-        <div className={`space-y-5 ${isExpanded ? 'max-w-3xl w-full mx-auto py-8 space-y-6' : ''}`}>
+        <div className={`flex flex-col ${isExpanded ? 'max-w-3xl w-full mx-auto py-8 gap-6' : 'gap-4 py-2'}`}>
           {isLoading && lyrics.length === 0 && !plainLyrics ? (
             <div className="space-y-3 py-20">
               <div className="w-44 h-4 rounded bg-white/[0.06]" />
@@ -156,8 +156,6 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
 
               {lyrics.map((line, index) => {
                 const isActive = index === activeIndex;
-                const isPast = activeIndex !== -1 && index < activeIndex;
-                const isNext = activeIndex !== -1 && index === activeIndex + 1;
                 const isMusicalBreak = line.text === '♪';
 
                 return (
@@ -169,32 +167,26 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
                       manualPauseUntilRef.current = 0;
                       onSeek(line.timeMs);
                     }}
-                    className={`group kasatune-lyric-line w-full text-left flex flex-col items-start py-1.5 transition-all ${
-                      isActive ? 'scale-[1.01]' : ''
+                    className={`group kasatune-lyric-line kasatune-lyric-font w-full text-left flex flex-col items-start py-1 ${
+                      isActive ? 'kasatune-lyric-active' : 'kasatune-lyric-inactive'
                     }`}
                   >
                     <p
-                      className={`kasatune-lyric-font leading-[1.4] break-words max-w-full transition-colors duration-300 ${
-                        isActive
-                          ? isExpanded
-                            ? 'text-[#FAFAFA] font-bold text-2xl sm:text-[34px] drop-shadow-[0_2px_20px_rgba(255,107,53,0.32)]'
-                            : 'text-[#FAFAFA] font-bold text-xl sm:text-[24px] drop-shadow-[0_2px_16px_rgba(255,107,53,0.28)]'
-                          : isNext
-                          ? 'text-[#FAFAFA]/72 group-hover:text-[#FAFAFA] font-semibold text-base sm:text-[18px]'
-                          : isPast
-                          ? 'text-[#8E8E93]/55 group-hover:text-[#FAFAFA]/85 font-medium text-[15px] sm:text-base'
-                          : 'text-[#8E8E93] group-hover:text-[#FAFAFA] font-medium text-base sm:text-[17px]'
-                      }`}
+                      className={`break-words max-w-full leading-[1.35] tracking-[-0.02em] ${
+                        isExpanded
+                          ? 'text-[28px] sm:text-[36px] lg:text-[40px]'
+                          : 'text-[22px] sm:text-2xl'
+                      } ${isActive ? 'font-bold drop-shadow-[0_2px_20px_rgba(255,107,53,0.24)]' : 'font-semibold'}`}
                     >
                       {isMusicalBreak ? 'Instrumental' : line.text}
                     </p>
 
                     {line.subText && (
                       <p
-                        className={`leading-normal mt-1 ${
+                        className={`leading-[1.4] mt-1.5 ${
                           isActive
-                            ? 'text-[#FF7A30] font-medium text-xs sm:text-sm'
-                            : 'text-[#8E8E93]/70 font-normal text-xs'
+                            ? 'text-[#FF7A30] font-semibold text-xs sm:text-sm'
+                            : 'text-white/70 font-medium text-xs'
                         }`}
                       >
                         {line.subText}

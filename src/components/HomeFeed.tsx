@@ -138,7 +138,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
 
   return (
     <div className="w-full h-full overflow-y-auto overflow-x-hidden select-none custom-scrollbar">
-      <div className="max-w-[1180px] mx-auto px-4 sm:px-8 pt-6 sm:pt-10 pb-36 md:pb-28 space-y-12">
+      <div className="max-w-[1160px] mx-auto px-4 sm:px-8 pt-4 sm:pt-6 pb-36 md:pb-28 space-y-8 sm:space-y-9">
         {/* 1. Borderless Editorial Hero Header */}
         <header className="space-y-4">
           <div className="flex items-center justify-between gap-4">
@@ -227,10 +227,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
           <div className="space-y-10" aria-busy="true" aria-label="Memuat tangga lagu">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
               {[...Array(3)].map((_, i) => (
-                <div key={i} className="space-y-3">
-                  <div className="aspect-square rounded-2xl bg-white/[0.04]" />
-                  <div className="h-4 w-2/3 rounded bg-white/[0.04]" />
-                </div>
+                <div key={i} className="aspect-[4/5] rounded-3xl bg-white/[0.04]" />
               ))}
             </div>
           </div>
@@ -253,7 +250,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
           </div>
         ) : (
           <>
-            {/* Section: Sorotan 2026 (Dominant Square Covers, Clean Captions Below) */}
+            {/* Section: Sorotan 2026 (Editorial Full-Bleed Portrait Ranking Cards) */}
             {spotlightCards.length > 0 && (
               <section className="space-y-5">
                 <h2 className="text-lg sm:text-xl font-semibold text-[#FAFAFA] tracking-tight">
@@ -270,48 +267,80 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                         onClick={() =>
                           handlePlayItem(t, gtaTrending.length > 0 ? gtaTrending : topGlobal)
                         }
-                        className="group text-left flex-shrink-0 w-[68vw] max-w-[270px] sm:w-auto sm:max-w-none snap-start space-y-3"
+                        className="group relative aspect-[4/5] rounded-3xl overflow-hidden bg-[#101015] flex-shrink-0 w-[68vw] max-w-[270px] sm:w-auto sm:max-w-none snap-start text-center border border-white/[0.07] shadow-[0_24px_48px_rgba(0,0,0,0.55)]"
                       >
-                        <div className="relative aspect-square rounded-2xl overflow-hidden bg-[#101015]">
-                          <img
-                            src={t.coverUrl}
-                            alt={`${t.title} - ${t.artist}`}
-                            width={360}
-                            height={360}
-                            fetchPriority={idx === 0 ? 'high' : 'auto'}
-                            className="w-full h-full object-cover kasatune-photo"
-                            onError={(e) => {
-                              (e.currentTarget as HTMLElement).style.display = 'none';
-                            }}
-                          />
-                          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors" />
-                          <span
-                            className={`absolute bottom-3 right-3 w-10 h-10 rounded-full bg-[#FF6B35] text-[#050507] flex items-center justify-center transition-opacity duration-200 ${
-                              isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                        <img
+                          src={t.coverUrl}
+                          alt={`${t.title} - ${t.artist}`}
+                          width={360}
+                          height={480}
+                          fetchPriority={idx === 0 ? 'high' : 'auto'}
+                          className="w-full h-full object-cover kasatune-photo"
+                          onError={(e) => {
+                            (e.currentTarget as HTMLElement).style.display = 'none';
+                          }}
+                        />
+
+                        {/* Subtle top-left vignette for rank contrast + gentle hover tint */}
+                        <div
+                          className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/55 via-black/20 to-transparent"
+                          aria-hidden="true"
+                        />
+                        <div
+                          className="pointer-events-none absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-300"
+                          aria-hidden="true"
+                        />
+
+                        {/* Editorial Bold Rank Number Top-Left */}
+                        <span
+                          className="pointer-events-none absolute top-4 left-5 z-10 text-4xl sm:text-5xl font-extrabold text-white leading-none tracking-tight drop-shadow-[0_4px_16px_rgba(0,0,0,0.72)]"
+                        >
+                          {idx + 1}
+                        </span>
+
+                        {/* Subtle Play/Pause Trigger Top-Right */}
+                        <span
+                          className={`absolute top-4 right-4 z-10 w-10 h-10 rounded-full bg-[#FF6B35] text-[#050507] flex items-center justify-center shadow-lg transition-all duration-300 ${
+                            isActive
+                              ? 'opacity-100 scale-100'
+                              : 'opacity-0 scale-90 group-hover:opacity-100 group-hover:scale-100'
+                          }`}
+                        >
+                          {isActive && isPlaying ? (
+                            <Pause className="w-4 h-4 fill-current stroke-current" aria-hidden="true" />
+                          ) : (
+                            <Play className="w-4 h-4 fill-current stroke-current translate-x-0.5" aria-hidden="true" />
+                          )}
+                        </span>
+
+                        {/* Bottom Progressive Frosted Blur Overlay (~48% height, soft masked fade) */}
+                        <div
+                          className="pointer-events-none absolute inset-x-0 bottom-0 h-[50%] backdrop-blur-md"
+                          style={{
+                            maskImage: 'linear-gradient(to top, black 45%, transparent 100%)',
+                            WebkitMaskImage: 'linear-gradient(to top, black 45%, transparent 100%)',
+                          }}
+                          aria-hidden="true"
+                        />
+
+                        {/* Bottom Smooth Obsidian + Warm Ambient Gradient Overlay */}
+                        <div
+                          className="pointer-events-none absolute inset-x-0 bottom-0 h-[56%] bg-gradient-to-t from-[#050507]/95 via-[#050507]/62 to-transparent"
+                          aria-hidden="true"
+                        />
+
+                        {/* Centered Editorial Caption Inside Card */}
+                        <div className="absolute bottom-5 inset-x-4 z-10 text-center space-y-1">
+                          <p
+                            className={`font-bold text-lg leading-snug line-clamp-1 drop-shadow-sm ${
+                              isActive ? 'text-[#FF7A30]' : 'text-white'
                             }`}
                           >
-                            {isActive && isPlaying ? (
-                              <Pause className="w-4 h-4 fill-current stroke-current" aria-hidden="true" />
-                            ) : (
-                              <Play className="w-4 h-4 fill-current stroke-current translate-x-0.5" aria-hidden="true" />
-                            )}
-                          </span>
-                        </div>
-
-                        <div className="space-y-0.5 px-0.5">
-                          <div className="flex items-baseline justify-between gap-2">
-                            <p
-                              className={`text-sm font-semibold leading-snug line-clamp-1 ${
-                                isActive ? 'text-[#FF6B35]' : 'text-[#FAFAFA]'
-                              }`}
-                            >
-                              {String(idx + 1).padStart(2, '0')} &nbsp;{t.title}
-                            </p>
-                            <span className="text-[11px] font-mono tabular-nums text-[#8E8E93] flex-shrink-0">
-                              {getArtistTimeLabel(t)}
-                            </span>
-                          </div>
-                          <p className="text-xs text-[#8E8E93] truncate">{t.artist}</p>
+                            {t.title}
+                          </p>
+                          <p className="text-sm text-white/80 truncate">
+                            {t.artist} · {getArtistTimeLabel(t)}
+                          </p>
                         </div>
                       </button>
                     );

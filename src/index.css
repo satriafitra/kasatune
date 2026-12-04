@@ -144,15 +144,39 @@
 
   .kasatune-lyric-font {
     font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    letter-spacing: -0.015em;
+    line-height: 1.35;
+    letter-spacing: -0.02em;
+    font-feature-settings: normal;
+    font-variation-settings: normal;
   }
 
   .kasatune-lyric-line {
-    transition:
-      transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 320ms ease,
-      color 260ms ease;
+    transition: all 500ms cubic-bezier(0.22, 1, 0.36, 1);
     transform-origin: left center;
+    will-change: transform, filter, opacity;
+  }
+
+  .kasatune-lyric-active {
+    color: #FFFFFF;
+    opacity: 1;
+    filter: blur(0px);
+    transform: scale(1);
+    font-weight: 700;
+  }
+
+  .kasatune-lyric-inactive {
+    color: rgba(255, 255, 255, 0.9);
+    opacity: 0.4;
+    filter: blur(2.8px);
+    transform: scale(0.96);
+    font-weight: 600;
+  }
+
+  .kasatune-lyric-inactive:hover,
+  .kasatune-lyric-inactive:focus-visible {
+    opacity: 0.88;
+    filter: blur(0.5px);
+    transform: scale(0.985);
   }
 
   .kasatune-lyrics-mask {

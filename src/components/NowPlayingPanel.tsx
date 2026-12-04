@@ -53,11 +53,10 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
     if (lyrics.length === 0) return [];
     const center = activeIndex >= 0 ? activeIndex : 0;
     const start = Math.max(0, center - 1);
-    const end = Math.min(lyrics.length, start + 5);
+    const end = Math.min(lyrics.length, start + 4);
     return lyrics.slice(start, end).map((line, i) => ({
       line,
       isCurrent: activeIndex >= 0 ? start + i === activeIndex : i === 0,
-      isPast: activeIndex >= 0 ? start + i < activeIndex : false,
     }));
   }, [lyrics, activeIndex]);
 
@@ -148,7 +147,7 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
         </div>
 
         {/* Pure Black + Textured Orange Gradient Mini Lyrics Window */}
-        <div className="relative rounded-2xl kasatune-lyrics-bg border border-white/[0.06] px-4 py-4 min-h-[205px] flex-1 flex flex-col justify-start overflow-y-auto custom-scrollbar">
+        <div className="relative rounded-2xl kasatune-lyrics-bg border border-white/[0.06] px-4 py-4 min-h-[240px] flex-1 flex flex-col justify-start overflow-y-auto custom-scrollbar">
           <div className="absolute inset-0 kasatune-grain pointer-events-none" aria-hidden="true" />
 
           <button
@@ -168,18 +167,16 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
               <div className="h-4 w-2/3 rounded bg-white/[0.04]" />
             </div>
           ) : visibleMiniLines.length > 0 ? (
-            <div className="relative z-10 space-y-3 pr-7 pt-1">
-              {visibleMiniLines.map(({ line, isCurrent, isPast }) => (
+            <div className="relative z-10 flex flex-col gap-4 pr-7 pt-1">
+              {visibleMiniLines.map(({ line, isCurrent }) => (
                 <button
                   key={line.id}
                   type="button"
                   onClick={() => onSeekMs(line.timeMs)}
-                  className={`kasatune-lyric-line w-full text-left block transition-all ${
+                  className={`kasatune-lyric-line kasatune-lyric-font w-full text-left block text-[22px] leading-[1.35] tracking-[-0.02em] ${
                     isCurrent
-                      ? 'kasatune-lyric-font text-[16px] font-bold leading-[1.38] text-[#FAFAFA]'
-                      : isPast
-                      ? 'kasatune-lyric-font text-[13.5px] font-medium leading-[1.45] text-[#FAFAFA]/38 hover:text-[#FAFAFA]/80'
-                      : 'kasatune-lyric-font text-[13.5px] font-medium leading-[1.45] text-[#8E8E93] hover:text-[#FAFAFA]'
+                      ? 'kasatune-lyric-active font-bold drop-shadow-[0_2px_16px_rgba(255,107,53,0.24)]'
+                      : 'kasatune-lyric-inactive font-semibold'
                   }`}
                 >
                   {line.text === '♪' ? 'Instrumental' : line.text}

@@ -9,6 +9,7 @@
  */
 
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Plus, Heart, Radio, X, Home, Mic2, Library, ListMusic, LogOut } from 'lucide-react';
 import { Navbar } from './components/Navbar';
 import { AuthScreen } from './components/AuthScreen';
@@ -1911,67 +1912,76 @@ const AuthenticatedApp: React.FC<{
         </div>
 
         {/* Desktop Slide-Over Glass Drawer (Now Playing / Docked Lyrics / Queue) */}
-        {rightPanelMode && !(showLyrics && isLyricsExpanded) && (
-          <div className="hidden lg:block fixed top-[74px] right-5 bottom-[84px] w-[355px] xl:w-[380px] z-40">
-            {showNowPlaying && (
-              <NowPlayingPanel
-                activeTrack={activeTrack}
-                isPlaying={isPlaying}
-                isLiked={isLiked(activeTrack.id)}
-                onToggleLike={() => toggleLike(activeTrack)}
-                lyrics={lyrics}
-                plainLyrics={plainLyrics}
-                currentProgressMs={displayCurrentTimeMs}
-                isLoadingLyrics={isLoadingSong}
-                onSeekMs={handleSeekFromLyrics}
-                onExpandLyrics={() => {
-                  setIsLyricsExpanded(true);
-                  setRightPanelMode('lyrics');
-                }}
-                onOpenQueue={() => setRightPanelMode('queue')}
-                onClose={() => setRightPanelMode(null)}
-                queueCount={manualQueue.length}
-                upcomingTracks={upcomingAutoTracks}
-                onSelectUpcomingTrack={handleSelectTrack}
-                onAddToQueue={handleAddToQueue}
-              />
-            )}
+        <AnimatePresence>
+          {rightPanelMode && !(showLyrics && isLyricsExpanded) && (
+            <motion.div
+              key="desktop-right-drawer"
+              initial={{ opacity: 0, x: 24, scale: 0.96 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 24, scale: 0.96 }}
+              transition={{ type: 'spring', stiffness: 280, damping: 28, mass: 0.9 }}
+              className="hidden lg:block fixed top-[74px] right-5 bottom-[84px] w-[355px] xl:w-[380px] z-40"
+            >
+              {showNowPlaying && (
+                <NowPlayingPanel
+                  activeTrack={activeTrack}
+                  isPlaying={isPlaying}
+                  isLiked={isLiked(activeTrack.id)}
+                  onToggleLike={() => toggleLike(activeTrack)}
+                  lyrics={lyrics}
+                  plainLyrics={plainLyrics}
+                  currentProgressMs={displayCurrentTimeMs}
+                  isLoadingLyrics={isLoadingSong}
+                  onSeekMs={handleSeekFromLyrics}
+                  onExpandLyrics={() => {
+                    setIsLyricsExpanded(true);
+                    setRightPanelMode('lyrics');
+                  }}
+                  onOpenQueue={() => setRightPanelMode('queue')}
+                  onClose={() => setRightPanelMode(null)}
+                  queueCount={manualQueue.length}
+                  upcomingTracks={upcomingAutoTracks}
+                  onSelectUpcomingTrack={handleSelectTrack}
+                  onAddToQueue={handleAddToQueue}
+                />
+              )}
 
-            {showLyrics && (
-              <DynamicLyrics
-                lyrics={lyrics}
-                plainLyrics={plainLyrics}
-                currentProgressMs={displayCurrentTimeMs}
-                colors={albumColors}
-                isLoading={isLoadingSong}
-                onSeek={handleSeekFromLyrics}
-                trackTitle={activeTrack.title}
-                artistName={activeTrack.artist}
-                isExpanded={false}
-                onToggleExpand={() => setIsLyricsExpanded(true)}
-                onBackToNowPlaying={() => setRightPanelMode('nowplaying')}
-                onClose={() => setRightPanelMode(null)}
-              />
-            )}
+              {showLyrics && (
+                <DynamicLyrics
+                  lyrics={lyrics}
+                  plainLyrics={plainLyrics}
+                  currentProgressMs={displayCurrentTimeMs}
+                  colors={albumColors}
+                  isLoading={isLoadingSong}
+                  onSeek={handleSeekFromLyrics}
+                  trackTitle={activeTrack.title}
+                  artistName={activeTrack.artist}
+                  isExpanded={false}
+                  onToggleExpand={() => setIsLyricsExpanded(true)}
+                  onBackToNowPlaying={() => setRightPanelMode('nowplaying')}
+                  onClose={() => setRightPanelMode(null)}
+                />
+              )}
 
-            {showQueue && (
-              <QueuePanel
-                activeTrack={activeTrack}
-                isPlaying={isPlaying}
-                manualQueue={manualQueue}
-                upcomingTracks={upcomingAutoTracks}
-                isShuffle={isShuffle}
-                isTrackCached={isTrackCached}
-                onPlayQueuedTrack={handlePlayQueuedTrack}
-                onRemoveQueuedTrack={handleRemoveQueuedTrack}
-                onMoveQueuedTrack={handleMoveQueuedTrack}
-                onClearQueue={handleClearQueue}
-                onSelectUpcomingTrack={handleSelectTrack}
-                onClose={() => setRightPanelMode(null)}
-              />
-            )}
-          </div>
-        )}
+              {showQueue && (
+                <QueuePanel
+                  activeTrack={activeTrack}
+                  isPlaying={isPlaying}
+                  manualQueue={manualQueue}
+                  upcomingTracks={upcomingAutoTracks}
+                  isShuffle={isShuffle}
+                  isTrackCached={isTrackCached}
+                  onPlayQueuedTrack={handlePlayQueuedTrack}
+                  onRemoveQueuedTrack={handleRemoveQueuedTrack}
+                  onMoveQueuedTrack={handleMoveQueuedTrack}
+                  onClearQueue={handleClearQueue}
+                  onSelectUpcomingTrack={handleSelectTrack}
+                  onClose={() => setRightPanelMode(null)}
+                />
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </main>
 
       {/* Queue Feedback Toast */}
