@@ -163,16 +163,16 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
                     }`}
                   >
                     <p
-                      className={`kasatune-lyric-font leading-[1.32] break-words max-w-full transition-colors duration-300 ${
+                      className={`kasatune-lyric-font leading-[1.4] break-words max-w-full transition-colors duration-300 ${
                         isActive
                           ? isExpanded
-                            ? 'text-[#FFFFFF] font-bold text-2xl sm:text-[34px] drop-shadow-[0_2px_20px_rgba(218,108,28,0.35)]'
-                            : 'text-[#FFFFFF] font-bold text-xl sm:text-[22px] drop-shadow-[0_2px_16px_rgba(218,108,28,0.3)]'
+                            ? 'text-[#FFFFFF] font-bold text-2xl sm:text-[32px] drop-shadow-[0_2px_20px_rgba(218,108,28,0.35)]'
+                            : 'text-[#FFFFFF] font-bold text-xl sm:text-[24px] drop-shadow-[0_2px_16px_rgba(218,108,28,0.3)]'
                           : isNext
-                          ? 'text-[#F5EBDD]/75 group-hover:text-[#FFFFFF] font-semibold text-base sm:text-lg'
+                          ? 'text-[#F5EBDD]/75 group-hover:text-[#FFFFFF] font-semibold text-base sm:text-[18px]'
                           : isPast
-                          ? 'text-[#F5EBDD]/35 group-hover:text-[#F5EBDD]/80 font-medium text-[15px] sm:text-base'
-                          : 'text-[#F5EBDD]/55 group-hover:text-[#F5EBDD]/90 font-semibold text-base sm:text-lg'
+                          ? 'text-[#F5EBDD]/38 group-hover:text-[#F5EBDD]/80 font-medium text-[15px] sm:text-base'
+                          : 'text-[#F5EBDD]/58 group-hover:text-[#F5EBDD]/90 font-medium text-base sm:text-[17px]'
                       }`}
                     >
                       {isMusicalBreak ? 'Instrumental' : line.text}
