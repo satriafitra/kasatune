@@ -134,18 +134,24 @@
     transform: scale(1.06);
   }
 
-  /* Soft top/bottom lyrics scroll-fade mask & dynamic kinetic lyric display */
+  /* Pure black lyrics stage with modern orange + terracotta + twilight ambient gradient */
+  .kasatune-lyrics-bg {
+    background-color: #070708;
+    background-image:
+      radial-gradient(ellipse 85% 60% at 88% 12%, rgba(218, 108, 28, 0.28) 0%, rgba(168, 52, 26, 0.14) 44%, transparent 76%),
+      radial-gradient(ellipse 75% 65% at 12% 88%, rgba(124, 45, 78, 0.18) 0%, rgba(56, 38, 86, 0.12) 45%, transparent 78%);
+  }
+
   .kasatune-lyric-font {
-    font-family: 'Syne', 'Plus Jakarta Sans', 'Inter', sans-serif;
-    letter-spacing: -0.02em;
+    font-family: 'Outfit', 'Plus Jakarta Sans', 'Inter', sans-serif;
+    letter-spacing: -0.015em;
   }
 
   .kasatune-lyric-line {
     transition:
       transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
       opacity 320ms ease,
-      color 260ms ease,
-      background-color 260ms ease;
+      color 260ms ease;
     transform-origin: left center;
   }
 

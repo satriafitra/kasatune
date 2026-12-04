@@ -139,7 +139,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
       {/* Top Hero Stage with Focal Amber Light Bloom ("bercak cahaya oranye") */}
       <header className="px-4 sm:px-7 pt-5 sm:pt-7 pb-6 border-b border-white/[0.06] bg-[#111114] kasatune-amber-bloom flex-shrink-0">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 space-y-2.5">
+          <div className="min-w-0 space-y-2">
             {/* Editorial Month Strip matching reference layout */}
             <div className="flex items-center gap-4 text-xs font-medium">
               <span className="text-[#847A70]">{prevMonthName.slice(0, 3)}</span>
@@ -154,10 +154,6 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
               <strong className="font-bold text-[#F5EBDD]">{headlineParts.value}</strong>
               {headlineParts.suffix}
             </h1>
-
-            <p className="text-xs text-[#A69B8F]">
-              {userName ? `Sesi aktif untuk ${userName}` : 'Beranda Kasatune'} &middot; Tangga lagu real-time {year}
-            </p>
           </div>
 
           <button
@@ -223,17 +219,10 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
           <>
             {/* Section 1: Top 3 Spotlight Portrait Rank Cards (1, 2, 3 matching Image #1) */}
             {spotlightCards.length > 0 && (
-              <section className="space-y-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-base sm:text-lg font-bold text-[#F5EBDD] tracking-tight">
-                      Sorotan &amp; Viral {year}
-                    </h2>
-                    <p className="text-xs text-[#A69B8F]">
-                      Lagu trending &amp; soundtrack GTA VI yang paling sering diputar
-                    </p>
-                  </div>
-                </div>
+              <section className="space-y-3">
+                <h2 className="text-base sm:text-lg font-bold text-[#F5EBDD] tracking-tight">
+                  Sorotan {year}
+                </h2>
 
                 <div className="flex gap-3 overflow-x-auto pb-1 sm:pb-0 sm:overflow-visible sm:grid sm:grid-cols-3 sm:gap-3.5 snap-x snap-mandatory">
                   {spotlightCards.map((t, idx) => {
@@ -310,14 +299,9 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
             {/* Section 2: Rekomendasi Untuk Kamu (Compact Horizontal Tiles - Varied Section Rhythm) */}
             {recommendations.length > 0 && (
               <section className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-sm sm:text-base font-bold text-[#F5EBDD] tracking-tight">
-                    Rekomendasi Untuk Kamu
-                  </h2>
-                  <span className="text-[11px] font-medium text-[#607938]">
-                    Live Global Mix
-                  </span>
-                </div>
+                <h2 className="text-sm sm:text-base font-bold text-[#F5EBDD] tracking-tight">
+                  Rekomendasi Untuk Kamu
+                </h2>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
                   {recommendations.slice(0, 6).map((t) => {
@@ -398,14 +382,9 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
             {topGlobal.length > 0 && (
               <section className="space-y-2.5">
                 <div className="flex items-center justify-between pb-2 border-b border-white/[0.07]">
-                  <div>
-                    <h2 className="text-sm sm:text-base font-bold text-[#F5EBDD] tracking-tight">
-                      Top Songs {year}
-                    </h2>
-                    <p className="text-xs text-[#A69B8F]">
-                      Tangga lagu global real-time
-                    </p>
-                  </div>
+                  <h2 className="text-sm sm:text-base font-bold text-[#F5EBDD] tracking-tight">
+                    Top Songs {year}
+                  </h2>
                   <span className="text-xs font-mono text-[#847A70] tabular-nums">
                     {topGlobal.length} lagu
                   </span>
