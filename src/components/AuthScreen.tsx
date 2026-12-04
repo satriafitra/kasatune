@@ -204,95 +204,36 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         </span>
       </motion.header>
 
-      {/* Main Borderless Asymmetric Split Canvas */}
-      <main className="relative z-10 flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-10 lg:px-14 py-3 sm:py-6 lg:py-8 grid grid-cols-1 lg:grid-cols-12 items-center gap-5 sm:gap-8 lg:gap-12">
-        {/* Left: Editorial Copy + Live Smooth Infinite Album/Artist Showcase */}
-        <section className="lg:col-span-7 space-y-5 sm:space-y-8 min-w-0">
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1], delay: 0.1 }}
-            className="space-y-2.5 sm:space-y-4"
-          >
-            <h1 className="text-[26px] sm:text-5xl lg:text-[52px] font-bold tracking-tight leading-[1.12] sm:leading-[1.1] text-[#FAFAFA] max-w-2xl">
-              Dengarkan{' '}
-              <span className="bg-gradient-to-r from-[#FFFFFF] via-[#FFD8C4] to-[#FF7A30] bg-clip-text text-transparent">
-                musik global
-              </span>{' '}
-              dengan lirik tersinkron dan antrian cepat.
-            </h1>
-            <p className="text-xs sm:text-base text-white/60 leading-relaxed max-w-md">
-              Simpan artis favorit, pantau riwayat dengar bulanan, dan pindah lagu seketika tanpa jeda.
-            </p>
-          </motion.div>
+      {/* Main Borderless Asymmetric Split Canvas (Mobile: Headline -> Centered Login Card -> Photo Slider) */}
+      <main className="relative z-10 flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-10 lg:px-14 py-4 sm:py-6 lg:py-8 grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[auto_auto] lg:content-center items-center gap-6 sm:gap-8 lg:gap-x-12 lg:gap-y-8">
+        {/* Editorial Headline (Mobile Order 1 | Desktop Top-Left) */}
+        <motion.section
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1], delay: 0.08 }}
+          className="order-1 lg:order-none lg:col-start-1 lg:col-span-7 lg:row-start-1 lg:self-end space-y-2.5 sm:space-y-4 min-w-0"
+        >
+          <h1 className="text-[26px] sm:text-5xl lg:text-[52px] font-bold tracking-tight leading-[1.12] sm:leading-[1.1] text-[#FAFAFA] max-w-2xl">
+            Dengarkan{' '}
+            <span className="bg-gradient-to-r from-[#FFFFFF] via-[#FFD8C4] to-[#FF7A30] bg-clip-text text-transparent">
+              musik global
+            </span>{' '}
+            dengan lirik tersinkron dan antrian cepat.
+          </h1>
+          <p className="text-xs sm:text-base text-white/60 leading-relaxed max-w-md">
+            Simpan artis favorit, pantau riwayat dengar bulanan, dan pindah lagu seketika tanpa jeda.
+          </p>
+        </motion.section>
 
-          {/* Horizontal Smooth Infinite Marquee Showcase (Always Loaded) */}
-          <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1], delay: 0.2 }}
-            className="space-y-2 sm:space-y-3"
-          >
-            <div className="flex items-center gap-2.5 text-[11px] font-medium text-white/55 tracking-wide">
-              <span className="inline-flex items-end gap-[2px] h-3" aria-hidden="true">
-                <span className="w-[2px] h-2 bg-[#FF6B35] rounded-full kasatune-eq-bar" />
-                <span
-                  className="w-[2px] h-3 bg-[#FF7A30] rounded-full kasatune-eq-bar"
-                  style={{ animationDelay: '0.2s' }}
-                />
-                <span
-                  className="w-[2px] h-1.5 bg-[#FF6B35] rounded-full kasatune-eq-bar"
-                  style={{ animationDelay: '0.45s' }}
-                />
-                <span
-                  className="w-[2px] h-2.5 bg-[#FF7A30] rounded-full kasatune-eq-bar"
-                  style={{ animationDelay: '0.1s' }}
-                />
-              </span>
-              <span>Kurasi Album &amp; Artis Global</span>
-            </div>
-
-            <div className="kasatune-marquee-mask overflow-hidden py-1 -mx-1 px-1">
-              <div className="kasatune-marquee-track gap-3 sm:gap-4">
-                {marqueeItems.map((album, index) => (
-                  <div
-                    key={`${album.id}-${index}`}
-                    className="group relative w-[104px] sm:w-[164px] aspect-square rounded-xl sm:rounded-2xl overflow-hidden flex-shrink-0 bg-[#101015] border border-white/[0.08] shadow-[0_14px_32px_rgba(0,0,0,0.6)] sm:shadow-[0_18px_40px_rgba(0,0,0,0.62)]"
-                  >
-                    <img
-                      src={album.coverUrl}
-                      alt={`${album.title} - ${album.artist}`}
-                      width={164}
-                      height={164}
-                      className="w-full h-full object-cover kasatune-photo"
-                    />
-                    {/* Thin Editorial Hover Caption */}
-                    <div
-                      className="absolute inset-0 bg-gradient-to-t from-[#050507]/90 via-[#050507]/25 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-2.5 sm:p-3 text-left"
-                    >
-                      <p className="text-[11px] sm:text-xs font-semibold text-white truncate leading-tight">
-                        {album.title}
-                      </p>
-                      <p className="text-[10px] sm:text-[11px] text-white/70 truncate mt-0.5">
-                        {album.artist}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </motion.div>
-        </section>
-
-        {/* Right: Refined Glassmorphism Auth Card */}
+        {/* Refined Glassmorphism Auth Card (Mobile Order 2 Centered Above Slider | Desktop Right Column) */}
         <motion.section
           aria-label="Autentikasi akun"
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.58, ease: [0.22, 1, 0.36, 1], delay: 0.15 }}
-          className="lg:col-span-5 flex justify-center lg:justify-end w-full"
+          transition={{ duration: 0.58, ease: [0.22, 1, 0.36, 1], delay: 0.14 }}
+          className="order-2 lg:order-none lg:col-start-8 lg:col-span-5 lg:row-start-1 lg:row-span-2 flex justify-center lg:justify-end w-full"
         >
-          <div className="w-full max-w-[400px] sm:max-w-[410px] kasatune-auth-glass rounded-2xl sm:rounded-3xl p-5 sm:p-8">
+          <div className="w-full max-w-[400px] sm:max-w-[410px] kasatune-auth-glass rounded-2xl sm:rounded-3xl p-5 sm:p-8 mx-auto lg:mx-0">
             {/* Animated Segmented Pill Tab Switcher */}
             <div
               role="tablist"
@@ -492,6 +433,64 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 </>
               )}
             </p>
+          </div>
+        </motion.section>
+
+        {/* Horizontal Smooth Infinite Marquee Showcase (Mobile Order 3 Below Login Card | Desktop Bottom-Left) */}
+        <motion.section
+          aria-label="Koleksi album dan artis"
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1], delay: 0.2 }}
+          className="order-3 lg:order-none lg:col-start-1 lg:col-span-7 lg:row-start-2 lg:self-start space-y-2.5 sm:space-y-3 min-w-0 w-full"
+        >
+          <div className="flex items-center gap-2.5 text-[11px] font-medium text-white/55 tracking-wide">
+            <span className="inline-flex items-end gap-[2px] h-3" aria-hidden="true">
+              <span className="w-[2px] h-2 bg-[#FF6B35] rounded-full kasatune-eq-bar" />
+              <span
+                className="w-[2px] h-3 bg-[#FF7A30] rounded-full kasatune-eq-bar"
+                style={{ animationDelay: '0.2s' }}
+              />
+              <span
+                className="w-[2px] h-1.5 bg-[#FF6B35] rounded-full kasatune-eq-bar"
+                style={{ animationDelay: '0.45s' }}
+              />
+              <span
+                className="w-[2px] h-2.5 bg-[#FF7A30] rounded-full kasatune-eq-bar"
+                style={{ animationDelay: '0.1s' }}
+              />
+            </span>
+            <span>Kurasi Album &amp; Artis Global</span>
+          </div>
+
+          <div className="kasatune-marquee-mask overflow-hidden py-1 -mx-1 px-1">
+            <div className="kasatune-marquee-track gap-3 sm:gap-4">
+              {marqueeItems.map((album, index) => (
+                <div
+                  key={`${album.id}-${index}`}
+                  className="group relative w-[112px] sm:w-[164px] aspect-square rounded-xl sm:rounded-2xl overflow-hidden flex-shrink-0 bg-[#101015] border border-white/[0.08] shadow-[0_14px_32px_rgba(0,0,0,0.6)] sm:shadow-[0_18px_40px_rgba(0,0,0,0.62)]"
+                >
+                  <img
+                    src={album.coverUrl}
+                    alt={`${album.title} - ${album.artist}`}
+                    width={164}
+                    height={164}
+                    className="w-full h-full object-cover kasatune-photo"
+                  />
+                  {/* Thin Editorial Hover Caption */}
+                  <div
+                    className="absolute inset-0 bg-gradient-to-t from-[#050507]/90 via-[#050507]/25 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-2.5 sm:p-3 text-left"
+                  >
+                    <p className="text-[11px] sm:text-xs font-semibold text-white truncate leading-tight">
+                      {album.title}
+                    </p>
+                    <p className="text-[10px] sm:text-[11px] text-white/70 truncate mt-0.5">
+                      {album.artist}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </motion.section>
       </main>

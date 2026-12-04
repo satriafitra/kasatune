@@ -39,6 +39,9 @@ function localApiPlugin(): Plugin {
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react(), localApiPlugin()],
+  build: {
+    cssTarget: 'chrome115',
+  },
   server: {
     port: 5173,
     host: true,
