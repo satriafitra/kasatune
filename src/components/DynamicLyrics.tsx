@@ -138,7 +138,7 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
         ref={containerRef}
         onWheel={handleUserManualScroll}
         onTouchMove={handleUserManualScroll}
-        className="relative z-10 flex-1 overflow-y-auto overflow-x-hidden px-5 sm:px-8 pt-10 pb-28 md:pb-24 scroll-smooth custom-scrollbar kasatune-lyrics-mask"
+        className="relative z-10 flex-1 overflow-y-auto overflow-x-hidden px-5 sm:px-6 pt-8 pb-28 md:pb-12 scroll-smooth custom-scrollbar kasatune-lyrics-mask"
       >
         <div className={`flex flex-col ${isExpanded ? 'max-w-3xl w-full mx-auto py-8 gap-6' : 'gap-4 py-2'}`}>
           {isLoading && lyrics.length === 0 && !plainLyrics ? (
@@ -172,11 +172,11 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
                     }`}
                   >
                     <p
-                      className={`break-words max-w-full leading-[1.35] tracking-[-0.02em] ${
+                      className={`break-words max-w-full leading-[1.32] tracking-[-0.02em] ${
                         isExpanded
                           ? 'text-[28px] sm:text-[36px] lg:text-[40px]'
                           : 'text-[22px] sm:text-2xl'
-                      } ${isActive ? 'font-bold drop-shadow-[0_2px_20px_rgba(255,107,53,0.24)]' : 'font-semibold'}`}
+                      } ${isActive ? 'font-extrabold drop-shadow-[0_2px_20px_rgba(255,107,53,0.24)]' : 'font-bold'}`}
                     >
                       {isMusicalBreak ? 'Instrumental' : line.text}
                     </p>

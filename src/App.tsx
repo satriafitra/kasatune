@@ -1934,7 +1934,7 @@ const AuthenticatedApp: React.FC<{
                   isLoadingLyrics={isLoadingSong}
                   onSeekMs={handleSeekFromLyrics}
                   onExpandLyrics={() => {
-                    setIsLyricsExpanded(true);
+                    setIsLyricsExpanded(false);
                     setRightPanelMode('lyrics');
                   }}
                   onOpenQueue={() => setRightPanelMode('queue')}
@@ -1957,7 +1957,6 @@ const AuthenticatedApp: React.FC<{
                   trackTitle={activeTrack.title}
                   artistName={activeTrack.artist}
                   isExpanded={false}
-                  onToggleExpand={() => setIsLyricsExpanded(true)}
                   onBackToNowPlaying={() => setRightPanelMode('nowplaying')}
                   onClose={() => setRightPanelMode(null)}
                 />

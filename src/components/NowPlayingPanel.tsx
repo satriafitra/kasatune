@@ -53,7 +53,7 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
     if (lyrics.length === 0) return [];
     const center = activeIndex >= 0 ? activeIndex : 0;
     const start = Math.max(0, center - 1);
-    const end = Math.min(lyrics.length, start + 4);
+    const end = Math.min(lyrics.length, start + 3);
     return lyrics.slice(start, end).map((line, i) => ({
       line,
       isCurrent: activeIndex >= 0 ? start + i === activeIndex : i === 0,
@@ -108,7 +108,7 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto px-5 pt-4 pb-24 space-y-5 custom-scrollbar flex flex-col">
+      <div className="flex-1 overflow-y-auto px-5 pt-4 pb-5 space-y-4 custom-scrollbar flex flex-col">
         {/* True 1:1 Square Cover */}
         <div className="group relative w-full max-w-[208px] aspect-square mx-auto rounded-2xl overflow-hidden bg-[#101015] flex-shrink-0">
           <img
@@ -147,13 +147,13 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
         </div>
 
         {/* Pure Black + Textured Orange Gradient Mini Lyrics Window */}
-        <div className="relative rounded-2xl kasatune-lyrics-bg border border-white/[0.06] px-4 py-4 min-h-[240px] flex-1 flex flex-col justify-start overflow-y-auto custom-scrollbar">
+        <div className="relative rounded-2xl kasatune-lyrics-bg border border-white/[0.06] px-4 py-4 min-h-[210px] flex-1 flex flex-col justify-start overflow-hidden">
           <div className="absolute inset-0 kasatune-grain pointer-events-none" aria-hidden="true" />
 
           <button
             type="button"
             onClick={onExpandLyrics}
-            className="sticky top-0 ml-auto -mb-7 w-7 h-7 rounded-lg bg-white/[0.08] hover:bg-[#FF6B35]/25 text-[#FAFAFA] flex items-center justify-center transition-colors z-10 flex-shrink-0"
+            className="absolute top-3.5 right-3.5 w-7 h-7 rounded-lg bg-white/[0.08] hover:bg-[#FF6B35]/25 text-[#FAFAFA] flex items-center justify-center transition-colors z-20"
             title="Perbesar lirik"
             aria-label="Perbesar jendela lirik"
           >
@@ -167,16 +167,16 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
               <div className="h-4 w-2/3 rounded bg-white/[0.04]" />
             </div>
           ) : visibleMiniLines.length > 0 ? (
-            <div className="relative z-10 flex flex-col gap-4 pr-7 pt-1">
+            <div className="relative z-10 flex flex-col gap-3.5 pr-8 pt-0.5">
               {visibleMiniLines.map(({ line, isCurrent }) => (
                 <button
                   key={line.id}
                   type="button"
                   onClick={() => onSeekMs(line.timeMs)}
-                  className={`kasatune-lyric-line kasatune-lyric-font w-full text-left block text-[22px] leading-[1.35] tracking-[-0.02em] ${
+                  className={`kasatune-lyric-line kasatune-lyric-font w-full text-left block text-[21px] leading-[1.32] tracking-[-0.02em] ${
                     isCurrent
-                      ? 'kasatune-lyric-active font-bold drop-shadow-[0_2px_16px_rgba(255,107,53,0.24)]'
-                      : 'kasatune-lyric-inactive font-semibold'
+                      ? 'kasatune-lyric-active font-extrabold drop-shadow-[0_2px_16px_rgba(255,107,53,0.24)]'
+                      : 'kasatune-lyric-inactive font-bold'
                   }`}
                 >
                   {line.text === '♪' ? 'Instrumental' : line.text}
