@@ -281,19 +281,30 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                           }}
                         />
 
-                        {/* Subtle top-left vignette for rank contrast + gentle hover tint */}
+                        {/* Subtle top edge darkening (no blur) for raised rank contrast + gentle hover tint */}
                         <div
-                          className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/55 via-black/20 to-transparent"
+                          className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#050507]/55 via-[#050507]/15 to-transparent"
                           aria-hidden="true"
                         />
                         <div
-                          className="pointer-events-none absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-300"
+                          className="pointer-events-none absolute inset-0 bg-black/0 group-hover:bg-black/15 transition-colors duration-300"
                           aria-hidden="true"
                         />
 
-                        {/* Editorial Bold Rank Number Top-Left */}
+                        {/* Sculpted Raised 3D Editorial Rank Number Top-Left */}
                         <span
-                          className="pointer-events-none absolute top-4 left-5 z-10 text-4xl sm:text-5xl font-extrabold text-white leading-none tracking-tight drop-shadow-[0_4px_16px_rgba(0,0,0,0.72)]"
+                          aria-hidden="true"
+                          className="pointer-events-none absolute top-4 left-5 z-10 text-5xl sm:text-[54px] font-extrabold leading-none tracking-tight select-none transition-transform duration-300 group-hover:-translate-y-0.5"
+                          style={{
+                            backgroundImage:
+                              'linear-gradient(180deg, #FFFFFF 0%, #F5F2EE 52%, #CFC6BC 100%)',
+                            WebkitBackgroundClip: 'text',
+                            backgroundClip: 'text',
+                            color: 'transparent',
+                            WebkitTextStroke: '1px rgba(255, 255, 255, 0.28)',
+                            filter:
+                              'drop-shadow(0 2px 0 rgba(12, 12, 16, 0.95)) drop-shadow(0 4px 1px rgba(0, 0, 0, 0.65)) drop-shadow(0 12px 22px rgba(0, 0, 0, 0.92))',
+                          }}
                         >
                           {idx + 1}
                         </span>
@@ -313,19 +324,13 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                           )}
                         </span>
 
-                        {/* Bottom Progressive Frosted Blur Overlay (~48% height, soft masked fade) */}
+                        {/* Elegant Smooth Black Upward Gradient Overlay (zero photo blur) */}
                         <div
-                          className="pointer-events-none absolute inset-x-0 bottom-0 h-[50%] backdrop-blur-md"
+                          className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%]"
                           style={{
-                            maskImage: 'linear-gradient(to top, black 45%, transparent 100%)',
-                            WebkitMaskImage: 'linear-gradient(to top, black 45%, transparent 100%)',
+                            background:
+                              'linear-gradient(to top, rgba(5, 5, 7, 0.98) 0%, rgba(5, 5, 7, 0.86) 28%, rgba(5, 5, 7, 0.42) 60%, rgba(5, 5, 7, 0) 100%)',
                           }}
-                          aria-hidden="true"
-                        />
-
-                        {/* Bottom Smooth Obsidian + Warm Ambient Gradient Overlay */}
-                        <div
-                          className="pointer-events-none absolute inset-x-0 bottom-0 h-[56%] bg-gradient-to-t from-[#050507]/95 via-[#050507]/62 to-transparent"
                           aria-hidden="true"
                         />
 
