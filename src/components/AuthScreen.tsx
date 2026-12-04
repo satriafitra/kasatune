@@ -1,12 +1,14 @@
 /**
  * AuthScreen Component
- * Editorial Dark Minimalist Login & Register screen:
- * - Unified deep obsidian canvas (#050507) with textured warm #FF6B35 ambient light + SVG film grain
- * - Pure typographic left showcase without artificial preview clutter
- * - Refined floating glass form card (.kasatune-glass) on right / centered cleanly on mobile
+ * Editorial Dark Minimalist Login & Register screen aligned with Kasatune Home canvas:
+ * - Unified deep obsidian canvas (#050507) + warm #FF6B35 radial ambient glows + subtle 4% SVG film grain
+ * - Asymmetric borderless 2-column split:
+ *   - Left: Editorial gradient headline + live smooth infinite album/artist showcase marquee (static valid local covers)
+ *   - Right: Refined glassmorphism card (blur 24px, inner top highlight, animated segmented tab pill, generous inputs)
  */
 
 import React, { useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { KasatuneLogoIcon } from './KasatuneLogo';
 import {
@@ -20,6 +22,47 @@ interface AuthScreenProps {
   onAuthenticated: (user: AuthUser) => void;
   initialError?: string | null;
 }
+
+interface ShowcaseAlbumCard {
+  id: string;
+  title: string;
+  artist: string;
+  coverUrl: string;
+}
+
+// Valid local showcase assets so album/artist cards always render immediately pre-login on all environments
+const AUTH_SHOWCASE_ALBUMS: ShowcaseAlbumCard[] = [
+  {
+    id: 'in-rainbows',
+    title: 'In Rainbows',
+    artist: 'Radiohead',
+    coverUrl: '/covers/in_rainbows.jpg',
+  },
+  {
+    id: 'aespa-hits',
+    title: 'Armageddon & Hits',
+    artist: 'aespa',
+    coverUrl: '/covers/aespa.jpg',
+  },
+  {
+    id: 'amnesiac',
+    title: 'Amnesiac',
+    artist: 'Radiohead',
+    coverUrl: '/covers/amnesiac.jpg',
+  },
+  {
+    id: 'whole-lotta-red',
+    title: 'Whole Lotta Red',
+    artist: 'Playboi Carti',
+    coverUrl: '/covers/playboicarti.jpg',
+  },
+  {
+    id: 'bruno-mars',
+    title: '24K Magic',
+    artist: 'Bruno Mars',
+    coverUrl: '/covers/brunomars.jpg',
+  },
+];
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   onAuthenticated,
@@ -119,13 +162,37 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setErrorMsg(null);
   };
 
+  const marqueeItems = [...AUTH_SHOWCASE_ALBUMS, ...AUTH_SHOWCASE_ALBUMS];
+
   return (
-    <div className="relative min-h-[100dvh] w-full kasatune-unified-canvas text-[#FAFAFA] flex flex-col justify-between overflow-y-auto overflow-x-hidden select-none">
-      {/* Subtle Film Grain Overlay */}
-      <div className="fixed inset-0 kasatune-grain pointer-events-none z-0" aria-hidden="true" />
+    <div className="relative min-h-[100dvh] w-full bg-[#050507] text-[#FAFAFA] flex flex-col justify-between overflow-y-auto overflow-x-hidden select-none">
+      {/* Ambient Radial Orange Lighting behind Auth Card & Left Showcase */}
+      <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden" aria-hidden="true">
+        <div
+          className="absolute -top-24 right-[-6%] w-[540px] h-[540px] rounded-full"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(255, 107, 53, 0.24) 0%, rgba(196, 62, 24, 0.10) 42%, transparent 72%)',
+          }}
+        />
+        <div
+          className="absolute bottom-[-14%] left-[-10%] w-[580px] h-[480px] rounded-full"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(255, 122, 48, 0.17) 0%, rgba(140, 42, 22, 0.08) 46%, transparent 74%)',
+          }}
+        />
+        {/* Subtle 4% SVG Film Grain Overlay over glows */}
+        <div className="absolute inset-0 kasatune-grain !opacity-[0.04]" />
+      </div>
 
       {/* Minimal Top Bar */}
-      <header className="relative z-10 w-full max-w-[1280px] mx-auto px-5 sm:px-10 lg:px-14 pt-6 pb-2 flex items-center justify-between">
+      <motion.header
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1], delay: 0.04 }}
+        className="relative z-10 w-full max-w-[1280px] mx-auto px-5 sm:px-10 lg:px-14 pt-6 pb-2 flex items-center justify-between"
+      >
         <div className="flex items-center gap-2.5">
           <KasatuneLogoIcon size={26} />
           <span className="text-sm font-bold tracking-tight text-[#FAFAFA]">
@@ -135,51 +202,138 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         <span className="text-xs font-mono text-[#8E8E93] tabular-nums">
           {currentYear}
         </span>
-      </header>
+      </motion.header>
 
-      {/* Main Full-Bleed Asymmetric Layout */}
-      <main className="relative z-10 flex-1 w-full max-w-[1280px] mx-auto px-5 sm:px-10 lg:px-14 py-8 grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-16">
-        {/* Left Pure Typographic Editorial Showcase */}
-        <section className="lg:col-span-6 space-y-5">
-          <h1 className="text-3xl sm:text-5xl lg:text-[52px] font-bold tracking-tight leading-[1.08] text-[#FAFAFA]">
-            Dengarkan musik global dengan lirik tersinkron dan antrian cepat.
-          </h1>
-          <p className="text-sm sm:text-base text-[#8E8E93] leading-relaxed max-w-md">
-            Simpan artis favorit, pantau riwayat dengar bulanan, dan pindah lagu seketika tanpa jeda.
-          </p>
+      {/* Main Borderless Asymmetric Split Canvas */}
+      <main className="relative z-10 flex-1 w-full max-w-[1280px] mx-auto px-5 sm:px-10 lg:px-14 py-6 lg:py-8 grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-12">
+        {/* Left: Editorial Copy + Live Smooth Infinite Album/Artist Showcase */}
+        <section className="lg:col-span-7 space-y-8 min-w-0">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1], delay: 0.1 }}
+            className="space-y-4"
+          >
+            <h1 className="text-3xl sm:text-5xl lg:text-[52px] font-bold tracking-tight leading-[1.1] text-[#FAFAFA] max-w-2xl">
+              Dengarkan{' '}
+              <span className="bg-gradient-to-r from-[#FFFFFF] via-[#FFD8C4] to-[#FF7A30] bg-clip-text text-transparent">
+                musik global
+              </span>{' '}
+              dengan lirik tersinkron dan antrian cepat.
+            </h1>
+            <p className="text-sm sm:text-base text-white/60 leading-relaxed max-w-md">
+              Simpan artis favorit, pantau riwayat dengar bulanan, dan pindah lagu seketika tanpa jeda.
+            </p>
+          </motion.div>
+
+          {/* Horizontal Smooth Infinite Marquee Showcase (Always Loaded) */}
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1], delay: 0.2 }}
+            className="space-y-3"
+          >
+            <div className="flex items-center gap-2.5 text-[11px] font-medium text-white/55 tracking-wide">
+              <span className="inline-flex items-end gap-[2px] h-3" aria-hidden="true">
+                <span className="w-[2px] h-2 bg-[#FF6B35] rounded-full kasatune-eq-bar" />
+                <span
+                  className="w-[2px] h-3 bg-[#FF7A30] rounded-full kasatune-eq-bar"
+                  style={{ animationDelay: '0.2s' }}
+                />
+                <span
+                  className="w-[2px] h-1.5 bg-[#FF6B35] rounded-full kasatune-eq-bar"
+                  style={{ animationDelay: '0.45s' }}
+                />
+                <span
+                  className="w-[2px] h-2.5 bg-[#FF7A30] rounded-full kasatune-eq-bar"
+                  style={{ animationDelay: '0.1s' }}
+                />
+              </span>
+              <span>Kurasi Album &amp; Artis Global</span>
+            </div>
+
+            <div className="kasatune-marquee-mask overflow-hidden py-1 -mx-1 px-1">
+              <div className="kasatune-marquee-track gap-4">
+                {marqueeItems.map((album, index) => (
+                  <div
+                    key={`${album.id}-${index}`}
+                    className="group relative w-[142px] sm:w-[164px] aspect-square rounded-2xl overflow-hidden flex-shrink-0 bg-[#101015] border border-white/[0.08] shadow-[0_18px_40px_rgba(0,0,0,0.62)]"
+                  >
+                    <img
+                      src={album.coverUrl}
+                      alt={`${album.title} - ${album.artist}`}
+                      width={164}
+                      height={164}
+                      className="w-full h-full object-cover kasatune-photo"
+                    />
+                    {/* Thin Editorial Hover Caption */}
+                    <div
+                      className="absolute inset-0 bg-gradient-to-t from-[#050507]/90 via-[#050507]/25 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-3 text-left"
+                    >
+                      <p className="text-xs font-semibold text-white truncate leading-tight">
+                        {album.title}
+                      </p>
+                      <p className="text-[11px] text-white/70 truncate mt-0.5">
+                        {album.artist}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </motion.div>
         </section>
 
-        {/* Right Refined Glass Auth Form */}
-        <section
+        {/* Right: Refined Glassmorphism Auth Card */}
+        <motion.section
           aria-label="Autentikasi akun"
-          className="lg:col-span-6 flex justify-center lg:justify-end w-full"
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.58, ease: [0.22, 1, 0.36, 1], delay: 0.15 }}
+          className="lg:col-span-5 flex justify-center lg:justify-end w-full"
         >
-          <div className="w-full max-w-[400px] kasatune-glass rounded-2xl p-6 sm:p-8 shadow-[0_24px_60px_rgba(0,0,0,0.65)]">
-            <div role="tablist" aria-label="Mode autentikasi" className="flex items-center gap-6 border-b border-white/[0.06] mb-6">
+          <div className="w-full max-w-[410px] kasatune-auth-glass rounded-3xl p-6 sm:p-8">
+            {/* Animated Segmented Pill Tab Switcher */}
+            <div
+              role="tablist"
+              aria-label="Mode autentikasi"
+              className="grid grid-cols-2 p-1 rounded-xl bg-white/[0.04] border border-white/[0.07] mb-6"
+            >
               <button
                 type="button"
                 role="tab"
                 aria-selected={mode === 'login'}
                 onClick={() => switchMode('login')}
-                className={`pb-3 text-sm font-semibold border-b-2 -mb-px transition-colors min-h-[44px] ${
-                  mode === 'login'
-                    ? 'border-[#FF6B35] text-[#FAFAFA]'
-                    : 'border-transparent text-[#8E8E93] hover:text-[#FAFAFA]'
+                className={`relative py-2.5 text-sm font-semibold rounded-lg transition-colors min-h-[42px] z-10 ${
+                  mode === 'login' ? 'text-[#FAFAFA]' : 'text-[#8E8E93] hover:text-[#FAFAFA]'
                 }`}
               >
+                {mode === 'login' && (
+                  <motion.span
+                    layoutId="auth-tab-pill"
+                    transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+                    className="absolute inset-0 rounded-lg bg-white/[0.11] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] -z-10"
+                  />
+                )}
                 Masuk
               </button>
+
               <button
                 type="button"
                 role="tab"
                 aria-selected={mode === 'register'}
                 onClick={() => switchMode('register')}
-                className={`pb-3 text-sm font-semibold border-b-2 -mb-px transition-colors min-h-[44px] ${
-                  mode === 'register'
-                    ? 'border-[#FF6B35] text-[#FAFAFA]'
-                    : 'border-transparent text-[#8E8E93] hover:text-[#FAFAFA]'
+                className={`relative py-2.5 text-sm font-semibold rounded-lg transition-colors min-h-[42px] z-10 ${
+                  mode === 'register' ? 'text-[#FAFAFA]' : 'text-[#8E8E93] hover:text-[#FAFAFA]'
                 }`}
               >
+                {mode === 'register' && (
+                  <motion.span
+                    layoutId="auth-tab-pill"
+                    transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+                    className="absolute inset-0 rounded-lg bg-white/[0.11] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] -z-10"
+                  />
+                )}
                 Daftar
               </button>
             </div>
@@ -188,7 +342,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               <h2 className="text-lg font-bold text-[#FAFAFA] tracking-tight">
                 {mode === 'login' ? 'Masuk ke akunmu' : 'Buat akun baru'}
               </h2>
-              <p className="text-xs text-[#8E8E93]">
+              <p className="text-xs text-white/55">
                 {mode === 'login'
                   ? 'Akses koleksi artis, favorit, dan antrian kamu.'
                   : 'Simpan seluruh preferensi dan koleksimu secara terpisah.'}
@@ -198,7 +352,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             <form onSubmit={handleSubmit} className="space-y-4">
               {mode === 'register' && (
                 <div className="space-y-1.5">
-                  <label htmlFor="auth-name" className="block text-xs font-medium text-[#8E8E93]">
+                  <label htmlFor="auth-name" className="block text-xs font-medium text-white/70">
                     Nama (Opsional)
                   </label>
                   <input
@@ -208,13 +362,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Nama panggilan"
                     autoComplete="name"
-                    className="w-full h-11 px-3.5 rounded-xl bg-white/[0.04] border border-white/[0.08] focus:border-[#FF6B35] text-sm text-[#FAFAFA] placeholder-[#8E8E93]/60 focus:outline-none"
+                    className="w-full py-3 px-4 rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-[#FF6B35] focus:ring-2 focus:ring-[#FF6B35]/30 text-sm text-[#FAFAFA] placeholder-[#8E8E93]/60 focus:outline-none transition-all"
                   />
                 </div>
               )}
 
               <div className="space-y-1.5">
-                <label htmlFor="auth-email" className="block text-xs font-medium text-[#8E8E93]">
+                <label htmlFor="auth-email" className="block text-xs font-medium text-white/70">
                   Email
                 </label>
                 <input
@@ -225,12 +379,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="email@domain.com"
                   autoComplete="email"
-                  className="w-full h-11 px-3.5 rounded-xl bg-white/[0.04] border border-white/[0.08] focus:border-[#FF6B35] text-sm text-[#FAFAFA] placeholder-[#8E8E93]/60 focus:outline-none"
+                  className="w-full py-3 px-4 rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-[#FF6B35] focus:ring-2 focus:ring-[#FF6B35]/30 text-sm text-[#FAFAFA] placeholder-[#8E8E93]/60 focus:outline-none transition-all"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor="auth-password" className="block text-xs font-medium text-[#8E8E93]">
+                <label htmlFor="auth-password" className="block text-xs font-medium text-white/70">
                   Password
                 </label>
                 <div className="relative">
@@ -243,12 +397,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={mode === 'register' ? 'Minimal 6 karakter' : 'Masukkan password'}
                     autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                    className="w-full h-11 pl-3.5 pr-11 rounded-xl bg-white/[0.04] border border-white/[0.08] focus:border-[#FF6B35] text-sm text-[#FAFAFA] placeholder-[#8E8E93]/60 focus:outline-none"
+                    className="w-full py-3 pl-4 pr-11 rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-[#FF6B35] focus:ring-2 focus:ring-[#FF6B35]/30 text-sm text-[#FAFAFA] placeholder-[#8E8E93]/60 focus:outline-none transition-all"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-[#8E8E93] hover:text-[#FAFAFA]"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-[#8E8E93] hover:text-[#FAFAFA] transition-colors"
                     aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
                   >
                     {showPassword ? (
@@ -269,7 +423,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               <button
                 type="submit"
                 disabled={isSubmitting || isGoogleLoading}
-                className="w-full h-11 rounded-xl bg-[#FF6B35] hover:bg-[#FF7A30] text-[#050507] text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60 transition-colors"
+                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#FF6B35] to-[#FF7A30] hover:shadow-[0_0_25px_rgba(255,107,53,0.35)] active:scale-[0.98] text-[#050507] text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60 transition-all"
               >
                 {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                 <span>{mode === 'login' ? 'Masuk' : 'Daftar'}</span>
@@ -277,16 +431,16 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </form>
 
             <div className="flex items-center gap-3 my-5">
-              <div className="flex-1 h-px bg-white/[0.07]" />
+              <div className="flex-1 h-px bg-white/[0.08]" />
               <span className="text-[11px] text-[#8E8E93]">atau</span>
-              <div className="flex-1 h-px bg-white/[0.07]" />
+              <div className="flex-1 h-px bg-white/[0.08]" />
             </div>
 
             <button
               type="button"
               onClick={handleGoogleLogin}
               disabled={isSubmitting || isGoogleLoading}
-              className="w-full h-11 px-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-sm font-medium text-[#FAFAFA] flex items-center justify-center gap-2.5 disabled:opacity-60 transition-colors"
+              className="w-full py-3 px-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] active:scale-[0.98] text-sm font-medium text-[#FAFAFA] flex items-center justify-center gap-2.5 disabled:opacity-60 transition-all"
             >
               {isGoogleLoading ? (
                 <Loader2 className="w-4 h-4 animate-spin text-[#FF6B35]" aria-hidden="true" />
@@ -313,14 +467,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               <span>Lanjutkan dengan Google</span>
             </button>
 
-            <p className="text-center text-xs text-[#8E8E93] mt-5">
+            <p className="text-center text-xs text-white/55 mt-5">
               {mode === 'login' ? (
                 <>
                   Belum punya akun?{' '}
                   <button
                     type="button"
                     onClick={() => switchMode('register')}
-                    className="text-[#FF6B35] font-semibold"
+                    className="text-[#FF6B35] hover:text-[#FF7A30] font-semibold transition-colors"
                   >
                     Daftar
                   </button>
@@ -331,7 +485,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => switchMode('login')}
-                    className="text-[#FF6B35] font-semibold"
+                    className="text-[#FF6B35] hover:text-[#FF7A30] font-semibold transition-colors"
                   >
                     Masuk
                   </button>
@@ -339,10 +493,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               )}
             </p>
           </div>
-        </section>
+        </motion.section>
       </main>
 
-      <footer className="relative z-10 w-full max-w-[1280px] mx-auto px-5 sm:px-10 lg:px-14 py-5 text-[11px] text-[#8E8E93]">
+      <footer className="relative z-10 w-full max-w-[1280px] mx-auto px-5 sm:px-10 lg:px-14 py-5 text-[11px] text-white/45">
         Kasatune
       </footer>
     </div>
