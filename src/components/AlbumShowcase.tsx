@@ -300,20 +300,20 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
 
   return (
     <div className="w-full h-full overflow-y-auto overflow-x-hidden select-none custom-scrollbar">
-      {/* 1. Full-Bleed Editorial Artist Hero Banner (Zero card wrapper, zero radius, zero muddy gradients) */}
+      {/* 1. Full-Bleed Editorial Artist Hero Banner (Compact cinematic proportion, zero card wrapper, zero muddy gradients) */}
       {isArtistView && (
         <section
           aria-label={`Profil artis ${artistName}`}
-          className="kasatune-on-photo relative w-full min-h-[340px] sm:min-h-[420px] lg:min-h-[460px] flex flex-col justify-end overflow-hidden bg-[#09090C] border-b border-white/[0.08]"
+          className="kasatune-on-photo relative w-full h-[230px] sm:h-[265px] lg:h-[305px] flex flex-col justify-end overflow-hidden bg-[#09090C] border-b border-white/[0.08]"
         >
           <img
             src={artistHeroImage}
             alt={artistName}
             width={1440}
-            height={520}
+            height={360}
             fetchPriority="high"
             referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover object-[50%_22%]"
+            className="absolute inset-0 w-full h-full object-cover object-[50%_25%]"
             onError={(e) => {
               (e.currentTarget as HTMLElement).style.display = 'none';
             }}
@@ -325,14 +325,14 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
             aria-hidden="true"
           />
 
-          <div className="relative z-10 w-full max-w-[1180px] mx-auto px-4 sm:px-8 pt-24 pb-8 sm:pb-11 flex flex-col gap-2 min-w-0 drop-shadow-[0_2px_14px_rgba(0,0,0,0.45)]">
+          <div className="relative z-10 w-full max-w-[1180px] mx-auto px-4 sm:px-8 pt-10 pb-6 sm:pb-8 flex flex-col gap-1.5 min-w-0 drop-shadow-[0_2px_14px_rgba(0,0,0,0.45)]">
             <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-white/80">
               Artis
             </span>
-            <h1 className="text-5xl sm:text-6xl lg:text-7xl font-extrabold text-white tracking-tight leading-[0.98] break-words max-w-4xl">
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-white tracking-tight leading-[1.02] break-words max-w-4xl">
               {artistName}
             </h1>
-            <p className="text-xs sm:text-sm font-medium text-white/85 pt-1.5">
+            <p className="text-xs sm:text-sm font-medium text-white/85 pt-1">
               {monthlyListeners} &middot; {tracks.length} lagu
             </p>
           </div>
@@ -340,8 +340,8 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
       )}
 
       <div
-        className={`max-w-[1180px] mx-auto px-4 sm:px-8 pb-36 md:pb-28 space-y-8 ${
-          isArtistView ? 'pt-7 sm:pt-8' : 'pt-4 sm:pt-8'
+        className={`max-w-[1180px] mx-auto px-4 sm:px-8 pb-36 md:pb-28 space-y-6 sm:space-y-7 ${
+          isArtistView ? 'pt-6 sm:pt-7' : 'pt-4 sm:pt-8'
         }`}
       >
         {/* Friend Live Sync Card ONLY when viewing Friend mode */}

@@ -90,6 +90,7 @@ const AuthenticatedApp: React.FC<{
   const showNowPlaying = rightPanelMode === 'nowplaying';
   const showLyrics = rightPanelMode === 'lyrics';
   const showQueue = rightPanelMode === 'queue';
+  const isDesktopDrawerOpen = Boolean(rightPanelMode && !(showLyrics && isLyricsExpanded));
   const [searchFilter, setSearchFilter] = useState('');
   const [liveTracks, setLiveTracks] = useState<BackendRadioheadTrack[]>([]);
   const [isLoadingLive, setIsLoadingLive] = useState<boolean>(false);
@@ -1805,8 +1806,12 @@ const AuthenticatedApp: React.FC<{
           </div>
         )}
 
-        {/* Unified Fluid Center Canvas */}
-        <div className={`flex-1 h-full min-w-0 overflow-hidden ${mobileView === 'sidebar' ? 'hidden md:block' : 'block'}`}>
+        {/* Unified Fluid Center Canvas (Smoothly shifts left when right pop-up drawer opens so listeners & durations stay visible) */}
+        <div
+          className={`flex-1 h-full min-w-0 overflow-hidden transition-[padding] duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            isDesktopDrawerOpen ? 'lg:pr-[392px] xl:pr-[416px]' : 'lg:pr-0'
+          } ${mobileView === 'sidebar' ? 'hidden md:block' : 'block'}`}
+        >
           {/* Mobile Dedicated Views or Expanded Desktop Focus Lyrics View */}
           {mobileView === 'lyrics' ? (
             <div className="lg:hidden h-full p-2.5 pb-20">
@@ -1942,14 +1947,14 @@ const AuthenticatedApp: React.FC<{
 
         {/* Desktop Slide-Over Glass Drawer (Now Playing / Docked Lyrics / Queue) */}
         <AnimatePresence>
-          {rightPanelMode && !(showLyrics && isLyricsExpanded) && (
+          {isDesktopDrawerOpen && (
             <motion.div
               key="desktop-right-drawer"
               initial={{ opacity: 0, x: 24, scale: 0.96 }}
               animate={{ opacity: 1, x: 0, scale: 1 }}
               exit={{ opacity: 0, x: 24, scale: 0.96 }}
               transition={{ type: 'spring', stiffness: 280, damping: 28, mass: 0.9 }}
-              className="hidden lg:block fixed top-[74px] right-5 bottom-[84px] w-[355px] xl:w-[380px] z-40"
+              className="hidden lg:block fixed top-[78px] right-5 bottom-[84px] w-[355px] xl:w-[380px] z-40"
             >
               {showNowPlaying && (
                 <NowPlayingPanel

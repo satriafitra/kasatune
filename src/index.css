@@ -336,6 +336,13 @@ html.theme-light .kasatune-glass {
     0 10px 30px rgba(21, 21, 25, 0.06);
 }
 
+html.theme-light header.kasatune-glass {
+  border-top: 0;
+  border-left: 0;
+  border-right: 0;
+  box-shadow: 0 6px 24px rgba(21, 21, 25, 0.05);
+}
+
 html.theme-light .kasatune-glass-drawer {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.84) 0%, rgba(248, 245, 240, 0.90) 100%);
   -webkit-backdrop-filter: blur(44px) saturate(185%);

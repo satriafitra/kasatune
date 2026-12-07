@@ -267,78 +267,90 @@ export const Navbar: React.FC<NavbarProps> = ({
   }, [artistListeningSec]);
 
   return (
-    <header className="w-full px-3 sm:px-6 pt-3 pb-1 flex-shrink-0 z-40 select-none">
-      <div className="max-w-[1340px] mx-auto h-[58px] kasatune-glass rounded-full px-4 sm:px-5 flex items-center justify-between gap-3 sm:gap-4">
-        {/* Left: Wordmark + Pure Typographic Navigation */}
-        <div className="flex items-center gap-5 lg:gap-6 min-w-0">
+    <header className="w-full h-[64px] kasatune-glass border-x-0 border-t-0 rounded-none flex-shrink-0 z-40 select-none">
+      <div className="max-w-[1380px] mx-auto h-full px-4 sm:px-8 flex items-center justify-between gap-4">
+        {/* Left: Wordmark + Pure Typographic Navigation (Non-wrapping, Zero Clipping) */}
+        <div className="flex items-center gap-5 lg:gap-7 flex-shrink-0">
           <button
             type="button"
             onClick={onGoHome}
             className="flex items-center gap-2.5 flex-shrink-0 rounded-full py-1 text-left"
             title="Beranda"
           >
-            <KasatuneLogoIcon size={25} />
-            <span className="font-bold text-sm text-[#FAFAFA] tracking-tight">
+            <KasatuneLogoIcon size={26} />
+            <span className="font-bold text-[15px] text-[#FAFAFA] tracking-tight whitespace-nowrap">
               Kasatune
             </span>
           </button>
 
-          <nav aria-label="Navigasi Utama" className="hidden md:flex items-center gap-4 lg:gap-5 text-[13px]">
+          <nav aria-label="Navigasi Utama" className="hidden md:flex items-center gap-5 lg:gap-6 text-[13px]">
             <button
               type="button"
               onClick={() => onSelectSection('home')}
-              className={`py-1 font-medium transition-colors ${
+              className={`relative py-1.5 whitespace-nowrap transition-colors ${
                 activeSection === 'home'
                   ? 'text-[#FAFAFA] font-semibold'
-                  : 'text-[#8E8E93] hover:text-[#FAFAFA]'
+                  : 'text-[#8E8E93] font-medium hover:text-[#FAFAFA]'
               }`}
             >
               Beranda
+              {activeSection === 'home' && (
+                <span className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#FF6B35]" />
+              )}
             </button>
 
             <button
               type="button"
               onClick={() => onSelectSection('favorites')}
-              className={`py-1 font-medium transition-colors ${
+              className={`relative py-1.5 whitespace-nowrap transition-colors ${
                 activeSection === 'favorites'
                   ? 'text-[#FAFAFA] font-semibold'
-                  : 'text-[#8E8E93] hover:text-[#FAFAFA]'
+                  : 'text-[#8E8E93] font-medium hover:text-[#FAFAFA]'
               }`}
             >
               Favorit{likedCount > 0 ? ` (${likedCount})` : ''}
+              {activeSection === 'favorites' && (
+                <span className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#FF6B35]" />
+              )}
             </button>
 
             <button
               type="button"
               onClick={() => onSelectSection('artists')}
-              className={`py-1 font-medium transition-colors ${
+              className={`relative py-1.5 whitespace-nowrap transition-colors ${
                 isArtistsActive
                   ? 'text-[#FAFAFA] font-semibold'
-                  : 'text-[#8E8E93] hover:text-[#FAFAFA]'
+                  : 'text-[#8E8E93] font-medium hover:text-[#FAFAFA]'
               }`}
             >
               Artis{pinnedCount > 0 ? ` (${pinnedCount})` : ''}
+              {isArtistsActive && (
+                <span className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#FF6B35]" />
+              )}
             </button>
 
             <button
               type="button"
               onClick={onConnectFriendSpotify}
-              className={`py-1 font-medium transition-colors ${
+              className={`relative py-1.5 whitespace-nowrap transition-colors ${
                 activeSection === 'friend' || isFriendConnected
                   ? 'text-[#FF6B35] font-semibold'
-                  : 'text-[#8E8E93] hover:text-[#FAFAFA]'
+                  : 'text-[#8E8E93] font-medium hover:text-[#FAFAFA]'
               }`}
             >
               Live Sync
+              {activeSection === 'friend' && (
+                <span className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full bg-[#FF6B35]" />
+              )}
             </button>
           </nav>
         </div>
 
-        {/* Right: Enlarged Full-Pill Search Bar (Desktop) + Account & Settings */}
-        <div className="flex items-center gap-2.5 sm:gap-3 ml-auto flex-shrink-0">
+        {/* Right: Fluid Enlarged Full-Pill Search Bar + Account & Settings */}
+        <div className="flex items-center justify-end gap-2.5 sm:gap-3.5 flex-1 min-w-0">
           {/* Desktop Full-Pill Enlarged Search Field Positioned on Right */}
           <div
-            className="hidden md:flex w-[250px] lg:w-[330px] xl:w-[390px] relative z-50"
+            className="hidden md:flex flex-1 max-w-[380px] min-w-[190px] relative z-50"
             ref={searchContainerRef}
           >
             <div className="w-full relative flex items-center">
@@ -487,7 +499,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Desktop Account & Logout Trigger */}
           {authUser && (
-            <div className="hidden md:flex items-center gap-2 pl-1">
+            <div className="hidden md:flex items-center gap-2.5 pl-1 flex-shrink-0">
               <div className="w-7 h-7 rounded-full overflow-hidden bg-[#1D1D22] flex items-center justify-center flex-shrink-0 border border-white/[0.08]">
                 {authUser.avatarUrl ? (
                   <img
@@ -504,14 +516,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </span>
                 )}
               </div>
-              <span className="text-xs font-medium text-[#FAFAFA] max-w-[96px] truncate hidden xl:inline">
+              <span className="text-xs font-medium text-[#FAFAFA] whitespace-nowrap hidden xl:inline">
                 {authUser.name}
               </span>
               {onAccountLogout && (
                 <button
                   type="button"
                   onClick={onAccountLogout}
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-[#FF6B35] hover:bg-white/[0.06] transition-colors"
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-[#FF6B35] hover:bg-white/[0.06] transition-colors flex-shrink-0"
                   title={`Keluar (${authUser.email})`}
                   aria-label="Keluar akun"
                 >
@@ -525,7 +537,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => setIsSettingsOpen(true)}
-            className="w-9 h-9 md:w-8 md:h-8 rounded-full text-[#8E8E93] hover:text-[#FAFAFA] hover:bg-white/[0.06] flex items-center justify-center transition-colors"
+            className="w-9 h-9 md:w-8 md:h-8 rounded-full text-[#8E8E93] hover:text-[#FAFAFA] hover:bg-white/[0.06] flex items-center justify-center transition-colors flex-shrink-0"
             title="Pengaturan & Rekap Musik"
             aria-label="Pengaturan"
           >
@@ -538,7 +550,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       {isMobileSearchOpen && (
         <div
           ref={mobileSearchRef}
-          className="md:hidden fixed top-[74px] left-3 right-3 bg-[#0C0C0F]/95 backdrop-blur-2xl border border-white/[0.08] rounded-3xl p-3.5 z-50 shadow-2xl"
+          className="md:hidden fixed top-[72px] left-3 right-3 bg-[#0C0C0F]/95 backdrop-blur-2xl border border-white/[0.08] rounded-3xl p-3.5 z-50 shadow-2xl"
         >
           <div className="relative flex items-center">
             <Search className="w-4 h-4 absolute left-4 text-[#8E8E93] pointer-events-none" aria-hidden="true" />
