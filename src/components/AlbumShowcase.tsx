@@ -7,7 +7,7 @@
  * - Friend Live Sync Stage
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Play,
   Pause,
@@ -21,10 +21,12 @@ import type { BackendRadioheadTrack } from '../api/backend';
 import type { AlbumColors } from '../hooks/useAlbumColor';
 import type { AlbumFilterType } from './DiscordServerRail';
 import type { CustomPlaylistData } from '../hooks/useCustomPlaylist';
-import type { PinnedServerItem } from './AddAlbumModal';
+import { CATALOG_ALBUMS, type PinnedServerItem } from './AddAlbumModal';
 import {
   computeRealtimeStreams,
+  fetchArtistPortraitPhoto,
   getMonthlyListeners,
+  isArtistPortraitUrl,
   isSameTrack,
   isValidImageUrl,
 } from '../api/liveSearch';
@@ -123,6 +125,53 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
     (isValidImageUrl(albumEntity?.imageUrl) ? albumEntity?.imageUrl : '') ||
     (tracks.length > 0 ? tracks[0].coverUrl : track?.coverUrl) ||
     '/covers/radiohead.jpg';
+
+  // Resolve genuine artist portrait photo (avoiding album cover artwork in the Artist Detail hero)
+  const [resolvedArtistPhoto, setResolvedArtistPhoto] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isArtistView) {
+      setResolvedArtistPhoto(null);
+      return;
+    }
+
+    // 1. If entity already carries a genuine artist portrait, use immediately
+    if (isArtistPortraitUrl(albumEntity?.imageUrl)) {
+      setResolvedArtistPhoto(albumEntity!.imageUrl);
+      return;
+    }
+
+    // 2. Match built-in catalog artist portraits (upgrades legacy saved /covers/... paths instantly)
+    const lowerName = artistName.trim().toLowerCase();
+    const catalogMatch = CATALOG_ALBUMS.find(
+      (c) =>
+        isArtistPortraitUrl(c.imageUrl) &&
+        (c.id === activeAlbum ||
+          c.artist.toLowerCase() === lowerName ||
+          c.name.toLowerCase() === lowerName)
+    );
+    if (catalogMatch) {
+      setResolvedArtistPhoto(catalogMatch.imageUrl);
+      return;
+    }
+
+    // 3. Dynamically resolve real high-res artist photo via Deezer artist endpoint
+    let active = true;
+    const controller = new AbortController();
+    setResolvedArtistPhoto(null);
+    fetchArtistPortraitPhoto(artistName, controller.signal).then((portrait) => {
+      if (active && portrait) {
+        setResolvedArtistPhoto(portrait);
+      }
+    });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [isArtistView, artistName, activeAlbum, albumEntity?.imageUrl]);
+
+  const artistHeroImage = resolvedArtistPhoto || (isArtistPortraitUrl(albumEntity?.imageUrl) ? albumEntity!.imageUrl : coverImage);
 
   const releaseYear =
     albumEntity?.year ||
@@ -251,41 +300,57 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
 
   return (
     <div className="w-full h-full overflow-y-auto overflow-x-hidden select-none custom-scrollbar">
-      <div className="max-w-[1180px] mx-auto px-4 sm:px-8 pt-4 sm:pt-8 pb-36 md:pb-28 space-y-7">
+      {/* 1. Full-Bleed Editorial Artist Hero Banner (Zero card wrapper, zero radius, zero muddy gradients) */}
+      {isArtistView && (
+        <section
+          aria-label={`Profil artis ${artistName}`}
+          className="kasatune-on-photo relative w-full min-h-[340px] sm:min-h-[420px] lg:min-h-[460px] flex flex-col justify-end overflow-hidden bg-[#09090C] border-b border-white/[0.08]"
+        >
+          <img
+            src={artistHeroImage}
+            alt={artistName}
+            width={1440}
+            height={520}
+            fetchPriority="high"
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 w-full h-full object-cover object-[50%_22%]"
+            onError={(e) => {
+              (e.currentTarget as HTMLElement).style.display = 'none';
+            }}
+          />
+
+          {/* Clean uniform subtle dark veil for crisp contrast without muddy/colorful gradients */}
+          <div
+            className="pointer-events-none absolute inset-0 bg-black/45"
+            aria-hidden="true"
+          />
+
+          <div className="relative z-10 w-full max-w-[1180px] mx-auto px-4 sm:px-8 pt-24 pb-8 sm:pb-11 flex flex-col gap-2 min-w-0 drop-shadow-[0_2px_14px_rgba(0,0,0,0.45)]">
+            <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-white/80">
+              Artis
+            </span>
+            <h1 className="text-5xl sm:text-6xl lg:text-7xl font-extrabold text-white tracking-tight leading-[0.98] break-words max-w-4xl">
+              {artistName}
+            </h1>
+            <p className="text-xs sm:text-sm font-medium text-white/85 pt-1.5">
+              {monthlyListeners} &middot; {tracks.length} lagu
+            </p>
+          </div>
+        </section>
+      )}
+
+      <div
+        className={`max-w-[1180px] mx-auto px-4 sm:px-8 pb-36 md:pb-28 space-y-8 ${
+          isArtistView ? 'pt-7 sm:pt-8' : 'pt-4 sm:pt-8'
+        }`}
+      >
         {/* Friend Live Sync Card ONLY when viewing Friend mode */}
         {isFriend && friendHeaderSlot && (
           <div className="pt-1">{friendHeaderSlot}</div>
         )}
 
-        {/* 1. Seamless Stage Header */}
-        {isArtistView ? (
-          <div className="kasatune-on-photo group relative w-full min-h-[210px] sm:min-h-[270px] rounded-3xl overflow-hidden flex flex-col justify-end p-5 sm:p-8 bg-[#0E0E12]">
-            <div className="absolute inset-0 z-0">
-              <img
-                src={coverImage}
-                alt={artistName}
-                width={900}
-                height={320}
-                fetchPriority="high"
-                className="w-full h-full object-cover object-center opacity-75 kasatune-photo"
-                onError={(e) => {
-                  (e.currentTarget as HTMLElement).style.display = 'none';
-                }}
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#050507] via-[#050507]/60 to-transparent" />
-            </div>
-
-            <div className="relative z-10 flex flex-col gap-1 max-w-3xl min-w-0">
-              <span className="text-xs font-medium text-[#FF6B35]">Artis</span>
-              <h1 className="text-3xl sm:text-5xl font-bold text-[#FAFAFA] tracking-tight leading-tight break-words">
-                {artistName}
-              </h1>
-              <p className="text-xs sm:text-sm text-[#8E8E93] mt-0.5">
-                {monthlyListeners} &middot; {tracks.length} lagu
-              </p>
-            </div>
-          </div>
-        ) : isFavorites ? (
+        {/* 1b. Non-Artist Stage Header (Favorites / Album / Live Sync) */}
+        {!isArtistView && (isFavorites ? (
           <div className="flex flex-row items-center sm:items-end gap-5 sm:gap-7 pt-2">
             <div className="group w-24 h-24 sm:w-36 sm:h-36 rounded-2xl overflow-hidden bg-[#101015] flex-shrink-0">
               <img
@@ -302,10 +367,10 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
 
             <div className="flex flex-col gap-1 text-left min-w-0 flex-1">
               <span className="text-xs font-medium text-[#FF6B35]">Koleksi</span>
-              <h1 className="text-2xl sm:text-4xl font-bold text-[#FAFAFA] tracking-tight leading-tight truncate">
+              <h1 className="text-2xl sm:text-4xl font-bold text-[#FAFAFA] tracking-tight leading-tight break-words">
                 {customPlaylist?.name || 'Favorit Saya'}
               </h1>
-              <p className="text-xs sm:text-sm text-[#8E8E93] truncate">
+              <p className="text-xs sm:text-sm text-[#8E8E93] break-words">
                 {customPlaylist?.description || 'Daftar lagu favorit'} &middot; {tracks.length} lagu
               </p>
             </div>
@@ -335,15 +400,15 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
               <span className="text-xs font-medium text-[#FF6B35]">
                 {isFriend ? 'Live Sync' : 'Album'}
               </span>
-              <h1 className="text-2xl sm:text-4xl font-bold text-[#FAFAFA] tracking-tight leading-tight truncate">
+              <h1 className="text-2xl sm:text-4xl font-bold text-[#FAFAFA] tracking-tight leading-tight break-words">
                 {albumTitle}
               </h1>
-              <p className="text-xs sm:text-sm text-[#8E8E93] truncate">
+              <p className="text-xs sm:text-sm text-[#8E8E93] break-words">
                 {artistName} &middot; {releaseYear} &middot; {tracks.length} lagu
               </p>
             </div>
           </div>
-        )}
+        ))}
 
         {/* 2. Clean Action Row */}
         <div className="flex items-center gap-3">
@@ -468,13 +533,13 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
 
                       <div className="min-w-0 flex-1">
                         <p
-                          className={`text-sm font-medium truncate ${
+                          className={`text-sm font-medium leading-snug whitespace-normal break-words ${
                             isActive ? 'text-[#FF6B35]' : 'text-[#FAFAFA]'
                           }`}
                         >
                           {t.title}
                         </p>
-                        <p className="text-xs text-[#8E8E93] truncate mt-0.5">
+                        <p className="text-xs text-[#8E8E93] leading-snug whitespace-normal break-words mt-0.5">
                           {t.artist}
                         </p>
                       </div>

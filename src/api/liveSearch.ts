@@ -23,6 +23,77 @@ export function isValidImageUrl(url?: string | null): boolean {
   return true;
 }
 
+/**
+ * Distinguishes genuine artist portraits/photos (e.g. Deezer /images/artist/...)
+ * from album covers (/covers/radiohead.jpg, mzstatic album art, /images/cover/...).
+ */
+export function isArtistPortraitUrl(url?: string | null): boolean {
+  if (!isValidImageUrl(url)) return false;
+  const lower = (url || '').toLowerCase();
+  if (lower.includes('/images/artist/')) return true;
+  if (lower.endsWith('/covers/vander.jpg') || lower.endsWith('/covers/riskiinrahim.jpg')) return true;
+  return false;
+}
+
+const artistPortraitCache = new Map<string, string | null>();
+
+/**
+ * Fetches the artist's actual high-resolution portrait/band photo (1000x1000) via Deezer artist API,
+ * strictly avoiding album cover substitutions. Results are cached in-memory per artist name.
+ */
+export async function fetchArtistPortraitPhoto(
+  artistName: string,
+  signal?: AbortSignal
+): Promise<string | null> {
+  const clean = (artistName || '').trim();
+  if (!clean) return null;
+
+  const primary = clean.split(/\s*(?:,|&|feat\.?|ft\.?|with)\s*/i)[0]?.trim() || clean;
+  const cacheKey = primary.toLowerCase();
+  if (artistPortraitCache.has(cacheKey)) {
+    return artistPortraitCache.get(cacheKey) || null;
+  }
+
+  const queriesToTry = [clean];
+  if (primary.toLowerCase() !== clean.toLowerCase()) {
+    queriesToTry.push(primary);
+  }
+
+  for (const q of queriesToTry) {
+    try {
+      const res = await fetch(`/api/deezer/search/artist?q=${encodeURIComponent(q)}&limit=5`, {
+        signal,
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const list = Array.isArray(data?.data) ? data.data : [];
+      if (list.length === 0) continue;
+
+      const lowerQ = q.toLowerCase();
+      const exactMatch = list.find(
+        (a: any) =>
+          a?.name &&
+          a.name.toLowerCase().trim() === lowerQ &&
+          isArtistPortraitUrl(a.picture_xl || a.picture_big)
+      );
+      const bestMatch =
+        exactMatch ||
+        list.find((a: any) => isArtistPortraitUrl(a?.picture_xl || a?.picture_big));
+
+      const pic = bestMatch?.picture_xl || bestMatch?.picture_big || null;
+      if (pic && isArtistPortraitUrl(pic)) {
+        artistPortraitCache.set(cacheKey, pic);
+        return pic;
+      }
+    } catch {
+      // Ignore network/abort errors and try fallback query
+    }
+  }
+
+  artistPortraitCache.set(cacheKey, null);
+  return null;
+}
+
 const normalizeMatchText = (str?: string): string =>
   (str || '')
     .toLowerCase()

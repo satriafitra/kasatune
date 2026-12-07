@@ -892,7 +892,7 @@ const AuthenticatedApp: React.FC<{
             artist: 'Radiohead',
             albumTitle: '9 Studio Albums Collection',
             year: 1993,
-            imageUrl: '/covers/radiohead.jpg',
+            imageUrl: 'https://cdn-images.dzcdn.net/images/artist/0d58cfbc90f2e776608bcdc0c45a4711/1000x1000-000000-80-0-0.jpg',
             type: 'artist',
           };
         } else if (album === 'playboicarti') {
@@ -902,7 +902,7 @@ const AuthenticatedApp: React.FC<{
             artist: 'Playboi Carti',
             albumTitle: 'Whole Lotta Red & Die Lit',
             year: 2020,
-            imageUrl: '/covers/playboicarti.jpg',
+            imageUrl: 'https://cdn-images.dzcdn.net/images/artist/b90097972a60d9d8598a79a786be1a3a/1000x1000-000000-80-0-0.jpg',
             type: 'artist',
           };
         } else if (album === 'vander' || album === 'vender') {
