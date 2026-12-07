@@ -24,6 +24,7 @@ interface HomeFeedProps {
   data: HomeDiscoveryData | null;
   isLoading: boolean;
   errorMessage?: string | null;
+  userName?: string;
   listenedSeconds?: number;
   artistListeningSec?: Record<string, number>;
   pinnedServers?: PinnedServerItem[];
@@ -40,53 +41,18 @@ interface HomeFeedProps {
   onAddToQueue?: (track: BackendRadioheadTrack) => void;
 }
 
-const MONTHS_ID = [
-  'Januari',
-  'Februari',
-  'Maret',
-  'April',
-  'Mei',
-  'Juni',
-  'Juli',
-  'Agustus',
-  'September',
-  'Oktober',
-  'November',
-  'Desember',
-];
-
-function formatListenedHeadline(
-  totalSeconds: number,
-  monthName: string
-): { main: string; value: string; suffix: string } {
-  const safeSec = Math.max(0, Math.floor(totalSeconds));
-  if (safeSec === 0) {
-    return {
-      main: 'Mulai putar lagu untuk mencatat durasi dengar di ',
-      value: monthName,
-      suffix: '.',
-    };
-  }
-  if (safeSec < 60) {
-    return {
-      main: 'Kamu telah mendengarkan ',
-      value: `${safeSec} detik`,
-      suffix: ` di bulan ${monthName}.`,
-    };
-  }
-  const mins = Math.floor(safeSec / 60);
-  return {
-    main: 'Kamu telah mendengarkan ',
-    value: `${mins.toLocaleString('id-ID')} menit`,
-    suffix: ` di bulan ${monthName}.`,
-  };
+function getTimeGreeting(hour: number): string {
+  if (hour >= 4 && hour < 11) return 'Selamat pagi';
+  if (hour >= 11 && hour < 15) return 'Selamat siang';
+  if (hour >= 15 && hour < 19) return 'Selamat sore';
+  return 'Selamat malam';
 }
 
 export const HomeFeed: React.FC<HomeFeedProps> = ({
   data,
   isLoading,
   errorMessage = null,
-  listenedSeconds = 0,
+  userName,
   artistListeningSec = {},
   pinnedServers = [],
   onSelectArtist,
@@ -103,16 +69,14 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
 }) => {
   const now = new Date();
   const year = data?.year || now.getFullYear();
-  const monthName = MONTHS_ID[now.getMonth()];
-  const prevMonthName = MONTHS_ID[(now.getMonth() + 11) % 12];
-  const nextMonthName = MONTHS_ID[(now.getMonth() + 1) % 12];
+  const firstName = userName?.trim().split(/\s+/)[0] || '';
+  const greetingText = `${getTimeGreeting(now.getHours())}${firstName ? `, ${firstName}` : ''}`;
 
   const topGlobal = data?.topGlobal || [];
   const gtaTrending = data?.gtaTrending || [];
   const recommendations = data?.recommendations || [];
 
   const spotlightCards = (gtaTrending.length >= 3 ? gtaTrending : topGlobal).slice(0, 3);
-  const headlineParts = formatListenedHeadline(listenedSeconds, monthName);
 
   const formatDuration = (ms: number) => {
     if (!ms || ms <= 0) return '3:30';
@@ -141,16 +105,12 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
   return (
     <div className="w-full h-full overflow-y-auto overflow-x-hidden select-none custom-scrollbar">
       <div className="max-w-[1160px] mx-auto px-4 sm:px-8 pt-4 sm:pt-6 pb-36 md:pb-28 space-y-8 sm:space-y-9">
-        {/* 1. Borderless Editorial Hero Header */}
-        <header className="space-y-4">
+        {/* 1. Borderless Editorial Hero Header (Stats moved cleanly to Pengaturan -> Rekap Musik) */}
+        <header className="space-y-2.5 sm:space-y-3">
           <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-4 text-xs font-medium">
-              <span className="text-[#8E8E93]/70">{prevMonthName.slice(0, 3)}</span>
-              <span className="text-[#FAFAFA] border-b border-[#FF6B35] pb-0.5">
-                {monthName.slice(0, 3)} {year}
-              </span>
-              <span className="text-[#8E8E93]/70">{nextMonthName.slice(0, 3)}</span>
-            </div>
+            <span className="text-xs sm:text-[13px] font-medium text-[#FF6B35] tracking-wide">
+              {greetingText}
+            </span>
 
             <button
               type="button"
@@ -162,25 +122,27 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
             </button>
           </div>
 
-          <h1 className="text-2xl sm:text-4xl lg:text-[42px] font-medium text-[#8E8E93] tracking-tight leading-[1.18] max-w-3xl">
-            {headlineParts.main}
-            <span className="font-bold text-[#FAFAFA]">{headlineParts.value}</span>
-            {headlineParts.suffix}
+          <h1 className="text-3xl sm:text-4xl lg:text-[46px] font-bold text-[#FAFAFA] tracking-tight leading-[1.12] max-w-3xl">
+            Temukan suara yang{' '}
+            <span className="kasatune-hero-accent">menemani harimu.</span>
           </h1>
+          <p className="text-xs sm:text-sm text-[#8E8E93] max-w-xl leading-relaxed">
+            Kurasi tangga lagu global real-time, sorotan {year}, dan koleksi artis pilihanmu dalam satu ruang.
+          </p>
         </header>
 
-        {/* Optional Seamless Saved Artists Shelf */}
+        {/* Optional Seamless Saved Artists Shelf (Enlarged + Complete Non-Truncated Artist Names) */}
         {(pinnedServers.length > 0 || onOpenAddArtist) && (
           <section aria-label="Artis Tersimpan" className="space-y-4">
             <div className="flex items-baseline justify-between gap-4">
-              <h2 className="text-base font-semibold text-[#FAFAFA] tracking-tight">
+              <h2 className="text-lg sm:text-xl font-semibold text-[#FAFAFA] tracking-tight">
                 Koleksi Artis
               </h2>
               {onOpenAddArtist && (
                 <button
                   type="button"
                   onClick={onOpenAddArtist}
-                  className="text-xs font-medium text-[#FF6B35] hover:text-[#FF7A30] transition-colors"
+                  className="text-xs sm:text-[13px] font-medium text-[#FF6B35] hover:text-[#FF7A30] transition-colors"
                 >
                   + Tambah artis
                 </button>
@@ -188,33 +150,33 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
             </div>
 
             {pinnedServers.length > 0 && (
-              <div className="flex items-start gap-5 overflow-x-auto pb-2">
+              <div className="flex items-start gap-5 sm:gap-6 overflow-x-auto pb-2 custom-scrollbar">
                 {pinnedServers.map((srv) => (
                   <button
                     key={srv.id}
                     type="button"
                     onClick={() => onSelectArtist?.(srv)}
-                    className="group flex flex-col items-center gap-2 w-[78px] flex-shrink-0 text-center"
+                    className="group flex flex-col items-center gap-3 w-[124px] sm:w-[140px] flex-shrink-0 text-center"
                   >
-                    <div className="w-[72px] h-[72px] rounded-full overflow-hidden bg-[#111116] border border-white/[0.06] flex items-center justify-center">
+                    <div className="w-[104px] h-[104px] sm:w-[116px] sm:h-[116px] rounded-full overflow-hidden bg-[#111116] border border-white/[0.08] flex items-center justify-center shadow-lg">
                       {isValidImageUrl(srv.imageUrl) ? (
                         <img
                           src={srv.imageUrl}
                           alt={srv.name}
-                          width={72}
-                          height={72}
+                          width={116}
+                          height={116}
                           className="w-full h-full object-cover kasatune-photo"
                           onError={(e) => {
                             (e.currentTarget as HTMLElement).style.display = 'none';
                           }}
                         />
                       ) : (
-                        <span className="text-sm font-semibold text-[#8E8E93] uppercase">
+                        <span className="text-lg font-semibold text-[#8E8E93] uppercase">
                           {srv.name.slice(0, 2)}
                         </span>
                       )}
                     </div>
-                    <span className="text-xs font-medium text-[#FAFAFA] group-hover:text-[#FF6B35] truncate w-full transition-colors">
+                    <span className="text-xs sm:text-[13px] font-semibold text-[#FAFAFA] group-hover:text-[#FF6B35] leading-snug whitespace-normal break-words w-full transition-colors">
                       {srv.name}
                     </span>
                   </button>
@@ -290,7 +252,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                         </span>
 
                         {/* Inner Portrait Card Frame */}
-                        <div className="relative w-full aspect-[4/5] rounded-3xl overflow-hidden bg-[#101015] border border-white/[0.07] shadow-[0_24px_48px_rgba(0,0,0,0.55)]">
+                        <div className="kasatune-on-photo relative w-full aspect-[4/5] rounded-3xl overflow-hidden bg-[#101015] border border-white/[0.07] shadow-[0_24px_48px_rgba(0,0,0,0.55)]">
                           <img
                             src={t.coverUrl}
                             alt={`${t.title} - ${t.artist}`}
@@ -333,16 +295,16 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                             aria-hidden="true"
                           />
 
-                          {/* Centered Editorial Caption Inside Card */}
+                          {/* Centered Editorial Caption Inside Card (Complete Non-Truncated Title & Artist) */}
                           <div className="absolute bottom-5 inset-x-4 z-10 text-center space-y-1">
                             <p
-                              className={`font-bold text-lg leading-snug line-clamp-1 drop-shadow-sm ${
+                              className={`font-bold text-lg leading-snug break-words drop-shadow-sm ${
                                 isActive ? 'text-[#FF7A30]' : 'text-white'
                               }`}
                             >
                               {t.title}
                             </p>
-                            <p className="text-sm text-white/80 truncate">
+                            <p className="text-sm text-white/80 leading-snug break-words">
                               {t.artist} · {getArtistTimeLabel(t)}
                             </p>
                           </div>
@@ -361,22 +323,22 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                   Rekomendasi Untuk Kamu
                 </h2>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-5">
-                  {recommendations.slice(0, 6).map((t) => {
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-6">
+                  {recommendations.slice(0, 5).map((t) => {
                     const isActive = isSameTrack(t, activeTrack);
                     return (
                       <button
                         key={t.id}
                         type="button"
                         onClick={() => handlePlayItem(t, recommendations)}
-                        className="group text-left space-y-2.5"
+                        className="group text-left space-y-3 flex flex-col"
                       >
-                        <div className="relative aspect-square rounded-2xl overflow-hidden bg-[#101015]">
+                        <div className="relative aspect-square w-full rounded-2xl overflow-hidden bg-[#101015]">
                           <img
                             src={t.coverUrl}
                             alt={t.title}
-                            width={220}
-                            height={220}
+                            width={240}
+                            height={240}
                             className="w-full h-full object-cover kasatune-photo"
                             onError={(e) => {
                               (e.currentTarget as HTMLElement).style.display = 'none';
@@ -396,15 +358,17 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                           </span>
                         </div>
 
-                        <div className="space-y-0.5 min-w-0">
+                        <div className="space-y-1 min-w-0 w-full">
                           <p
-                            className={`text-xs sm:text-[13px] font-semibold leading-snug line-clamp-2 ${
+                            className={`text-[13px] sm:text-sm font-semibold leading-snug whitespace-normal break-words ${
                               isActive ? 'text-[#FF6B35]' : 'text-[#FAFAFA]'
                             }`}
                           >
                             {t.title}
                           </p>
-                          <p className="text-[11px] text-[#8E8E93] truncate">{t.artist}</p>
+                          <p className="text-xs text-[#8E8E93] leading-snug whitespace-normal break-words">
+                            {t.artist}
+                          </p>
                         </div>
                       </button>
                     );
@@ -470,7 +434,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                             <button
                               type="button"
                               onClick={() => handlePlayItem(t, topGlobal)}
-                              className={`text-sm font-medium truncate block max-w-full text-left ${
+                              className={`text-sm font-medium leading-snug whitespace-normal break-words block max-w-full text-left ${
                                 isActive ? 'text-[#FF6B35]' : 'text-[#FAFAFA]'
                               }`}
                             >
@@ -480,13 +444,13 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onSelectArtistByName(t.artist, t)}
-                                className="text-xs text-[#8E8E93] hover:text-[#FF6B35] hover:underline truncate mt-0.5 block max-w-full text-left transition-colors"
+                                className="text-xs text-[#8E8E93] hover:text-[#FF6B35] hover:underline leading-snug whitespace-normal break-words mt-0.5 block max-w-full text-left transition-colors"
                                 title={`Lihat halaman album ${t.artist}`}
                               >
                                 {t.artist}
                               </button>
                             ) : (
-                              <p className="text-xs text-[#8E8E93] truncate mt-0.5">
+                              <p className="text-xs text-[#8E8E93] leading-snug whitespace-normal break-words mt-0.5">
                                 {t.artist}
                               </p>
                             )}

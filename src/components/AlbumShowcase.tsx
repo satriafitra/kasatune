@@ -222,7 +222,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                       )}
                     </div>
                     <div>
-                      <p className="text-sm font-semibold text-[#FAFAFA] group-hover:text-[#FF6B35] truncate transition-colors">
+                      <p className="text-sm font-semibold text-[#FAFAFA] group-hover:text-[#FF6B35] leading-snug whitespace-normal break-words transition-colors">
                         {srv.name}
                       </p>
                       <p className="text-xs text-[#8E8E93]">Artis</p>
@@ -259,7 +259,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
 
         {/* 1. Seamless Stage Header */}
         {isArtistView ? (
-          <div className="group relative w-full min-h-[210px] sm:min-h-[270px] rounded-3xl overflow-hidden flex flex-col justify-end p-5 sm:p-8 bg-[#0E0E12]">
+          <div className="kasatune-on-photo group relative w-full min-h-[210px] sm:min-h-[270px] rounded-3xl overflow-hidden flex flex-col justify-end p-5 sm:p-8 bg-[#0E0E12]">
             <div className="absolute inset-0 z-0">
               <img
                 src={coverImage}

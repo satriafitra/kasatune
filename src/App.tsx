@@ -11,7 +11,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Plus, Heart, Radio, X, Home, Mic2, Library, ListMusic, LogOut } from 'lucide-react';
-import { Navbar } from './components/Navbar';
+import { Navbar, type KasatuneTheme } from './components/Navbar';
 import { AuthScreen } from './components/AuthScreen';
 import { HomeFeed, type HomeDiscoveryData } from './components/HomeFeed';
 import {
@@ -69,7 +69,9 @@ function resolvePlayableUrl(track: BackendRadioheadTrack): string {
 const AuthenticatedApp: React.FC<{
   authUser: AuthUser;
   onAccountLogout: () => void;
-}> = ({ authUser, onAccountLogout }) => {
+  theme: KasatuneTheme;
+  onChangeTheme: (next: KasatuneTheme) => void;
+}> = ({ authUser, onAccountLogout, theme, onChangeTheme }) => {
   // Strictly account-scoped storage keys (each account starts clean and keeps its own data)
   const kPinned = scopedStorageKey(authUser.email, 'kasatune_pinned_artists_v4');
   const kQueue = scopedStorageKey(authUser.email, 'kasatune_queue_v1');
@@ -84,6 +86,7 @@ const AuthenticatedApp: React.FC<{
 
   const [rightPanelMode, setRightPanelMode] = useState<'nowplaying' | 'lyrics' | 'queue' | null>(null);
   const [isLyricsExpanded, setIsLyricsExpanded] = useState<boolean>(false);
+  const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState<boolean>(false);
   const showNowPlaying = rightPanelMode === 'nowplaying';
   const showLyrics = rightPanelMode === 'lyrics';
   const showQueue = rightPanelMode === 'queue';
@@ -313,45 +316,13 @@ const AuthenticatedApp: React.FC<{
     };
   }, [searchFilter]);
 
-  // Session & Condition Persistence: Default new accounts to clean real-time Home feed ('home')
-  const [activeAlbum, setActiveAlbum] = useState<AlbumFilterType>(() => {
-    try {
-      const saved = localStorage.getItem(kActiveAlbum);
-      if (saved && saved !== 'all') return saved as AlbumFilterType;
-    } catch {}
-    return 'home';
-  });
+  // Always land on Beranda ('home') on fresh open, tab reopen, or after login/logout
+  const [activeAlbum, setActiveAlbum] = useState<AlbumFilterType>('home');
 
-  const [isFriendSyncConnected, setIsFriendSyncConnected] = useState<boolean>(() => {
-    try {
-      const savedConnected = localStorage.getItem(kFriendConn);
-      const savedAlbum = localStorage.getItem(kActiveAlbum);
-      if (savedConnected !== null) {
-        return savedConnected === 'true';
-      }
-      return savedAlbum === 'friend';
-    } catch {}
-    return false;
-  });
+  const [isFriendSyncConnected, setIsFriendSyncConnected] = useState<boolean>(false);
 
-  // Current active Album / Artist Entity showcased on the main stage
-  const [currentAlbumEntity, setCurrentAlbumEntity] = useState<PinnedServerItem | null>(() => {
-    try {
-      const saved = localStorage.getItem(kActiveEntity);
-      if (saved) return JSON.parse(saved);
-
-      const savedAlbum = localStorage.getItem(kActiveAlbum);
-      const savedPinned = localStorage.getItem(kPinned);
-      if (savedPinned) {
-        const list: PinnedServerItem[] = JSON.parse(savedPinned);
-        if (Array.isArray(list) && list.length > 0) {
-          const matched = list.find((s) => s.id === savedAlbum);
-          return matched || list[0];
-        }
-      }
-    } catch {}
-    return null;
-  });
+  // Current active Album / Artist Entity showcased on the main stage (reset to null on Beranda default)
+  const [currentAlbumEntity, setCurrentAlbumEntity] = useState<PinnedServerItem | null>(null);
 
   // 1. Spotify PKCE Auth
   const {
@@ -1579,6 +1550,7 @@ const AuthenticatedApp: React.FC<{
         e.preventDefault();
         handlePrevTrack();
       } else if (e.key === 'Escape') {
+        setIsLogoutConfirmOpen(false);
         setIsLyricsExpanded(false);
         setRightPanelMode(null);
       }
@@ -1644,14 +1616,15 @@ const AuthenticatedApp: React.FC<{
         onToggleLikeTrack={toggleLike}
         onAddToQueue={handleAddToQueue}
         authUser={authUser}
-        onAccountLogout={() => {
-          pause();
-          flushAndLogout();
-        }}
+        onAccountLogout={() => setIsLogoutConfirmOpen(true)}
         onGoHome={() => {
           handleSelectAlbum('home');
           setMobileView('player');
         }}
+        theme={theme}
+        onChangeTheme={onChangeTheme}
+        listenedSeconds={listeningStats.totalSeconds}
+        artistListeningSec={listeningStats.byArtist}
       />
 
       {/* 2. Unified Borderless Workspace (Single Fluid Canvas + Slide-Over Glass Drawer / Focus Lyrics View) */}
@@ -1685,10 +1658,7 @@ const AuthenticatedApp: React.FC<{
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  pause();
-                  flushAndLogout();
-                }}
+                onClick={() => setIsLogoutConfirmOpen(true)}
                 className="h-10 px-3 rounded-xl border border-white/[0.08] text-xs font-medium text-[#FAFAFA] flex items-center gap-1.5 flex-shrink-0"
               >
                 <LogOut className="w-3.5 h-3.5 text-[#FF6B35]" aria-hidden="true" />
@@ -1895,6 +1865,7 @@ const AuthenticatedApp: React.FC<{
               data={homeDiscovery}
               isLoading={isLoadingHome}
               errorMessage={homeError}
+              userName={authUser.name}
               listenedSeconds={listeningStats.totalSeconds}
               artistListeningSec={listeningStats.byArtist}
               pinnedServers={pinnedServers}
@@ -2192,11 +2163,83 @@ const AuthenticatedApp: React.FC<{
           setIsEditPlaylistModalOpen(false);
         }}
       />
+      {/* 6. Logout Validation Confirmation Alert */}
+      {isLogoutConfirmOpen && (
+        <div
+          className="fixed inset-0 bg-black/75 backdrop-blur-sm z-[95] flex items-center justify-center p-4"
+          onClick={() => setIsLogoutConfirmOpen(false)}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="logout-confirm-title"
+            aria-describedby="logout-confirm-desc"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#0C0C0F]/95 border border-white/[0.08] rounded-3xl max-w-sm w-full p-6 space-y-5 shadow-2xl"
+          >
+            <div className="space-y-2">
+              <div className="w-10 h-10 rounded-2xl bg-[#FF6B35]/15 border border-[#FF6B35]/30 flex items-center justify-center text-[#FF6B35]">
+                <LogOut className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <h3 id="logout-confirm-title" className="text-base font-bold text-[#FAFAFA] tracking-tight pt-1">
+                Keluar dari akun?
+              </h3>
+              <p id="logout-confirm-desc" className="text-xs text-[#8E8E93] leading-relaxed">
+                Kamu sedang masuk sebagai <strong className="text-[#FAFAFA] font-semibold">{authUser.name}</strong> ({authUser.email}). Semua koleksi artis, favorit, dan rekap musikmu tetap tersimpan aman saat masuk kembali.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setIsLogoutConfirmOpen(false)}
+                className="h-10 px-4 rounded-xl bg-white/[0.05] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-semibold text-[#FAFAFA] transition-colors"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsLogoutConfirmOpen(false);
+                  pause();
+                  flushAndLogout();
+                }}
+                aria-label="Konfirmasi keluar akun"
+                className="h-10 px-4 rounded-xl bg-[#FF6B35] hover:bg-[#FF7A30] text-[#050507] text-xs font-semibold transition-colors"
+              >
+                Ya, Keluar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
 
 export const App: React.FC = () => {
+  const [theme, setTheme] = useState<KasatuneTheme>(() => {
+    try {
+      const saved = localStorage.getItem('kasatune_theme_v1');
+      if (saved === 'light' || saved === 'dark') return saved;
+    } catch {}
+    return 'dark';
+  });
+
+  useEffect(() => {
+    const html = document.documentElement;
+    if (theme === 'light') {
+      html.classList.add('theme-light');
+      html.classList.remove('dark');
+    } else {
+      html.classList.remove('theme-light');
+      html.classList.add('dark');
+    }
+    try {
+      localStorage.setItem('kasatune_theme_v1', theme);
+    } catch {}
+  }, [theme]);
+
   const [authUser, setAuthUser] = useState<AuthUser | null>(() => getSavedSessionUser());
   const [authError, setAuthError] = useState<string | null>(null);
   const [isCheckingSession, setIsCheckingSession] = useState<boolean>(() => {
@@ -2290,6 +2333,8 @@ export const App: React.FC = () => {
       key={authUser.email}
       authUser={authUser}
       onAccountLogout={handleAccountLogout}
+      theme={theme}
+      onChangeTheme={setTheme}
     />
   );
 };

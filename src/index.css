@@ -211,15 +211,21 @@
     );
   }
 
-  /* AuthScreen Glass Card & Editorial Marquee */
   .kasatune-auth-glass {
     background: rgba(16, 16, 20, 0.55);
-    backdrop-filter: blur(24px) saturate(160%);
     -webkit-backdrop-filter: blur(24px) saturate(160%);
+    backdrop-filter: blur(24px) saturate(160%);
     border: 1px solid rgba(255, 255, 255, 0.08);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.06),
       0 28px 72px rgba(0, 0, 0, 0.72);
+  }
+
+  .kasatune-hero-accent {
+    background-image: linear-gradient(90deg, #FFFFFF 0%, #FFD8C4 48%, #FF7A30 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
   }
 
   .kasatune-marquee-mask {
@@ -273,6 +279,238 @@
     transform-origin: bottom center;
     animation: kasatune-eq-pulse 1.15s ease-in-out infinite;
   }
+}
+
+/* ============================================================================
+ * WARM EDITORIAL LIGHT MODE (html.theme-light)
+ * Cohesive warm alabaster canvas (#F6F4EF) + frosted white glassmorphism + #FF6B35
+ * Preserves crisp white text inside .kasatune-on-photo dark-gradient image overlays
+ * ============================================================================ */
+html.theme-light,
+html.theme-light body {
+  background-color: #F6F4EF;
+  color: #151519;
+}
+
+html.theme-light input:-webkit-autofill,
+html.theme-light input:-webkit-autofill:hover,
+html.theme-light input:-webkit-autofill:focus,
+html.theme-light input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #EFECE6 inset !important;
+  -webkit-text-fill-color: #151519 !important;
+  caret-color: #151519 !important;
+}
+
+html.theme-light ::-webkit-scrollbar-thumb,
+html.theme-light .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(21, 21, 25, 0.16);
+}
+
+html.theme-light ::-webkit-scrollbar-thumb:hover,
+html.theme-light .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(21, 21, 25, 0.32);
+}
+
+html.theme-light .kasatune-unified-canvas {
+  background-color: #F6F4EF;
+  background-image:
+    radial-gradient(ellipse 68% 52% at 78% -6%, rgba(255, 107, 53, 0.16) 0%, rgba(255, 138, 76, 0.07) 44%, transparent 74%),
+    radial-gradient(ellipse 54% 48% at 14% 20%, rgba(255, 154, 98, 0.10) 0%, transparent 66%),
+    linear-gradient(180deg, #F8F6F2 0%, #F4F1EA 55%, #EFECE4 100%);
+}
+
+html.theme-light .kasatune-grain {
+  opacity: 0.025;
+  mix-blend-mode: multiply;
+}
+
+html.theme-light .kasatune-lyrics-bg {
+  background-color: #FAF7F2;
+  background-image:
+    radial-gradient(ellipse 84% 58% at 86% 10%, rgba(255, 107, 53, 0.18) 0%, rgba(255, 148, 92, 0.08) 44%, transparent 76%),
+    radial-gradient(ellipse 70% 60% at 10% 90%, rgba(224, 128, 142, 0.13) 0%, rgba(182, 166, 224, 0.09) 46%, transparent 78%);
+}
+
+html.theme-light .kasatune-glass {
+  background: rgba(255, 255, 255, 0.74);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(21, 21, 25, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 10px 30px rgba(21, 21, 25, 0.06);
+}
+
+html.theme-light .kasatune-glass-drawer {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.84) 0%, rgba(248, 245, 240, 0.90) 100%);
+  -webkit-backdrop-filter: blur(44px) saturate(185%);
+  backdrop-filter: blur(44px) saturate(185%);
+  border: 1px solid rgba(21, 21, 25, 0.10);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    -20px 0 54px rgba(21, 21, 25, 0.12);
+}
+
+html.theme-light .kasatune-glass-dock {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.80) 0%, rgba(247, 244, 238, 0.88) 100%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  backdrop-filter: blur(28px) saturate(185%);
+  border: 1px solid rgba(21, 21, 25, 0.10);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 18px 44px rgba(21, 21, 25, 0.12);
+}
+
+html.theme-light .kasatune-auth-glass {
+  background: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(24px) saturate(175%);
+  backdrop-filter: blur(24px) saturate(175%);
+  border: 1px solid rgba(21, 21, 25, 0.10);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 24px 60px rgba(21, 21, 25, 0.10);
+}
+
+html.theme-light .kasatune-hero-accent {
+  background-image: linear-gradient(90deg, #151519 0%, #B84218 48%, #FF6B35 100%);
+}
+
+html.theme-light .kasatune-lyric-active {
+  color: #151519;
+  filter: blur(0px);
+}
+
+html.theme-light .kasatune-lyric-inactive {
+  color: rgba(21, 21, 25, 0.88);
+  opacity: 0.36;
+}
+
+html.theme-light .kasatune-lyric-inactive:hover,
+html.theme-light .kasatune-lyric-inactive:focus-visible {
+  opacity: 0.84;
+}
+
+/* Light Mode semantic utility remapping (excludes .kasatune-on-photo dark photo captions) */
+html.theme-light .text-\[\#FAFAFA\]:not(.kasatune-on-photo):not(.kasatune-on-photo *),
+html.theme-light .hover\:text-\[\#FAFAFA\]:hover:not(.kasatune-on-photo):not(.kasatune-on-photo *) {
+  color: #151519;
+}
+
+html.theme-light .text-\[\#8E8E93\]:not(.kasatune-on-photo):not(.kasatune-on-photo *) {
+  color: #60606A;
+}
+
+html.theme-light .text-white\/70:not(.kasatune-on-photo):not(.kasatune-on-photo *) {
+  color: rgba(21, 21, 25, 0.78);
+}
+
+html.theme-light .text-white\/60:not(.kasatune-on-photo):not(.kasatune-on-photo *),
+html.theme-light .text-white\/55:not(.kasatune-on-photo):not(.kasatune-on-photo *) {
+  color: rgba(21, 21, 25, 0.62);
+}
+
+html.theme-light .text-white\/45:not(.kasatune-on-photo):not(.kasatune-on-photo *) {
+  color: rgba(21, 21, 25, 0.50);
+}
+
+html.theme-light .text-\[\#FAFAFA\]\/85:not(.kasatune-on-photo):not(.kasatune-on-photo *) {
+  color: rgba(21, 21, 25, 0.84);
+}
+
+html.theme-light .bg-\[\#050507\]:not(.kasatune-on-photo):not(.kasatune-on-photo *),
+html.theme-light .bg-\[\#0B0B0C\]:not(.kasatune-on-photo):not(.kasatune-on-photo *) {
+  background-color: #F6F4EF;
+}
+
+html.theme-light .bg-\[\#050507\]\/95:not(.kasatune-on-photo):not(.kasatune-on-photo *) {
+  background-color: rgba(248, 246, 241, 0.94);
+}
+
+html.theme-light .bg-\[\#050507\]\/70:not(.kasatune-on-photo):not(.kasatune-on-photo *) {
+  background-color: rgba(250, 247, 242, 0.82);
+}
+
+html.theme-light .bg-\[\#0C0C0F\]\/95:not(.kasatune-on-photo):not(.kasatune-on-photo *) {
+  background-color: rgba(255, 255, 255, 0.96);
+}
+
+html.theme-light .bg-\[\#101015\]:not(.kasatune-on-photo):not(.kasatune-on-photo *),
+html.theme-light .bg-\[\#111116\]:not(.kasatune-on-photo):not(.kasatune-on-photo *),
+html.theme-light .bg-\[\#141418\]:not(.kasatune-on-photo):not(.kasatune-on-photo *),
+html.theme-light .bg-\[\#1D1D22\]:not(.kasatune-on-photo):not(.kasatune-on-photo *) {
+  background-color: #E9E5DC;
+}
+
+html.theme-light .bg-white\/\[0\.03\]:not(.kasatune-on-photo):not(.kasatune-on-photo *),
+html.theme-light .hover\:bg-white\/\[0\.03\]:hover:not(.kasatune-on-photo):not(.kasatune-on-photo *) {
+  background-color: rgba(21, 21, 25, 0.035);
+}
+
+html.theme-light .bg-white\/\[0\.04\]:not(.kasatune-on-photo):not(.kasatune-on-photo *),
+html.theme-light .hover\:bg-white\/\[0\.04\]:hover:not(.kasatune-on-photo):not(.kasatune-on-photo *) {
+  background-color: rgba(21, 21, 25, 0.045);
+}
+
+html.theme-light .bg-white\/\[0\.05\]:not(.kasatune-on-photo):not(.kasatune-on-photo *),
+html.theme-light .bg-white\/\[0\.06\]:not(.kasatune-on-photo):not(.kasatune-on-photo *),
+html.theme-light .hover\:bg-white\/\[0\.06\]:hover:not(.kasatune-on-photo):not(.kasatune-on-photo *) {
+  background-color: rgba(21, 21, 25, 0.06);
+}
+
+html.theme-light .bg-white\/\[0\.07\]:not(.kasatune-on-photo):not(.kasatune-on-photo *),
+html.theme-light .bg-white\/\[0\.08\]:not(.kasatune-on-photo):not(.kasatune-on-photo *),
+html.theme-light .hover\:bg-white\/\[0\.08\]:hover:not(.kasatune-on-photo):not(.kasatune-on-photo *) {
+  background-color: rgba(21, 21, 25, 0.085);
+}
+
+html.theme-light .bg-white\/\[0\.11\]:not(.kasatune-on-photo):not(.kasatune-on-photo *) {
+  background-color: rgba(255, 255, 255, 0.94);
+}
+
+html.theme-light .bg-white\/\[0\.18\]:not(.kasatune-on-photo):not(.kasatune-on-photo *) {
+  background-color: rgba(21, 21, 25, 0.16);
+}
+
+html.theme-light .border-white\/\[0\.06\]:not(.kasatune-on-photo):not(.kasatune-on-photo *),
+html.theme-light .border-white\/\[0\.07\]:not(.kasatune-on-photo):not(.kasatune-on-photo *),
+html.theme-light .border-white\/\[0\.08\]:not(.kasatune-on-photo):not(.kasatune-on-photo *) {
+  border-color: rgba(21, 21, 25, 0.09);
+}
+
+html.theme-light .divide-white\/\[0\.04\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(21, 21, 25, 0.07);
+}
+
+html.theme-light .placeholder-\[\#8E8E93\]::placeholder,
+html.theme-light .placeholder-\[\#8E8E93\]\/60::placeholder {
+  color: rgba(96, 96, 106, 0.72);
+}
+
+html.theme-light .bg-black\/75 {
+  background-color: rgba(21, 21, 25, 0.42);
+}
+
+html.theme-light .bg-\[\#121213\],
+html.theme-light .bg-\[\#111112\] {
+  background-color: rgba(255, 255, 255, 0.97);
+}
+
+html.theme-light .bg-\[\#19191B\],
+html.theme-light .bg-\[\#1A1A1D\] {
+  background-color: rgba(21, 21, 25, 0.05);
+}
+
+html.theme-light .text-\[\#EEDFC7\] {
+  color: #151519;
+}
+
+html.theme-light .text-\[\#9A9288\],
+html.theme-light .text-\[\#68625B\] {
+  color: #60606A;
+}
+
+html.theme-light .border-white\/\[0\.09\] {
+  border-color: rgba(21, 21, 25, 0.10);
 }
 
 @media (prefers-reduced-motion: reduce) {

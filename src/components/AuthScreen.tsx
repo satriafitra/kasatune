@@ -215,7 +215,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         >
           <h1 className="text-[26px] sm:text-5xl lg:text-[52px] font-bold tracking-tight leading-[1.12] sm:leading-[1.1] text-[#FAFAFA] max-w-2xl">
             Dengarkan{' '}
-            <span className="bg-gradient-to-r from-[#FFFFFF] via-[#FFD8C4] to-[#FF7A30] bg-clip-text text-transparent">
+            <span className="kasatune-hero-accent">
               musik global
             </span>{' '}
             dengan lirik tersinkron dan antrian cepat.
@@ -479,7 +479,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   />
                   {/* Thin Editorial Hover Caption */}
                   <div
-                    className="absolute inset-0 bg-gradient-to-t from-[#050507]/90 via-[#050507]/25 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-2.5 sm:p-3 text-left"
+                    className="kasatune-on-photo absolute inset-0 bg-gradient-to-t from-[#050507]/90 via-[#050507]/25 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-2.5 sm:p-3 text-left"
                   >
                     <p className="text-[11px] sm:text-xs font-semibold text-white truncate leading-tight">
                       {album.title}
