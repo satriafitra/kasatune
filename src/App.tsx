@@ -1954,6 +1954,7 @@ const AuthenticatedApp: React.FC<{
               {showNowPlaying && (
                 <NowPlayingPanel
                   activeTrack={activeTrack}
+                  colors={albumColors}
                   isPlaying={isPlaying}
                   isLiked={isLiked(activeTrack.id)}
                   onToggleLike={() => toggleLike(activeTrack)}

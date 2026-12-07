@@ -10,10 +10,12 @@
 import React, { useMemo } from 'react';
 import { Heart, ListMusic, Maximize2, X } from 'lucide-react';
 import type { BackendRadioheadTrack } from '../api/backend';
+import type { AlbumColors } from '../hooks/useAlbumColor';
 import { findActiveLyricIndex, type LyricLine } from '../utils/lrcParser';
 
 interface NowPlayingPanelProps {
   activeTrack: BackendRadioheadTrack;
+  colors?: AlbumColors;
   isPlaying: boolean;
   isLiked: boolean;
   onToggleLike: () => void;
@@ -34,6 +36,7 @@ interface NowPlayingPanelProps {
 
 export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
   activeTrack,
+  colors,
   isLiked,
   onToggleLike,
   lyrics,
@@ -110,14 +113,14 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto px-5 pt-4 pb-5 space-y-4 custom-scrollbar flex flex-col">
-        {/* True 1:1 Square Cover */}
-        <div className="group relative w-full max-w-[208px] aspect-square mx-auto rounded-2xl overflow-hidden bg-[#101015] flex-shrink-0">
+      <div className="flex-1 overflow-y-auto px-5 pt-3.5 pb-4 space-y-3.5 custom-scrollbar flex flex-col">
+        {/* Larger True 1:1 Square Cover */}
+        <div className="group relative w-full max-w-[258px] xl:max-w-[272px] aspect-square mx-auto rounded-2xl overflow-hidden bg-[#101015] flex-shrink-0 shadow-[0_14px_34px_rgba(0,0,0,0.42)]">
           <img
             src={activeTrack.coverUrl}
             alt={`${activeTrack.title} - ${activeTrack.artist}`}
-            width={208}
-            height={208}
+            width={272}
+            height={272}
             className="w-full h-full object-cover kasatune-photo"
             onError={(e) => {
               (e.currentTarget as HTMLElement).style.display = 'none';
@@ -159,14 +162,15 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
           </button>
         </div>
 
-        {/* Pure Black + Textured Orange Gradient Mini Lyrics Window */}
-        <div className="relative rounded-2xl kasatune-lyrics-bg border border-white/[0.06] px-4 py-4 min-h-[210px] flex-1 flex flex-col justify-start overflow-hidden">
-          <div className="absolute inset-0 kasatune-grain pointer-events-none" aria-hidden="true" />
-
+        {/* Neutral Album-Matched Matte Lyrics Window (Zero Artificial Glow) */}
+        <div
+          className="kasatune-on-photo relative rounded-2xl kasatune-lyrics-bg border border-white/[0.08] px-4 py-4 min-h-[195px] flex-1 flex flex-col justify-start overflow-hidden transition-colors duration-500"
+          style={colors?.lyricsSurfaceBg ? { backgroundColor: colors.lyricsSurfaceBg } : undefined}
+        >
           <button
             type="button"
             onClick={onExpandLyrics}
-            className="absolute top-3.5 right-3.5 w-7 h-7 rounded-lg bg-white/[0.08] hover:bg-[#FF6B35]/25 text-[#FAFAFA] flex items-center justify-center transition-colors z-20"
+            className="absolute top-3.5 right-3.5 w-7 h-7 rounded-lg bg-white/[0.12] hover:bg-white/[0.22] text-white flex items-center justify-center transition-colors z-20"
             title="Perbesar lirik"
             aria-label="Perbesar jendela lirik"
           >
@@ -175,20 +179,20 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
 
           {isLoadingLyrics && lyrics.length === 0 && !plainLyrics ? (
             <div className="relative z-10 space-y-3 pt-2 pr-8">
-              <div className="h-4 w-4/5 rounded bg-white/[0.07]" />
-              <div className="h-4 w-3/5 rounded bg-white/[0.05]" />
-              <div className="h-4 w-2/3 rounded bg-white/[0.04]" />
+              <div className="h-4 w-4/5 rounded bg-white/[0.10]" />
+              <div className="h-4 w-3/5 rounded bg-white/[0.07]" />
+              <div className="h-4 w-2/3 rounded bg-white/[0.05]" />
             </div>
           ) : visibleMiniLines.length > 0 ? (
-            <div className="relative z-10 flex flex-col gap-3.5 pr-8 pt-0.5">
+            <div className="relative z-10 flex flex-col gap-3 pr-8 pt-0.5">
               {visibleMiniLines.map(({ line, isCurrent }) => (
                 <button
                   key={line.id}
                   type="button"
                   onClick={() => onSeekMs(line.timeMs)}
-                  className={`kasatune-lyric-line kasatune-lyric-font w-full text-left block text-[21px] leading-[1.32] tracking-[-0.02em] ${
+                  className={`kasatune-lyric-line kasatune-lyric-font w-full text-left block text-[20px] leading-[1.32] tracking-[-0.02em] ${
                     isCurrent
-                      ? 'kasatune-lyric-active font-extrabold drop-shadow-[0_2px_16px_rgba(255,107,53,0.24)]'
+                      ? 'kasatune-lyric-active font-extrabold'
                       : 'kasatune-lyric-inactive font-bold'
                   }`}
                 >
@@ -200,12 +204,12 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
             <button
               type="button"
               onClick={onExpandLyrics}
-              className="relative z-10 text-left pr-7 pt-1 kasatune-lyric-font text-sm text-[#FAFAFA]/85 line-clamp-6 leading-relaxed"
+              className="relative z-10 text-left pr-7 pt-1 kasatune-lyric-font text-sm text-white/85 line-clamp-6 leading-relaxed"
             >
               {plainLyrics}
             </button>
           ) : (
-            <p className="relative z-10 text-xs text-[#8E8E93] pt-2 pr-7">
+            <p className="relative z-10 text-xs text-white/65 pt-2 pr-7">
               Lirik belum tersedia untuk lagu ini.
             </p>
           )}

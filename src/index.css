@@ -110,12 +110,10 @@
     mix-blend-mode: overlay;
   }
 
-  /* Pure Obsidian Black Lyrics Stage with Warm Textured Orange & Terracotta Multi-Tone Bloom */
+  /* Neutral flat fallback lyrics surface (overridden inline by active album's extracted neutral color) */
   .kasatune-lyrics-bg {
-    background-color: #050507;
-    background-image:
-      radial-gradient(ellipse 82% 58% at 86% 10%, rgba(255, 107, 53, 0.24) 0%, rgba(168, 48, 28, 0.12) 44%, transparent 76%),
-      radial-gradient(ellipse 70% 60% at 10% 90%, rgba(132, 42, 74, 0.15) 0%, rgba(44, 34, 78, 0.10) 46%, transparent 78%);
+    background-color: #17171C;
+    transition: background-color 500ms ease;
   }
 
   /* Refined Floating Glassmorphism strictly for floating surfaces (Navbar, Player Pill, Drawers, Modals) */
@@ -181,17 +179,17 @@
 
   .kasatune-lyric-inactive {
     color: rgba(255, 255, 255, 0.92);
-    opacity: 0.42;
-    filter: blur(2.8px);
-    transform: scale(0.96);
+    opacity: 0.52;
+    filter: blur(1.15px);
+    transform: scale(0.975);
     font-weight: 700;
   }
 
   .kasatune-lyric-inactive:hover,
   .kasatune-lyric-inactive:focus-visible {
-    opacity: 0.88;
-    filter: blur(0.5px);
-    transform: scale(0.985);
+    opacity: 0.92;
+    filter: blur(0px);
+    transform: scale(0.99);
   }
 
   .kasatune-lyrics-mask {
@@ -325,10 +323,7 @@ html.theme-light .kasatune-grain {
 }
 
 html.theme-light .kasatune-lyrics-bg {
-  background-color: #FAF7F2;
-  background-image:
-    radial-gradient(ellipse 84% 58% at 86% 10%, rgba(255, 107, 53, 0.18) 0%, rgba(255, 148, 92, 0.08) 44%, transparent 76%),
-    radial-gradient(ellipse 70% 60% at 10% 90%, rgba(224, 128, 142, 0.13) 0%, rgba(182, 166, 224, 0.09) 46%, transparent 78%);
+  background-color: #17171C;
 }
 
 html.theme-light .kasatune-glass {
@@ -373,21 +368,6 @@ html.theme-light .kasatune-auth-glass {
 
 html.theme-light .kasatune-hero-accent {
   background-image: linear-gradient(90deg, #151519 0%, #B84218 48%, #FF6B35 100%);
-}
-
-html.theme-light .kasatune-lyric-active {
-  color: #151519;
-  filter: blur(0px);
-}
-
-html.theme-light .kasatune-lyric-inactive {
-  color: rgba(21, 21, 25, 0.88);
-  opacity: 0.36;
-}
-
-html.theme-light .kasatune-lyric-inactive:hover,
-html.theme-light .kasatune-lyric-inactive:focus-visible {
-  opacity: 0.84;
 }
 
 /* Light Mode semantic utility remapping (excludes .kasatune-on-photo dark photo captions) */

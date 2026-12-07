@@ -31,6 +31,7 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
   lyrics,
   plainLyrics,
   currentProgressMs,
+  colors,
   isLoading,
   onSeek,
   trackTitle,
@@ -76,14 +77,16 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
   return (
     <section
       aria-label="Lirik Lagu"
-      className="w-full h-full kasatune-lyrics-bg rounded-2xl border border-white/[0.07] flex flex-col overflow-hidden select-none relative shadow-[0_24px_64px_rgba(0,0,0,0.75)]"
+      className="kasatune-on-photo w-full h-full kasatune-lyrics-bg rounded-2xl border border-white/[0.08] flex flex-col overflow-hidden select-none relative shadow-[0_24px_64px_rgba(0,0,0,0.65)] transition-colors duration-500"
+      style={{ backgroundColor: colors.lyricsSurfaceBg }}
     >
-      <div className="absolute inset-0 kasatune-grain pointer-events-none z-0" aria-hidden="true" />
-
       {/* Minimal Header */}
-      <div className="relative z-20 min-h-[50px] px-5 py-2.5 flex items-center justify-between gap-2 border-b border-white/[0.06] flex-shrink-0 bg-[#050507]/70 backdrop-blur-md">
+      <div
+        className="relative z-20 min-h-[50px] px-5 py-2.5 flex items-center justify-between gap-2 border-b border-white/[0.08] flex-shrink-0 transition-colors duration-500"
+        style={{ backgroundColor: colors.lyricsHeaderBg }}
+      >
         <div className="min-w-0">
-          <p className="text-xs font-semibold text-[#FAFAFA] truncate">
+          <p className="text-xs font-semibold text-white truncate">
             {trackTitle}
           </p>
           {artistName && (
@@ -91,13 +94,13 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
               <button
                 type="button"
                 onClick={() => onSelectArtist(artistName)}
-                className="text-[11px] text-[#8E8E93] hover:text-[#FF6B35] hover:underline truncate block max-w-full text-left transition-colors"
+                className="text-[11px] text-white/65 hover:text-white hover:underline truncate block max-w-full text-left transition-colors"
                 title={`Lihat halaman album ${artistName}`}
               >
                 {artistName}
               </button>
             ) : (
-              <p className="text-[11px] text-[#8E8E93] truncate">
+              <p className="text-[11px] text-white/65 truncate">
                 {artistName}
               </p>
             )
@@ -109,7 +112,7 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
             <button
               type="button"
               onClick={onBackToNowPlaying || onToggleExpand}
-              className="hidden lg:flex w-8 h-8 rounded-lg bg-white/[0.08] hover:bg-[#FF6B35]/25 text-[#FAFAFA] items-center justify-center transition-colors"
+              className="hidden lg:flex w-8 h-8 rounded-lg bg-white/[0.10] hover:bg-white/[0.20] text-white items-center justify-center transition-colors"
               title={onBackToNowPlaying || isExpanded ? 'Perkecil ke Now Playing' : 'Perbesar lirik'}
               aria-label={onBackToNowPlaying || isExpanded ? 'Perkecil lirik' : 'Perbesar tampilan lirik'}
             >
@@ -125,7 +128,7 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="hidden lg:flex w-8 h-8 rounded-lg text-[#8E8E93] hover:text-[#FAFAFA] items-center justify-center transition-colors"
+              className="hidden lg:flex w-8 h-8 rounded-lg text-white/65 hover:text-white items-center justify-center transition-colors"
               aria-label="Tutup lirik"
             >
               <X className="w-4 h-4" aria-hidden="true" />
@@ -150,7 +153,7 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
           ) : lyrics.length > 0 ? (
             <>
               {isIntro && (
-                <p className="text-xs text-[#FF6B35] font-medium pb-2">
+                <p className="text-xs text-white/75 font-medium pb-2">
                   Vokal masuk di {formatTime(lyrics[0].timeMs)}
                 </p>
               )}
@@ -177,7 +180,7 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
                         isExpanded
                           ? 'text-[28px] sm:text-[36px] lg:text-[40px]'
                           : 'text-[22px] sm:text-2xl'
-                      } ${isActive ? 'font-extrabold drop-shadow-[0_2px_20px_rgba(255,107,53,0.24)]' : 'font-bold'}`}
+                      } ${isActive ? 'font-extrabold' : 'font-bold'}`}
                     >
                       {isMusicalBreak ? 'Instrumental' : line.text}
                     </p>
@@ -186,8 +189,8 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
                       <p
                         className={`leading-[1.4] mt-1.5 ${
                           isActive
-                            ? 'text-[#FF7A30] font-semibold text-xs sm:text-sm'
-                            : 'text-white/70 font-medium text-xs'
+                            ? 'text-white/85 font-semibold text-xs sm:text-sm'
+                            : 'text-white/65 font-medium text-xs'
                         }`}
                       >
                         {line.subText}
@@ -199,13 +202,13 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
             </>
           ) : plainLyrics ? (
             <div className="space-y-4 py-4">
-              <pre className="kasatune-lyric-font text-base sm:text-lg text-[#FAFAFA]/85 leading-relaxed whitespace-pre-wrap">
+              <pre className="kasatune-lyric-font text-base sm:text-lg text-white/85 leading-relaxed whitespace-pre-wrap">
                 {plainLyrics}
               </pre>
             </div>
           ) : (
             <div className="py-24 text-center">
-              <p className="text-sm font-medium text-[#FAFAFA]">Lirik belum tersedia</p>
+              <p className="text-sm font-medium text-white/80">Lirik belum tersedia</p>
             </div>
           )}
         </div>
