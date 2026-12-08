@@ -23,9 +23,7 @@ import type { AlbumFilterType } from './DiscordServerRail';
 import type { CustomPlaylistData } from '../hooks/useCustomPlaylist';
 import { CATALOG_ALBUMS, type PinnedServerItem } from './AddAlbumModal';
 import {
-  computeRealtimeStreams,
   fetchArtistPortraitPhoto,
-  getMonthlyListeners,
   isArtistPortraitUrl,
   isSameTrack,
   isValidImageUrl,
@@ -178,7 +176,6 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
     (tracks.length > 0 ? tracks[0].year : track?.year) ||
     new Date().getFullYear();
 
-  const monthlyListeners = getMonthlyListeners(artistName, tracks.length);
 
   const formatDuration = (ms: number) => {
     if (!ms || ms <= 0) return '3:45';
@@ -246,13 +243,13 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6">
               {pinnedServers.map((srv) => (
-                <div key={srv.id} className="group relative space-y-2.5">
+                <div key={srv.id} className="k-card group relative space-y-2.5">
                   <button
                     type="button"
                     onClick={() => onSelectArtist?.(srv)}
                     className="w-full text-left space-y-2.5"
                   >
-                    <div className="aspect-square rounded-2xl overflow-hidden bg-[#101015]">
+                    <div className="k-card-art aspect-square rounded-full overflow-hidden bg-[#101015]">
                       {isValidImageUrl(srv.imageUrl) ? (
                         <img
                           src={srv.imageUrl}
@@ -271,10 +268,10 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                       )}
                     </div>
                     <div>
-                      <p className="text-sm font-semibold text-[#FAFAFA] group-hover:text-[#FF6B35] leading-snug whitespace-normal break-words transition-colors">
+                      <p className="text-sm font-semibold text-[#FAFAFA] group-hover:text-[#FF6B35] leading-snug whitespace-normal break-words transition-colors duration-200 text-center">
                         {srv.name}
                       </p>
-                      <p className="text-xs text-[#8E8E93]">Artis</p>
+                      <p className="text-xs text-[#8E8E93] text-center">Artis</p>
                     </div>
                   </button>
 
@@ -282,7 +279,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                     <button
                       type="button"
                       onClick={() => onTogglePinArtist(srv)}
-                      className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-black/70 text-[#FAFAFA] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 flex items-center justify-center transition-opacity"
+                      className="k-press absolute top-1 right-1 w-8 h-8 rounded-full bg-black/70 backdrop-blur-md text-[#FAFAFA] hover:bg-[#FF6B35] hover:text-[#050507] opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 focus-visible:opacity-100 focus-visible:scale-100 flex items-center justify-center"
                       title="Hapus artis"
                       aria-label={`Hapus ${srv.name}`}
                     >
@@ -333,7 +330,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
               {artistName}
             </h1>
             <p className="text-xs sm:text-sm font-medium text-white/85 pt-1">
-              {monthlyListeners} &middot; {tracks.length} lagu
+              {tracks.length > 0 ? `${tracks.length} lagu populer` : 'Memuat lagu…'}
             </p>
           </div>
         </section>
@@ -415,7 +412,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
           <button
             type="button"
             onClick={handleMasterPlayToggle}
-            className="h-10 px-5 rounded-full bg-[#FF6B35] hover:bg-[#FF7A30] text-[#050507] text-xs font-semibold flex items-center gap-2 transition-colors"
+            className="k-press h-11 px-6 rounded-full bg-[#FF6B35] hover:bg-[#FF8352] hover:shadow-[0_10px_28px_-10px_rgba(255,107,53,0.9)] text-[#050507] text-[13px] font-semibold flex items-center gap-2"
             title={isStagePlaying ? 'Jeda' : 'Putar semua'}
           >
             {isStagePlaying ? (
@@ -430,7 +427,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
             <button
               type="button"
               onClick={onToggleShuffle}
-              className={`h-10 px-4 rounded-full border text-xs font-medium flex items-center gap-1.5 transition-colors ${
+              className={`k-press h-11 px-4 rounded-full border text-xs font-medium flex items-center gap-1.5 ${
                 isShuffle
                   ? 'border-[#FF6B35]/60 text-[#FF6B35] bg-[#FF6B35]/10'
                   : 'border-white/[0.08] text-[#8E8E93] hover:text-[#FAFAFA]'
@@ -445,7 +442,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
             <button
               type="button"
               onClick={() => setIsFollowing((v) => !v)}
-              className={`h-10 px-4 rounded-full border text-xs font-medium transition-colors ${
+              className={`k-press h-11 px-4 rounded-full border text-xs font-medium ${
                 isFollowing
                   ? 'border-[#FF6B35]/60 text-[#FF6B35]'
                   : 'border-white/[0.08] text-[#FAFAFA] hover:border-white/25'
@@ -459,7 +456,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
             <button
               type="button"
               onClick={onOpenEditModal}
-              className="h-10 px-4 rounded-full border border-white/[0.08] text-[#FAFAFA] hover:border-white/25 flex items-center gap-1.5 text-xs font-medium transition-colors"
+              className="k-press h-11 px-4 rounded-full border border-white/[0.08] text-[#FAFAFA] hover:border-white/25 flex items-center gap-1.5 text-xs font-medium"
             >
               <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Edit</span>
@@ -492,97 +489,96 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
               Memuat daftar lagu...
             </div>
           ) : (
-            <div className="divide-y divide-white/[0.04]">
+            <ol className="space-y-0.5">
               {tracks.map((t, index) => {
                 const isActive = isSameTrack(t, track) || t.id === activeTrackId;
                 const isLiked = isLikedTrack ? isLikedTrack(t.id) : false;
-                const streamsFormatted = computeRealtimeStreams(t.title, t.artist, index, (t as any).rank);
+                const play = () => (isActive ? onTogglePlay() : onSelectTrack(t));
 
                 return (
-                  <div
+                  <li
                     key={t.id}
-                    className={`group flex items-center gap-3 sm:gap-4 px-2 py-2.5 rounded-xl transition-colors ${
-                      isActive ? 'bg-white/[0.05]' : 'hover:bg-white/[0.03]'
-                    }`}
+                    className={`k-row group flex items-center gap-3 sm:gap-4 pl-2 pr-1 py-2 rounded-xl ${isActive ? 'bg-white/[0.05]' : ''}`}
                   >
                     <button
                       type="button"
-                      onClick={() => (isActive ? onTogglePlay() : onSelectTrack(t))}
-                      className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1 text-left"
+                      onClick={play}
+                      className="relative w-7 h-7 flex items-center justify-center flex-shrink-0"
+                      aria-label={`${isActive && isPlaying ? 'Jeda' : 'Putar'} ${t.title}`}
                     >
-                      <span
-                        className={`w-6 text-xs font-mono tabular-nums flex-shrink-0 ${
-                          isActive ? 'text-[#FF6B35] font-semibold' : 'text-[#8E8E93]'
-                        }`}
-                      >
-                        {String(index + 1).padStart(2, '0')}
-                      </span>
+                      {isActive && isPlaying ? (
+                        <span className="flex items-end gap-[2px] h-3.5" aria-hidden="true">
+                          {[0, 1, 2].map((b) => (
+                            <span key={b} className="kasatune-eq-bar w-[3px] h-full rounded-full bg-[#FF6B35]" style={{ animationDelay: `${b * 0.18}s` }} />
+                          ))}
+                        </span>
+                      ) : (
+                        <>
+                          <span className={`k-row-index absolute text-[13px] tabular-nums ${isActive ? 'text-[#FF6B35] font-semibold' : 'text-[#8E8E93]'}`}>
+                            {index + 1}
+                          </span>
+                          <span className="k-row-play absolute text-[#FAFAFA]">
+                            <Play className="w-3.5 h-3.5 fill-current stroke-current" aria-hidden="true" />
+                          </span>
+                        </>
+                      )}
+                    </button>
 
-                      <div className="w-10 h-10 rounded-xl overflow-hidden flex-shrink-0 bg-[#101015]">
+                    <button type="button" onClick={play} className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1 text-left" tabIndex={-1}>
+                      <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 bg-[#101015]">
                         <img
                           src={t.coverUrl}
-                          alt={t.title}
+                          alt=""
                           width={40}
                           height={40}
+                          loading="lazy"
                           onError={(e) => {
                             (e.currentTarget as HTMLElement).style.display = 'none';
                           }}
-                          className="w-full h-full object-cover kasatune-photo"
+                          className="w-full h-full object-cover"
                         />
                       </div>
-
                       <div className="min-w-0 flex-1">
-                        <p
-                          className={`text-sm font-medium leading-snug whitespace-normal break-words ${
-                            isActive ? 'text-[#FF6B35]' : 'text-[#FAFAFA]'
-                          }`}
-                        >
+                        <p className={`text-sm font-medium leading-snug break-words ${isActive ? 'text-[#FF6B35]' : 'text-[#FAFAFA]'}`}>
                           {t.title}
                         </p>
-                        <p className="text-xs text-[#8E8E93] leading-snug whitespace-normal break-words mt-0.5">
-                          {t.artist}
-                        </p>
+                        <p className="text-xs text-[#8E8E93] leading-snug break-words mt-0.5">{t.artist}</p>
                       </div>
                     </button>
 
-                    <span className="hidden md:block text-xs font-mono tabular-nums text-[#8E8E93]">
-                      {streamsFormatted}
+                    <span className="hidden lg:block w-[28%] max-w-[260px] truncate text-xs text-[#8E8E93]" title={t.album}>
+                      {t.album}
                     </span>
 
-                    <div className="flex items-center gap-1 flex-shrink-0">
+                    <div className="k-row-actions flex items-center gap-0.5 flex-shrink-0">
                       {onAddToQueue && (
                         <button
                           type="button"
                           onClick={() => onAddToQueue(t)}
-                          className="w-9 h-9 rounded-lg flex items-center justify-center text-[#8E8E93] hover:text-[#FAFAFA] md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                          className="k-reveal k-press k-icon-btn w-9 h-9 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-[#FAFAFA]"
                           title="Tambah ke antrian"
                           aria-label={`Tambah ${t.title} ke antrian`}
                         >
                           <ListPlus className="w-4 h-4" aria-hidden="true" />
                         </button>
                       )}
-
                       <button
                         type="button"
                         onClick={() => onToggleLikeTrack?.(t)}
-                        className={`w-9 h-9 rounded-lg flex items-center justify-center transition-opacity ${
-                          isLiked
-                            ? 'text-[#FF6B35] opacity-100'
-                            : 'text-[#8E8E93] hover:text-[#FAFAFA] md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100'
+                        className={`k-press k-icon-btn w-9 h-9 rounded-full flex items-center justify-center ${
+                          isLiked ? 'text-[#FF6B35]' : 'k-reveal text-[#8E8E93] hover:text-[#FAFAFA]'
                         }`}
-                        aria-label="Favorit"
+                        aria-label={isLiked ? `Hapus ${t.title} dari favorit` : `Simpan ${t.title} ke favorit`}
+                        aria-pressed={isLiked}
                       >
                         <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#FF6B35]' : ''}`} aria-hidden="true" />
                       </button>
-
-                      <span className="text-xs font-mono tabular-nums text-[#8E8E93] min-w-[38px] text-right pr-1">
-                        {formatDuration(t.durationMs)}
-                      </span>
+                      <span className="text-xs tabular-nums text-[#8E8E93] min-w-[40px] text-right pr-2">{formatDuration(t.durationMs)}</span>
                     </div>
-                  </div>
+                  </li>
                 );
               })}
-            </div>
+            </ol>
           )}
         </div>
       </div>

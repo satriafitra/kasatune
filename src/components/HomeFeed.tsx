@@ -1,13 +1,9 @@
 /**
- * HomeFeed Component (Editorial Dark Minimalist Unified Canvas)
- * - Borderless single-canvas flow merging directly into #050507 + textured orange ambient bloom
- * - Typographic hierarchy (#FAFAFA primary, #8E8E93 metadata) with drastically reduced icons
- * - Dominant square/portrait rounded album artwork with clean below-image captions (zero truncated pills)
- * - Real listening duration telemetry (R-17 honest stats) + optional Saved Artists strip
+ * HomeFeed: the Beranda page (greeting, saved artists, spotlight, recommendations, top songs).
  */
 
 import React from 'react';
-import { Play, Pause, Heart, ListPlus, AlertCircle } from 'lucide-react';
+import { Play, Pause, Heart, ListPlus, AlertCircle, Plus, RotateCw } from 'lucide-react';
 import type { BackendRadioheadTrack } from '../api/backend';
 import { isSameTrack, isValidImageUrl } from '../api/liveSearch';
 import type { PinnedServerItem } from './AddAlbumModal';
@@ -102,96 +98,102 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
     }
   };
 
+  const dateLabel = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
+
+  const playGlyph = (active: boolean, size = 'w-4 h-4') =>
+    active && isPlaying ? (
+      <Pause className={`${size} fill-current stroke-current`} aria-hidden="true" />
+    ) : (
+      <Play className={`${size} fill-current stroke-current translate-x-[1px]`} aria-hidden="true" />
+    );
+
   return (
     <div className="w-full h-full overflow-y-auto overflow-x-hidden select-none custom-scrollbar">
-      <div className="max-w-[1160px] mx-auto px-4 sm:px-8 pt-4 sm:pt-6 pb-36 md:pb-28 space-y-8 sm:space-y-9">
-        {/* 1. Borderless Editorial Hero Header (Stats moved cleanly to Pengaturan -> Rekap Musik) */}
-        <header className="space-y-2.5 sm:space-y-3">
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-xs sm:text-[13px] font-medium text-[#FF6B35] tracking-wide">
+      <div className="k-page-in max-w-[1160px] mx-auto px-4 sm:px-8 pt-6 sm:pt-10 pb-36 md:pb-32 space-y-12">
+        {/* Header: greeting as the page title, no marketing copy */}
+        <header className="flex items-end justify-between gap-4">
+          <div className="space-y-1.5 min-w-0">
+            <p className="text-xs font-medium text-[#8E8E93] capitalize">{dateLabel}</p>
+            <h1 className="text-[28px] sm:text-[40px] font-bold text-[#FAFAFA] tracking-[-0.03em] leading-[1.05]">
               {greetingText}
-            </span>
-
-            <button
-              type="button"
-              onClick={onRefresh}
-              disabled={isLoading}
-              className="text-xs font-medium text-[#8E8E93] hover:text-[#FAFAFA] transition-colors disabled:opacity-50"
-            >
-              {isLoading ? 'Memuat...' : 'Segarkan'}
-            </button>
+            </h1>
           </div>
-
-          <h1 className="text-3xl sm:text-4xl lg:text-[46px] font-bold text-[#FAFAFA] tracking-tight leading-[1.12] max-w-3xl">
-            Temukan suara yang{' '}
-            <span className="kasatune-hero-accent">menemani harimu.</span>
-          </h1>
-          <p className="text-xs sm:text-sm text-[#8E8E93] max-w-xl leading-relaxed">
-            Kurasi tangga lagu global real-time, sorotan {year}, dan koleksi artis pilihanmu dalam satu ruang.
-          </p>
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={isLoading}
+            className="k-press k-icon-btn h-9 px-3.5 rounded-full border border-white/[0.08] text-xs font-medium text-[#8E8E93] hover:text-[#FAFAFA] flex items-center gap-1.5 flex-shrink-0 disabled:opacity-50"
+          >
+            <RotateCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <span>{isLoading ? 'Memuat' : 'Segarkan'}</span>
+          </button>
         </header>
 
-        {/* Optional Seamless Saved Artists Shelf (Enlarged + Complete Non-Truncated Artist Names) */}
+        {/* Saved artists */}
         {(pinnedServers.length > 0 || onOpenAddArtist) && (
-          <section aria-label="Artis Tersimpan" className="space-y-4">
+          <section aria-label="Artis tersimpan" className="space-y-5">
             <div className="flex items-baseline justify-between gap-4">
-              <h2 className="text-lg sm:text-xl font-semibold text-[#FAFAFA] tracking-tight">
-                Koleksi Artis
-              </h2>
+              <h2 className="text-lg sm:text-xl font-semibold text-[#FAFAFA] tracking-tight">Koleksi Artis</h2>
               {onOpenAddArtist && (
                 <button
                   type="button"
                   onClick={onOpenAddArtist}
-                  className="text-xs sm:text-[13px] font-medium text-[#FF6B35] hover:text-[#FF7A30] transition-colors"
+                  className="k-press k-link-underline text-[13px] font-medium text-[#FF6B35] hover:text-[#FF8352] flex items-center gap-1"
                 >
-                  + Tambah artis
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  Tambah artis
                 </button>
               )}
             </div>
 
-            {pinnedServers.length > 0 && (
-              <div className="flex items-start gap-5 sm:gap-6 overflow-x-auto pb-2 custom-scrollbar">
+            {pinnedServers.length > 0 ? (
+              <div className="flex items-start gap-4 sm:gap-6 overflow-x-auto -mx-1 px-1 pt-1 pb-3 custom-scrollbar">
                 {pinnedServers.map((srv) => (
                   <button
                     key={srv.id}
                     type="button"
                     onClick={() => onSelectArtist?.(srv)}
-                    className="group flex flex-col items-center gap-3 w-[124px] sm:w-[140px] flex-shrink-0 text-center"
+                    className="k-avatar group flex flex-col items-center gap-3 w-[116px] sm:w-[132px] flex-shrink-0 text-center"
                   >
-                    <div className="w-[104px] h-[104px] sm:w-[116px] sm:h-[116px] rounded-full overflow-hidden bg-[#111116] border border-white/[0.08] flex items-center justify-center shadow-lg">
+                    <div className="k-avatar-frame w-[100px] h-[100px] sm:w-[120px] sm:h-[120px] rounded-full overflow-hidden bg-[#111116] flex items-center justify-center">
                       {isValidImageUrl(srv.imageUrl) ? (
                         <img
                           src={srv.imageUrl}
-                          alt={srv.name}
-                          width={116}
-                          height={116}
+                          alt=""
+                          width={120}
+                          height={120}
+                          loading="lazy"
                           className="w-full h-full object-cover kasatune-photo"
                           onError={(e) => {
                             (e.currentTarget as HTMLElement).style.display = 'none';
                           }}
                         />
                       ) : (
-                        <span className="text-lg font-semibold text-[#8E8E93] uppercase">
-                          {srv.name.slice(0, 2)}
-                        </span>
+                        <span className="text-lg font-semibold text-[#8E8E93] uppercase">{srv.name.slice(0, 2)}</span>
                       )}
                     </div>
-                    <span className="text-xs sm:text-[13px] font-semibold text-[#FAFAFA] group-hover:text-[#FF6B35] leading-snug whitespace-normal break-words w-full transition-colors">
+                    <span className="text-[13px] font-medium text-[#FAFAFA] leading-snug break-words w-full transition-colors duration-200 group-hover:text-[#FF6B35]">
                       {srv.name}
                     </span>
                   </button>
                 ))}
               </div>
+            ) : (
+              <p className="text-sm text-[#8E8E93]">Simpan artis favoritmu supaya selalu ada di sini.</p>
             )}
           </section>
         )}
 
-        {/* 2. Loading / Error / Content */}
         {isLoading && !data ? (
-          <div className="space-y-10" aria-busy="true" aria-label="Memuat tangga lagu">
+          <div className="space-y-12" aria-busy="true" aria-label="Memuat tangga lagu">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-              {[...Array(3)].map((_, i) => (
-                <div key={i} className="aspect-[4/5] rounded-3xl bg-white/[0.04]" />
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="aspect-[4/5] rounded-[22px] k-skeleton" />
+              ))}
+            </div>
+            <div className="space-y-2">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <div key={i} className="h-14 rounded-xl k-skeleton" />
               ))}
             </div>
           </div>
@@ -207,106 +209,70 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
             <button
               type="button"
               onClick={onRefresh}
-              className="h-9 px-4 rounded-xl bg-[#FF6B35] text-[#050507] text-xs font-semibold flex-shrink-0 w-fit"
+              className="k-press h-9 px-4 rounded-full bg-[#FF6B35] hover:bg-[#FF8352] text-[#050507] text-xs font-semibold flex-shrink-0 w-fit"
             >
-              Coba Lagi
+              Coba lagi
             </button>
           </div>
         ) : (
           <>
-            {/* Section: Sorotan 2026 (Editorial Full-Bleed Portrait Ranking Cards) */}
+            {/* Spotlight: three portrait cards */}
             {spotlightCards.length > 0 && (
-              <section className="space-y-1">
-                <h2 className="text-lg sm:text-xl font-semibold text-[#FAFAFA] tracking-tight">
-                  Sorotan {year}
-                </h2>
+              <section className="space-y-5">
+                <div className="flex items-baseline justify-between gap-4">
+                  <h2 className="text-lg sm:text-xl font-semibold text-[#FAFAFA] tracking-tight">Sorotan {year}</h2>
+                </div>
 
-                <div className="flex gap-7 overflow-x-auto pt-7 pl-6 pr-2 pb-2 sm:pt-8 sm:pl-4 sm:pr-1 sm:pb-0 sm:overflow-visible sm:grid sm:grid-cols-3 sm:gap-8 snap-x snap-mandatory">
+                <div className="flex gap-4 overflow-x-auto -mx-4 px-4 pb-2 snap-x snap-mandatory sm:mx-0 sm:px-0 sm:overflow-visible sm:grid sm:grid-cols-3 sm:gap-6">
                   {spotlightCards.map((t, idx) => {
                     const isActive = isSameTrack(t, activeTrack);
                     return (
                       <button
                         key={t.id}
                         type="button"
-                        onClick={() =>
-                          handlePlayItem(t, gtaTrending.length > 0 ? gtaTrending : topGlobal)
-                        }
-                        className="group relative flex-shrink-0 w-[68vw] max-w-[270px] sm:w-auto sm:max-w-none snap-start text-center"
+                        onClick={() => handlePlayItem(t, gtaTrending.length > 0 ? gtaTrending : topGlobal)}
+                        className="k-card group relative flex-shrink-0 w-[72vw] max-w-[280px] sm:w-auto sm:max-w-none snap-start text-left"
+                        aria-label={`${isActive && isPlaying ? 'Jeda' : 'Putar'} ${t.title} oleh ${t.artist}`}
                       >
-                        {/* Sculpted Raised 3D Editorial Rank Number Breaking Outside Top-Left Card Edge */}
-                        <span
-                          aria-hidden="true"
-                          className="pointer-events-none absolute -top-6 -left-2 sm:-top-7 sm:-left-4 z-20 text-[62px] sm:text-[78px] font-black leading-none tracking-tighter select-none transition-transform duration-300 group-hover:-translate-y-1 group-hover:scale-105"
-                          style={{
-                            backgroundImage:
-                              'linear-gradient(180deg, #FFFFFF 0%, #F5F2EE 52%, #CFC6BC 100%)',
-                            WebkitBackgroundClip: 'text',
-                            backgroundClip: 'text',
-                            color: 'transparent',
-                            WebkitTextStroke: '1.5px rgba(255, 255, 255, 0.3)',
-                            filter:
-                              'drop-shadow(0 3px 0 rgba(10, 10, 14, 0.96)) drop-shadow(0 6px 2px rgba(0, 0, 0, 0.72)) drop-shadow(0 14px 26px rgba(0, 0, 0, 0.94))',
-                          }}
-                        >
-                          {idx + 1}
-                        </span>
-
-                        {/* Inner Portrait Card Frame */}
-                        <div className="kasatune-on-photo relative w-full aspect-[4/5] rounded-3xl overflow-hidden bg-[#101015] border border-white/[0.07] shadow-[0_24px_48px_rgba(0,0,0,0.55)]">
+                        <div className="k-card-art kasatune-on-photo relative w-full aspect-[4/5] rounded-[22px] overflow-hidden bg-[#101015]">
                           <img
                             src={t.coverUrl}
-                            alt={`${t.title} - ${t.artist}`}
+                            alt=""
                             width={360}
-                            height={480}
+                            height={450}
                             fetchPriority={idx === 0 ? 'high' : 'auto'}
                             className="w-full h-full object-cover kasatune-photo"
                             onError={(e) => {
                               (e.currentTarget as HTMLElement).style.display = 'none';
                             }}
                           />
-
                           <div
-                            className="pointer-events-none absolute inset-0 bg-black/0 group-hover:bg-black/15 transition-colors duration-300"
                             aria-hidden="true"
-                          />
-
-                          {/* Subtle Play/Pause Trigger Top-Right */}
-                          <span
-                            className={`absolute top-4 right-4 z-10 w-10 h-10 rounded-full bg-[#FF6B35] text-[#050507] flex items-center justify-center shadow-lg transition-all duration-300 ${
-                              isActive
-                                ? 'opacity-100 scale-100'
-                                : 'opacity-0 scale-90 group-hover:opacity-100 group-hover:scale-100'
-                            }`}
-                          >
-                            {isActive && isPlaying ? (
-                              <Pause className="w-4 h-4 fill-current stroke-current" aria-hidden="true" />
-                            ) : (
-                              <Play className="w-4 h-4 fill-current stroke-current translate-x-0.5" aria-hidden="true" />
-                            )}
-                          </span>
-
-                          {/* Elegant Smooth Black Upward Gradient Overlay (zero photo blur) */}
-                          <div
-                            className="pointer-events-none absolute inset-x-0 bottom-0 h-[62%]"
+                            className="pointer-events-none absolute inset-0"
                             style={{
                               background:
-                                'linear-gradient(to top, rgba(5, 5, 7, 0.98) 0%, rgba(5, 5, 7, 0.86) 28%, rgba(5, 5, 7, 0.42) 60%, rgba(5, 5, 7, 0) 100%)',
+                                'linear-gradient(to top, rgba(5,5,7,0.92) 0%, rgba(5,5,7,0.55) 30%, rgba(5,5,7,0) 58%)',
                             }}
-                            aria-hidden="true"
                           />
+                          <span className="absolute top-4 left-4 text-[11px] font-semibold tabular-nums tracking-[0.12em] text-white/85 px-2 py-1 rounded-full bg-black/35 backdrop-blur-md">
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
 
-                          {/* Centered Editorial Caption Inside Card (Complete Non-Truncated Title & Artist) */}
-                          <div className="absolute bottom-5 inset-x-4 z-10 text-center space-y-1">
-                            <p
-                              className={`font-bold text-lg leading-snug break-words drop-shadow-sm ${
-                                isActive ? 'text-[#FF7A30]' : 'text-white'
-                              }`}
+                          <div className="absolute bottom-0 inset-x-0 p-5 flex items-end justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className={`font-semibold text-[17px] leading-snug break-words ${isActive ? 'text-[#FF8352]' : 'text-white'}`}>
+                                {t.title}
+                              </p>
+                              <p className="text-[13px] text-white/70 leading-snug break-words mt-0.5">
+                                {t.artist} · {getArtistTimeLabel(t)}
+                              </p>
+                            </div>
+                            <span
+                              data-active={isActive}
+                              className="k-card-play w-11 h-11 rounded-full bg-[#FF6B35] text-[#050507] flex items-center justify-center flex-shrink-0 shadow-[0_10px_24px_-8px_rgba(255,107,53,0.8)]"
                             >
-                              {t.title}
-                            </p>
-                            <p className="text-sm text-white/80 leading-snug break-words">
-                              {t.artist} · {getArtistTimeLabel(t)}
-                            </p>
+                              {playGlyph(isActive)}
+                            </span>
                           </div>
                         </div>
                       </button>
@@ -316,14 +282,12 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
               </section>
             )}
 
-            {/* Section: Rekomendasi Untuk Kamu (Dominant Square Album Art Grid, Zero Cramped Pills) */}
+            {/* Recommendations grid */}
             {recommendations.length > 0 && (
               <section className="space-y-5">
-                <h2 className="text-lg sm:text-xl font-semibold text-[#FAFAFA] tracking-tight">
-                  Rekomendasi Untuk Kamu
-                </h2>
+                <h2 className="text-lg sm:text-xl font-semibold text-[#FAFAFA] tracking-tight">Rekomendasi untuk kamu</h2>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-6">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-5 gap-y-7">
                   {recommendations.slice(0, 5).map((t) => {
                     const isActive = isSameTrack(t, activeTrack);
                     return (
@@ -331,44 +295,35 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                         key={t.id}
                         type="button"
                         onClick={() => handlePlayItem(t, recommendations)}
-                        className="group text-left space-y-3 flex flex-col"
+                        className="k-card group text-left flex flex-col gap-3"
+                        aria-label={`${isActive && isPlaying ? 'Jeda' : 'Putar'} ${t.title} oleh ${t.artist}`}
                       >
-                        <div className="relative aspect-square w-full rounded-2xl overflow-hidden bg-[#101015]">
+                        <div className="k-card-art relative aspect-square w-full rounded-2xl overflow-hidden bg-[#101015]">
                           <img
                             src={t.coverUrl}
-                            alt={t.title}
+                            alt=""
                             width={240}
                             height={240}
+                            loading="lazy"
                             className="w-full h-full object-cover kasatune-photo"
                             onError={(e) => {
                               (e.currentTarget as HTMLElement).style.display = 'none';
                             }}
                           />
-                          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors" />
+                          <div aria-hidden="true" className="k-card-shade absolute inset-0 bg-gradient-to-t from-black/45 via-black/0 to-black/0" />
                           <span
-                            className={`absolute bottom-2.5 right-2.5 w-9 h-9 rounded-full bg-[#FF6B35] text-[#050507] flex items-center justify-center transition-opacity duration-200 ${
-                              isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                            }`}
+                            data-active={isActive}
+                            className="k-card-play absolute bottom-3 right-3 w-10 h-10 rounded-full bg-[#FF6B35] text-[#050507] flex items-center justify-center shadow-[0_10px_24px_-8px_rgba(0,0,0,0.7)]"
                           >
-                            {isActive && isPlaying ? (
-                              <Pause className="w-3.5 h-3.5 fill-current stroke-current" aria-hidden="true" />
-                            ) : (
-                              <Play className="w-3.5 h-3.5 fill-current stroke-current translate-x-0.5" aria-hidden="true" />
-                            )}
+                            {playGlyph(isActive, 'w-3.5 h-3.5')}
                           </span>
                         </div>
 
-                        <div className="space-y-1 min-w-0 w-full">
-                          <p
-                            className={`text-[13px] sm:text-sm font-semibold leading-snug whitespace-normal break-words ${
-                              isActive ? 'text-[#FF6B35]' : 'text-[#FAFAFA]'
-                            }`}
-                          >
+                        <div className="space-y-0.5 min-w-0 w-full">
+                          <p className={`text-sm font-semibold leading-snug break-words ${isActive ? 'text-[#FF6B35]' : 'text-[#FAFAFA]'}`}>
                             {t.title}
                           </p>
-                          <p className="text-xs text-[#8E8E93] leading-snug whitespace-normal break-words">
-                            {t.artist}
-                          </p>
+                          <p className="text-xs text-[#8E8E93] leading-snug break-words">{t.artist}</p>
                         </div>
                       </button>
                     );
@@ -377,121 +332,123 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
               </section>
             )}
 
-            {/* Section: Top Songs {year} (Clean Borderless Editorial Track Table) */}
+            {/* Top songs table */}
             {topGlobal.length > 0 && (
-              <section className="space-y-4">
-                <div className="flex items-baseline justify-between border-b border-white/[0.06] pb-3">
-                  <h2 className="text-lg sm:text-xl font-semibold text-[#FAFAFA] tracking-tight">
-                    Top Songs {year}
-                  </h2>
-                  <span className="text-xs font-mono tabular-nums text-[#8E8E93]">
-                    {topGlobal.length} lagu
-                  </span>
+              <section className="space-y-3">
+                <div className="flex items-baseline justify-between pb-2">
+                  <h2 className="text-lg sm:text-xl font-semibold text-[#FAFAFA] tracking-tight">Top Songs {year}</h2>
+                  <span className="text-xs tabular-nums text-[#8E8E93]">{topGlobal.length} lagu</span>
                 </div>
 
-                <div className="divide-y divide-white/[0.04]">
+                <ol className="space-y-0.5">
                   {topGlobal.map((t, index) => {
                     const isActive = isSameTrack(t, activeTrack);
                     const isLiked = isLikedTrack ? isLikedTrack(t.id) : false;
 
                     return (
-                      <div
+                      <li
                         key={t.id}
-                        className={`group flex items-center gap-3 sm:gap-4 px-2 py-2.5 rounded-xl transition-colors ${
-                          isActive ? 'bg-white/[0.05]' : 'hover:bg-white/[0.03]'
-                        }`}
+                        className={`k-row group flex items-center gap-3 sm:gap-4 pl-2 pr-1 py-2 rounded-xl ${isActive ? 'bg-white/[0.05]' : ''}`}
+                        onDoubleClick={() => handlePlayItem(t, topGlobal)}
                       >
-                        <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
+                        <button
+                          type="button"
+                          onClick={() => handlePlayItem(t, topGlobal)}
+                          className="relative w-7 h-7 flex items-center justify-center flex-shrink-0"
+                          aria-label={`${isActive && isPlaying ? 'Jeda' : 'Putar'} ${t.title}`}
+                        >
+                          {isActive && isPlaying ? (
+                            <span className="flex items-end gap-[2px] h-3.5" aria-hidden="true">
+                              {[0, 1, 2].map((b) => (
+                                <span
+                                  key={b}
+                                  className="kasatune-eq-bar w-[3px] h-full rounded-full bg-[#FF6B35]"
+                                  style={{ animationDelay: `${b * 0.18}s` }}
+                                />
+                              ))}
+                            </span>
+                          ) : (
+                            <>
+                              <span
+                                className={`k-row-index absolute text-[13px] tabular-nums ${isActive ? 'text-[#FF6B35] font-semibold' : 'text-[#8E8E93]'}`}
+                              >
+                                {index + 1}
+                              </span>
+                              <span className="k-row-play absolute text-[#FAFAFA]">
+                                <Play className="w-3.5 h-3.5 fill-current stroke-current" aria-hidden="true" />
+                              </span>
+                            </>
+                          )}
+                        </button>
+
+                        <div className="w-11 h-11 rounded-lg overflow-hidden flex-shrink-0 bg-[#101015]">
+                          <img
+                            src={t.coverUrl}
+                            alt=""
+                            width={44}
+                            height={44}
+                            loading="lazy"
+                            className="w-full h-full object-cover"
+                            onError={(e) => {
+                              (e.currentTarget as HTMLElement).style.display = 'none';
+                            }}
+                          />
+                        </div>
+
+                        <div className="min-w-0 flex-1">
                           <button
                             type="button"
                             onClick={() => handlePlayItem(t, topGlobal)}
-                            className="flex items-center gap-3 sm:gap-4 flex-shrink-0 text-left"
-                            aria-label={`Putar ${t.title}`}
+                            className={`text-sm font-medium leading-snug break-words block max-w-full text-left ${isActive ? 'text-[#FF6B35]' : 'text-[#FAFAFA]'}`}
                           >
-                            <span
-                              className={`w-6 text-xs font-mono tabular-nums flex-shrink-0 ${
-                                isActive ? 'text-[#FF6B35] font-semibold' : 'text-[#8E8E93]'
-                              }`}
-                            >
-                              {String(index + 1).padStart(2, '0')}
-                            </span>
-
-                            <div className="w-11 h-11 rounded-xl overflow-hidden flex-shrink-0 bg-[#101015]">
-                              <img
-                                src={t.coverUrl}
-                                alt={t.title}
-                                width={44}
-                                height={44}
-                                className="w-full h-full object-cover kasatune-photo"
-                                onError={(e) => {
-                                  (e.currentTarget as HTMLElement).style.display = 'none';
-                                }}
-                              />
-                            </div>
+                            {t.title}
                           </button>
-
-                          <div className="min-w-0 flex-1">
+                          {onSelectArtistByName ? (
                             <button
                               type="button"
-                              onClick={() => handlePlayItem(t, topGlobal)}
-                              className={`text-sm font-medium leading-snug whitespace-normal break-words block max-w-full text-left ${
-                                isActive ? 'text-[#FF6B35]' : 'text-[#FAFAFA]'
-                              }`}
+                              onClick={() => onSelectArtistByName(t.artist, t)}
+                              className="k-link-underline text-xs text-[#8E8E93] hover:text-[#FAFAFA] leading-snug break-words mt-0.5 max-w-full text-left"
+                              title={`Buka halaman ${t.artist}`}
                             >
-                              {t.title}
+                              {t.artist}
                             </button>
-                            {onSelectArtistByName ? (
-                              <button
-                                type="button"
-                                onClick={() => onSelectArtistByName(t.artist, t)}
-                                className="text-xs text-[#8E8E93] hover:text-[#FF6B35] hover:underline leading-snug whitespace-normal break-words mt-0.5 block max-w-full text-left transition-colors"
-                                title={`Lihat halaman album ${t.artist}`}
-                              >
-                                {t.artist}
-                              </button>
-                            ) : (
-                              <p className="text-xs text-[#8E8E93] leading-snug whitespace-normal break-words mt-0.5">
-                                {t.artist}
-                              </p>
-                            )}
-                          </div>
+                          ) : (
+                            <p className="text-xs text-[#8E8E93] leading-snug break-words mt-0.5">{t.artist}</p>
+                          )}
                         </div>
 
-                        <div className="flex items-center gap-1 flex-shrink-0">
+                        <div className="k-row-actions flex items-center gap-0.5 flex-shrink-0">
                           {onAddToQueue && (
                             <button
                               type="button"
                               onClick={() => onAddToQueue(t)}
-                              className="w-9 h-9 rounded-lg flex items-center justify-center text-[#8E8E93] hover:text-[#FAFAFA] md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                              className="k-reveal k-press k-icon-btn w-9 h-9 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-[#FAFAFA]"
                               title="Tambah ke antrian"
                               aria-label={`Tambah ${t.title} ke antrian`}
                             >
                               <ListPlus className="w-4 h-4" aria-hidden="true" />
                             </button>
                           )}
-
                           <button
                             type="button"
                             onClick={() => onToggleLikeTrack?.(t)}
-                            className={`w-9 h-9 rounded-lg flex items-center justify-center transition-opacity ${
-                              isLiked
-                                ? 'text-[#FF6B35] opacity-100'
-                                : 'text-[#8E8E93] hover:text-[#FAFAFA] md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100'
+                            className={`k-press k-icon-btn w-9 h-9 rounded-full flex items-center justify-center ${
+                              isLiked ? 'text-[#FF6B35]' : 'k-reveal text-[#8E8E93] hover:text-[#FAFAFA]'
                             }`}
                             title={isLiked ? 'Hapus dari favorit' : 'Simpan ke favorit'}
-                            aria-label="Favorit"
+                            aria-label={isLiked ? `Hapus ${t.title} dari favorit` : `Simpan ${t.title} ke favorit`}
+                            aria-pressed={isLiked}
                           >
                             <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#FF6B35]' : ''}`} aria-hidden="true" />
                           </button>
-
-                          <span className="text-xs font-mono tabular-nums text-[#8E8E93] min-w-[38px] text-right pr-1">
+                          <span className="text-xs tabular-nums text-[#8E8E93] min-w-[40px] text-right pr-2">
                             {formatDuration(t.durationMs)}
                           </span>
                         </div>
-                      </div>
+                      </li>
                     );
                   })}
-                </div>
+                </ol>
               </section>
             )}
           </>

@@ -11,7 +11,8 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Plus, Heart, Radio, X, Home, Mic2, Library, ListMusic, LogOut } from 'lucide-react';
-import { Navbar, type KasatuneTheme } from './components/Navbar';
+import { Navbar } from './components/Navbar';
+import { SettingsPage, type KasatuneTheme } from './components/SettingsPage';
 import { AuthScreen } from './components/AuthScreen';
 import { HomeFeed, type HomeDiscoveryData } from './components/HomeFeed';
 import {
@@ -39,7 +40,7 @@ import { FriendSpotifyCard } from './components/FriendSpotifyCard';
 import { useSpotifyAuth } from './hooks/useSpotifyAuth';
 import { useMusicSync } from './hooks/useMusicSync';
 import { useAlbumColor } from './hooks/useAlbumColor';
-import { useAudioVisualizer } from './hooks/useAudioVisualizer';
+import { useAudioEngine } from './hooks/useAudioEngine';
 import { useFriendSpotify, type FriendTrack } from './hooks/useFriendSpotify';
 import { useCustomPlaylist } from './hooks/useCustomPlaylist';
 import { EditPlaylistModal } from './components/EditPlaylistModal';
@@ -50,8 +51,13 @@ import {
   isAudioInRamCache,
   prefetchAudioTrack,
   prefetchTrackLyrics,
+  resolvePlaybackSource,
   subscribeMediaCache,
 } from './utils/mediaCache';
+
+function trackDurationSec(track: BackendRadioheadTrack): number {
+  return track.durationMs > 0 ? track.durationMs / 1000 : 0;
+}
 
 function resolvePlayableUrl(track: BackendRadioheadTrack): string {
   const url = (track.previewUrl || '').trim();
@@ -320,6 +326,38 @@ const AuthenticatedApp: React.FC<{
   // Always land on Beranda ('home') on fresh open, tab reopen, or after login/logout
   const [activeAlbum, setActiveAlbum] = useState<AlbumFilterType>('home');
 
+  // Lightweight routing: /settings is a real page (deep-linkable, Back button works)
+  const [page, setPage] = useState<'app' | 'settings'>(() =>
+    window.location.pathname.startsWith('/settings') ? 'settings' : 'app'
+  );
+  useEffect(() => {
+    const onPop = () => setPage(window.location.pathname.startsWith('/settings') ? 'settings' : 'app');
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  const openSettings = useCallback(() => {
+    if (!window.location.pathname.startsWith('/settings')) {
+      window.history.pushState({ kasatuneSettings: true }, '', '/settings');
+    }
+    setMobileView('player');
+    setRightPanelMode(null);
+    setIsLyricsExpanded(false);
+    setPage('settings');
+  }, []);
+  const closeSettings = useCallback(() => {
+    if (window.history.state?.kasatuneSettings) {
+      window.history.back();
+    } else {
+      window.history.replaceState(null, '', '/');
+      setPage('app');
+    }
+  }, []);
+  const leaveSettings = useCallback(() => {
+    if (!window.location.pathname.startsWith('/settings')) return;
+    window.history.replaceState(null, '', '/');
+    setPage('app');
+  }, []);
+
   const [isFriendSyncConnected, setIsFriendSyncConnected] = useState<boolean>(false);
 
   // Current active Album / Artist Entity showcased on the main stage (reset to null on Beranda default)
@@ -460,9 +498,10 @@ const AuthenticatedApp: React.FC<{
     activeTrackRef.current = activeTrack;
   }, [activeTrack]);
 
-  // 4. Web Audio Engine & Rhythmic Beat Analyzer
+  // 4. Audio engine (single <audio> element + YouTube fallback)
   const {
     isPlaying,
+    isBuffering,
     currentTime: audioCurrentTimeSec,
     duration: audioDurationSec,
     volume,
@@ -472,39 +511,34 @@ const AuthenticatedApp: React.FC<{
     togglePlay,
     seekToSeconds,
     loadTrack,
-    visualizerData,
-  } = useAudioVisualizer(
-    resolvePlayableUrl(activeTrack),
-    activeTrack.bpm,
-    activeTrack.durationMs > 0 ? activeTrack.durationMs / 1000 : 266,
-    {
-      accountEmail: authUser.email,
-      onEnded: () => {
-        if (activeAlbum === 'friend' || isFriendSyncConnected) {
-          return;
-        }
-        if (isRepeat) {
-          seekToSeconds(0);
-          togglePlay();
-        } else {
-          handleNextTrack();
-        }
-      },
-      onAudioError: () => {
-        const cur = activeTrackRef.current;
-        if (!cur || audioErrorFallbackIdRef.current === cur.id) return;
-        audioErrorFallbackIdRef.current = cur.id;
-        const fallbackUrl = buildStreamUrl(cur.artist, cur.title, cur.durationMs);
-        if (cur.previewUrl !== fallbackUrl) {
-          loadTrack(
-            fallbackUrl,
-            cur.bpm || 120,
-            cur.durationMs > 0 ? cur.durationMs / 1000 : 238,
-            true
-          );
-        }
-      },
-    }
+  } = useAudioEngine({
+    accountEmail: authUser.email,
+    onEnded: () => {
+      if (activeAlbum === 'friend' || isFriendSyncConnected) return;
+      if (isRepeat) {
+        seekToSeconds(0);
+        void play();
+      } else {
+        handleNextTrack();
+      }
+    },
+    onAudioError: () => {
+      // A bundled/local file failed: retry once through the stream resolver
+      const cur = activeTrackRef.current;
+      if (!cur || audioErrorFallbackIdRef.current === cur.id) return;
+      audioErrorFallbackIdRef.current = cur.id;
+      const fallbackUrl = buildStreamUrl(cur.artist, cur.title, cur.durationMs);
+      if (resolvePlayableUrl(cur) !== fallbackUrl) {
+        loadTrack(fallbackUrl, trackDurationSec(cur), true);
+      }
+    },
+  });
+
+  const loadTrackAudio = useCallback(
+    (track: BackendRadioheadTrack, autoPlay: boolean = true, atSec: number = 0) => {
+      loadTrack(resolvePlayableUrl(track), trackDurationSec(track), autoPlay, atSec);
+    },
+    [loadTrack]
   );
 
   // Real listening duration counter: ticks +1s only while audio is actively playing (R-17 honest telemetry)
@@ -577,13 +611,7 @@ const AuthenticatedApp: React.FC<{
 
         if (targetTrack) {
           selectTrack(targetTrack);
-          loadTrack(
-            resolvePlayableUrl(targetTrack),
-            targetTrack.bpm,
-            targetTrack.durationMs > 0 ? targetTrack.durationMs / 1000 : 238,
-            false, // Do not auto-blast audio on refresh
-            savedTime // Exact saved playtime restored!
-          );
+          loadTrackAudio(targetTrack, false, savedTime);
         }
       } catch (e) {
         console.error('Failed to restore saved track/playtime', e);
@@ -680,13 +708,7 @@ const AuthenticatedApp: React.FC<{
         const friendSec = Math.max(0, friendLiveProgressMs / 1000);
         // Preserve intro in full if track is in initial intro (< 8s)
         const safeFriendSec = friendSec < 8 ? 0 : friendSec;
-        loadTrack(
-          resolvePlayableUrl(target),
-          target.bpm || 120,
-          (target.durationMs || 235000) / 1000,
-          friendPlayback.isPlaying,
-          safeFriendSec
-        );
+        loadTrackAudio(target, friendPlayback.isPlaying, safeFriendSec);
       }
       return;
     }
@@ -749,12 +771,7 @@ const AuthenticatedApp: React.FC<{
       if (!forceRefresh && !localStorage.getItem(kSavedTrack) && data.topGlobal.length > 0) {
         const topSong = data.topGlobal[0];
         selectTrack(topSong);
-        loadTrack(
-          resolvePlayableUrl(topSong),
-          topSong.bpm,
-          topSong.durationMs > 0 ? topSong.durationMs / 1000 : 210,
-          false
-        );
+        loadTrackAudio(topSong, false);
       }
     } catch {
       setHomeError('Koneksi ke sumber chart sementara terganggu. Tekan Coba Lagi.');
@@ -943,12 +960,7 @@ const AuthenticatedApp: React.FC<{
             localStorage.setItem(kSavedTrackId, firstLiked.id);
             localStorage.setItem(kSavedTrack, JSON.stringify(firstLiked));
           } catch {}
-          loadTrack(
-            resolvePlayableUrl(firstLiked),
-            firstLiked.bpm,
-            firstLiked.durationMs > 0 ? firstLiked.durationMs / 1000 : 238,
-            true
-          );
+          loadTrackAudio(firstLiked, true);
         }
         return;
       } else if (album === 'friend') {
@@ -964,13 +976,7 @@ const AuthenticatedApp: React.FC<{
             (friendLiveProgressMs > 0 ? friendLiveProgressMs : friendPlayback.progressMs || 0) / 1000
           );
           selectTrack(target);
-          loadTrack(
-            resolvePlayableUrl(target),
-            target.bpm || 120,
-            target.durationMs > 0 ? target.durationMs / 1000 : 235,
-            true, // Immediately play on connect!
-            currentFriendSec
-          );
+          loadTrackAudio(target, true, currentFriendSec);
           if (currentFriendSec > 0) {
             seekToSeconds(currentFriendSec);
           }
@@ -1006,12 +1012,7 @@ const AuthenticatedApp: React.FC<{
             localStorage.setItem(kSavedTrackId, first.id);
             localStorage.setItem(kSavedTrack, JSON.stringify(first));
           } catch {}
-          loadTrack(
-            resolvePlayableUrl(first),
-            first.bpm,
-            first.durationMs > 0 ? first.durationMs / 1000 : 238,
-            true
-          );
+          loadTrackAudio(first, true);
         }
       } else {
         const matchedTrack =
@@ -1024,12 +1025,7 @@ const AuthenticatedApp: React.FC<{
             localStorage.setItem(kSavedTrackId, matchedTrack.id);
             localStorage.setItem(kSavedTrack, JSON.stringify(matchedTrack));
           } catch {}
-          loadTrack(
-            resolvePlayableUrl(matchedTrack),
-            matchedTrack.bpm,
-            matchedTrack.durationMs > 0 ? matchedTrack.durationMs / 1000 : 238,
-            true // Auto-play when selecting personal albums!
-          );
+          loadTrackAudio(matchedTrack, true);
         }
       }
     },
@@ -1057,13 +1053,7 @@ const AuthenticatedApp: React.FC<{
             (friendLiveProgressMs > 0 ? friendLiveProgressMs : friendPlayback.progressMs || 0) / 1000
           );
           selectTrack(target);
-          loadTrack(
-            resolvePlayableUrl(target),
-            target.bpm || 120,
-            target.durationMs > 0 ? target.durationMs / 1000 : 235,
-            true, // Immediately play on connect!
-            currentFriendSec
-          );
+          loadTrackAudio(target, true, currentFriendSec);
           if (currentFriendSec > 0) {
             seekToSeconds(currentFriendSec);
           }
@@ -1111,13 +1101,7 @@ const AuthenticatedApp: React.FC<{
         (friendLiveProgressMs > 0 ? friendLiveProgressMs : friendPlayback.progressMs || 0) / 1000
       );
       selectTrack(target);
-      loadTrack(
-        resolvePlayableUrl(target),
-        target.bpm || 120,
-        target.durationMs > 0 ? target.durationMs / 1000 : 235,
-        true,
-        currentFriendSec
-      );
+      loadTrackAudio(target, true, currentFriendSec);
       if (currentFriendSec > 0) {
         seekToSeconds(currentFriendSec);
       }
@@ -1196,12 +1180,7 @@ const AuthenticatedApp: React.FC<{
 
     if (targetTrack) {
       selectTrack(targetTrack);
-      loadTrack(
-        resolvePlayableUrl(targetTrack),
-        targetTrack.bpm,
-        targetTrack.durationMs > 0 ? targetTrack.durationMs / 1000 : 238,
-        true
-      );
+      loadTrackAudio(targetTrack, true);
     }
   }, [tracks, selectTrack, loadTrack, likedTrackIds]);
 
@@ -1221,12 +1200,7 @@ const AuthenticatedApp: React.FC<{
         try {
           localStorage.setItem(kSavedTrackId, matchedTrack.id);
         } catch {}
-        loadTrack(
-          resolvePlayableUrl(matchedTrack),
-          matchedTrack.bpm,
-          matchedTrack.durationMs > 0 ? matchedTrack.durationMs / 1000 : 238,
-          true
-        );
+        loadTrackAudio(matchedTrack, true);
         const seekSec = Math.max(0, progressMs / 1000);
         seekToSeconds(seekSec);
       }
@@ -1301,12 +1275,7 @@ const AuthenticatedApp: React.FC<{
       togglePlay();
     } else {
       selectTrack(track);
-      loadTrack(
-        resolvePlayableUrl(track),
-        track.bpm,
-        track.durationMs > 0 ? track.durationMs / 1000 : 238,
-        true // Immediately start playing on click!
-      );
+      loadTrackAudio(track, true);
     }
   }, [activeAlbum, friendPlayback, activeTrack, isPlaying, togglePlay, selectTrack, loadTrack]);
 
@@ -1342,7 +1311,7 @@ const AuthenticatedApp: React.FC<{
       updateManualQueue((prev) => [...prev, track]);
       showQueueFeedback(`Ditambahkan ke antrian: ${track.title}`);
       // Pre-warm audio + lyrics immediately in background
-      prefetchAudioTrack(resolvePlayableUrl(track)).catch(() => {});
+      resolvePlaybackSource(resolvePlayableUrl(track)).catch(() => {});
       if (!track.syncedLyrics) {
         prefetchTrackLyrics(track.title, track.artist, track.durationMs).catch(() => {});
       }
@@ -1400,7 +1369,10 @@ const AuthenticatedApp: React.FC<{
     return [...source.slice(currentIdx + 1), ...source.slice(0, currentIdx)];
   }, [displayTracks, tracks, isShuffle, shuffleOrder, activeTrack]);
 
-  // Background Prefetcher: warms audio + lyrics for next 3 upcoming tracks (Queue first, then Shuffle/Next)
+  // Background prefetch for what plays next (queue first, then shuffle/sequential):
+  // - resolve the next few songs (tiny JSON, makes a skip start immediately)
+  // - fully download only the very next one, to keep bandwidth and
+  //   serverless invocations low when several people listen at once
   useEffect(() => {
     const targets: BackendRadioheadTrack[] = [];
     const seen = new Set<string>();
@@ -1411,24 +1383,22 @@ const AuthenticatedApp: React.FC<{
       seen.add(key);
       targets.push(t);
     };
-
     manualQueue.slice(0, 3).forEach(addCandidate);
     upcomingAutoTracks.slice(0, 3).forEach(addCandidate);
-    const toPrefetch = targets.slice(0, 3);
-    if (toPrefetch.length === 0) return;
+    const toWarm = targets.slice(0, 3);
+    if (toWarm.length === 0) return;
 
     const controller = new AbortController();
-    const timer = setTimeout(() => {
-      (async () => {
-        for (const item of toPrefetch) {
-          if (controller.signal.aborted) break;
-          if (!item.syncedLyrics) {
-            prefetchTrackLyrics(item.title, item.artist, item.durationMs).catch(() => {});
-          }
-          await prefetchAudioTrack(resolvePlayableUrl(item), controller.signal);
-        }
-      })();
-    }, 850);
+    const timer = setTimeout(async () => {
+      for (const item of toWarm) {
+        if (controller.signal.aborted) return;
+        if (!item.syncedLyrics) prefetchTrackLyrics(item.title, item.artist, item.durationMs).catch(() => {});
+        await resolvePlaybackSource(resolvePlayableUrl(item), controller.signal);
+      }
+      if (!controller.signal.aborted) {
+        await prefetchAudioTrack(resolvePlayableUrl(toWarm[0]), controller.signal);
+      }
+    }, 1500);
 
     return () => {
       clearTimeout(timer);
@@ -1446,12 +1416,7 @@ const AuthenticatedApp: React.FC<{
         setRightPanelMode('nowplaying');
       }
       selectTrack(target);
-      loadTrack(
-        resolvePlayableUrl(target),
-        target.bpm,
-        target.durationMs > 0 ? target.durationMs / 1000 : 238,
-        true
-      );
+      loadTrackAudio(target, true);
     },
     [manualQueue, updateManualQueue, selectTrack, loadTrack]
   );
@@ -1466,12 +1431,7 @@ const AuthenticatedApp: React.FC<{
       const nextQueued = manualQueue[0];
       updateManualQueue((prev) => prev.slice(1));
       selectTrack(nextQueued);
-      loadTrack(
-        resolvePlayableUrl(nextQueued),
-        nextQueued.bpm,
-        nextQueued.durationMs > 0 ? nextQueued.durationMs / 1000 : 238,
-        true
-      );
+      loadTrackAudio(nextQueued, true);
       return;
     }
 
@@ -1491,12 +1451,7 @@ const AuthenticatedApp: React.FC<{
       const nextTrk = pool[0] || source[0];
       setShuffleOrder(pool.slice(1));
       selectTrack(nextTrk);
-      loadTrack(
-        resolvePlayableUrl(nextTrk),
-        nextTrk.bpm,
-        nextTrk.durationMs > 0 ? nextTrk.durationMs / 1000 : 238,
-        true
-      );
+      loadTrackAudio(nextTrk, true);
       return;
     }
 
@@ -1505,12 +1460,7 @@ const AuthenticatedApp: React.FC<{
     const nextIndex = ((currentIdx >= 0 ? currentIdx : -1) + 1) % source.length;
     const nextTrk = source[nextIndex];
     selectTrack(nextTrk);
-    loadTrack(
-      resolvePlayableUrl(nextTrk),
-      nextTrk.bpm,
-      nextTrk.durationMs > 0 ? nextTrk.durationMs / 1000 : 238,
-      true
-    );
+    loadTrackAudio(nextTrk, true);
   }, [manualQueue, updateManualQueue, displayTracks, tracks, activeTrack, isShuffle, shuffleOrder, selectTrack, loadTrack]);
 
   const handlePrevTrack = useCallback(() => {
@@ -1526,12 +1476,7 @@ const AuthenticatedApp: React.FC<{
     const prevIndex = ((currentIdx >= 0 ? currentIdx : 0) - 1 + queue.length) % queue.length;
     const prevTrk = queue[prevIndex];
     selectTrack(prevTrk);
-    loadTrack(
-      resolvePlayableUrl(prevTrk),
-      prevTrk.bpm,
-      prevTrk.durationMs > 0 ? prevTrk.durationMs / 1000 : 238,
-      true // Immediately play on prev
-    );
+    loadTrackAudio(prevTrk, true);
   }, [displayTracks, tracks, activeTrack.id, audioCurrentTimeSec, seekToSeconds, selectTrack, loadTrack]);
 
   // Keyboard Shortcuts: Space (Play/Pause), ArrowRight (Next), ArrowLeft (Prev)
@@ -1582,50 +1527,38 @@ const AuthenticatedApp: React.FC<{
 
       {/* 1. Floating Minimal Top Bar */}
       <Navbar
-        isBackendOnline={isBackendOnline}
-        onRefreshBackend={refetchTracks}
-        clientId={clientId}
-        onSetClientId={setClientId}
-        isAuthenticated={isAuthenticated}
-        onLogin={login}
-        onLogout={logout}
-        isLoading={isLoadingSong}
         searchQuery={searchFilter}
         onSearchChange={setSearchFilter}
-        friendTrackTitle={
-          friendPlayback?.track?.title ||
-          (friendPlayback?.friendName ? `${friendPlayback.friendName} (Standby)` : undefined)
-        }
         isFriendConnected={isFriendSyncConnected}
-        onConnectFriendSpotify={handleConnectFriendSpotify}
+        onConnectFriendSpotify={() => {
+          leaveSettings();
+          handleConnectFriendSpotify();
+        }}
         activeSection={activeAlbum}
         onSelectSection={(sec) => {
+          leaveSettings();
           handleSelectAlbum(sec);
           setMobileView('player');
         }}
+        isSettingsActive={page === 'settings'}
+        onOpenSettings={openSettings}
         likedCount={likedTrackIds.length}
         pinnedCount={pinnedServers.length}
-        mobileView={mobileView}
-        onSelectMobileView={setMobileView}
         tracks={tracks}
         liveTracks={liveTracks}
         isLoadingLive={isLoadingLive}
         onSelectTrack={handleSelectTrack}
         activeTrackId={activeTrack.id}
-        isPlaying={isPlaying}
         isLikedTrack={isLiked}
         onToggleLikeTrack={toggleLike}
         onAddToQueue={handleAddToQueue}
         authUser={authUser}
         onAccountLogout={() => setIsLogoutConfirmOpen(true)}
         onGoHome={() => {
+          leaveSettings();
           handleSelectAlbum('home');
           setMobileView('player');
         }}
-        theme={theme}
-        onChangeTheme={onChangeTheme}
-        listenedSeconds={listeningStats.totalSeconds}
-        artistListeningSec={listeningStats.byArtist}
       />
 
       {/* 2. Unified Borderless Workspace (Single Fluid Canvas + Slide-Over Glass Drawer / Focus Lyrics View) */}
@@ -1865,6 +1798,22 @@ const AuthenticatedApp: React.FC<{
                 }}
               />
             </div>
+          ) : page === 'settings' ? (
+            <SettingsPage
+              authUser={authUser}
+              theme={theme}
+              onChangeTheme={onChangeTheme}
+              listenedSeconds={listeningStats.totalSeconds}
+              artistListeningSec={listeningStats.byArtist}
+              likedCount={likedTrackIds.length}
+              pinnedCount={pinnedServers.length}
+              isSpotifyConnected={isAuthenticated}
+              onDisconnectSpotify={logout}
+              spotifyClientId={clientId}
+              onSetSpotifyClientId={setClientId}
+              onLogout={() => setIsLogoutConfirmOpen(true)}
+              onBack={closeSettings}
+            />
           ) : activeAlbum === 'home' ? (
             <HomeFeed
               data={homeDiscovery}
@@ -1954,7 +1903,7 @@ const AuthenticatedApp: React.FC<{
               animate={{ opacity: 1, x: 0, scale: 1 }}
               exit={{ opacity: 0, x: 24, scale: 0.96 }}
               transition={{ type: 'spring', stiffness: 280, damping: 28, mass: 0.9 }}
-              className="hidden lg:block fixed top-[78px] right-5 bottom-[84px] w-[355px] xl:w-[380px] z-40"
+              className="hidden lg:block fixed top-[78px] right-5 bottom-[96px] w-[355px] xl:w-[380px] z-40"
             >
               {showNowPlaying && (
                 <NowPlayingPanel
@@ -2049,7 +1998,7 @@ const AuthenticatedApp: React.FC<{
         onVolumeChange={setVolume}
         onSeek={seekToSeconds}
         colors={albumColors}
-        beatPulse={visualizerData.beatPulse}
+        isBuffering={isBuffering}
         showLyrics={showLyrics}
         onToggleLyrics={() => {
           if (window.innerWidth < 1024) {

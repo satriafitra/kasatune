@@ -158,95 +158,170 @@ async function persistAudioBlob(key: string, blob: Blob, mimeType: string) {
   } catch {}
 }
 
-/**
- * Fetches full audio bytes cleanly (handling Vercel 4MB HTTP 206 Range chunks)
- * and stores in both Cache Storage and RAM Blob URL cache.
- */
+// ---------------------------------------------------------------------------
+// Source resolution
+// `/api/stream?artist=&title=` URLs are logical: the server has to search and
+// resolve them first. `?resolve=1` returns a ready-to-stream `src` (a signed
+// token URL or a direct file URL). That JSON is CDN-cached, so every listener
+// shares one resolution per song, and we keep it here so the next/previous
+// track starts without waiting on a search.
+// ---------------------------------------------------------------------------
+export interface ResolvedSource {
+  src: string | null; // playable URL, or null when only a YouTube fallback exists
+  ytIds: string[];
+  ts: number;
+}
+
+const RESOLVE_TTL_MS = 25 * 60 * 1000;
+const RESOLVE_STORAGE_KEY = 'kasatune_resolved_src_v1';
+const resolvedSources = new Map<string, ResolvedSource>();
+const inFlightResolves = new Map<string, Promise<ResolvedSource | null>>();
+
+(function hydrateResolvedSources() {
+  try {
+    const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(RESOLVE_STORAGE_KEY) : null;
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, ResolvedSource>;
+    const now = Date.now();
+    Object.entries(parsed || {}).forEach(([k, v]) => {
+      if (v && now - v.ts < RESOLVE_TTL_MS) resolvedSources.set(k, v);
+    });
+  } catch {}
+})();
+
+function persistResolvedSources() {
+  try {
+    const entries = [...resolvedSources.entries()].slice(-60);
+    sessionStorage.setItem(RESOLVE_STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {}
+}
+
+/** True for logical `/api/stream` URLs that still need a server-side lookup. */
+export function needsResolve(url: string): boolean {
+  const u = (url || '').trim();
+  if (!u || u.startsWith('blob:')) return false;
+  try {
+    const parsed = new URL(u, typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+    return parsed.pathname === '/api/stream' && !parsed.searchParams.has('tk');
+  } catch {
+    return false;
+  }
+}
+
+export function getSyncResolvedSource(url: string): ResolvedSource | null {
+  if (!needsResolve(url)) return { src: url, ytIds: [], ts: Date.now() };
+  const key = normalizeAudioCacheKey(url);
+  const hit = resolvedSources.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.ts > RESOLVE_TTL_MS) {
+    resolvedSources.delete(key);
+    return null;
+  }
+  return hit;
+}
+
+export function invalidateResolvedSource(url: string) {
+  resolvedSources.delete(normalizeAudioCacheKey(url));
+  persistResolvedSources();
+}
+
+export function resolvePlaybackSource(url: string, signal?: AbortSignal): Promise<ResolvedSource | null> {
+  const sync = getSyncResolvedSource(url);
+  if (sync) return Promise.resolve(sync);
+
+  const key = normalizeAudioCacheKey(url);
+  const existing = inFlightResolves.get(key);
+  if (existing) return existing;
+
+  const job = (async (): Promise<ResolvedSource | null> => {
+    try {
+      const sep = url.includes('?') ? '&' : '?';
+      const res = await fetch(`${url}${sep}resolve=1`, { signal });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const ytIds: string[] = Array.isArray(data?.videoIds)
+        ? data.videoIds.filter((v: unknown) => typeof v === 'string' && v)
+        : data?.videoId
+        ? [data.videoId]
+        : [];
+      const entry: ResolvedSource = {
+        src: data?.ok && typeof data.src === 'string' ? data.src : null,
+        ytIds,
+        ts: Date.now(),
+      };
+      if (!entry.src && ytIds.length > 0) setCachedYtFallback(url, ytIds);
+      if (!entry.src && ytIds.length === 0) return null;
+      resolvedSources.set(key, entry);
+      persistResolvedSources();
+      return entry;
+    } catch {
+      return null;
+    } finally {
+      inFlightResolves.delete(key);
+    }
+  })();
+
+  inFlightResolves.set(key, job);
+  return job;
+}
+
+// ---------------------------------------------------------------------------
+// Full-track download (Range-stitched, Vercel responses are capped near 4MB)
+// ---------------------------------------------------------------------------
+const DOWNLOAD_CHUNK_BYTES = 4_000_000;
+
 async function downloadFullAudioBlob(
   url: string,
   signal?: AbortSignal
 ): Promise<{ blob: Blob; mimeType: string } | null> {
-  const firstRes = await fetch(url, {
-    headers: { Range: 'bytes=0-3999999' },
+  const resolved = await resolvePlaybackSource(url, signal);
+  const src = resolved ? resolved.src : url;
+  if (!src) return null; // YouTube-only track: nothing to download
+
+  const firstRes = await fetch(src, {
+    headers: { Range: `bytes=0-${DOWNLOAD_CHUNK_BYTES - 1}` },
     signal,
   });
-
   if (!firstRes.ok) {
-    // If server returned fallback YouTube videoIds JSON on 404, cache them for instant YT fallback!
-    if (url.includes('/api/stream')) {
-      try {
-        const payload = await firstRes.json();
-        const ids: string[] = Array.isArray(payload?.videoIds) && payload.videoIds.length > 0
-          ? payload.videoIds
-          : payload?.videoId
-          ? [payload.videoId]
-          : [];
-        if (ids.length > 0) {
-          setCachedYtFallback(url, ids);
-        }
-      } catch {}
-    }
+    if (resolved && src !== url) invalidateResolvedSource(url);
     return null;
   }
 
   const mimeType = firstRes.headers.get('content-type') || 'audio/mp4';
-  if (mimeType.includes('application/json') || mimeType.includes('text/html')) {
-    return null;
-  }
+  if (mimeType.includes('application/json') || mimeType.includes('text/html')) return null;
 
   const firstChunk = new Uint8Array(await firstRes.arrayBuffer());
   if (firstChunk.byteLength < 4096) return null;
 
   const contentRange = firstRes.headers.get('content-range');
-  if (firstRes.status === 200 || !contentRange) {
+  const m = contentRange ? /bytes\s+(\d+)-(\d+)\/(\d+)/i.exec(contentRange) : null;
+  if (firstRes.status === 200 || !m) {
     return { blob: new Blob([firstChunk], { type: mimeType }), mimeType };
   }
 
-  // Parse Content-Range: bytes start-end/total
-  const m = /bytes\s+(\d+)-(\d+)\/(\d+)/i.exec(contentRange);
-  if (!m) {
-    return { blob: new Blob([firstChunk], { type: mimeType }), mimeType };
-  }
-
-  const end = parseInt(m[2], 10);
   const total = parseInt(m[3], 10);
-  if (!Number.isFinite(total) || total <= 0 || end + 1 >= total) {
+  if (!Number.isFinite(total) || total <= firstChunk.byteLength) {
     return { blob: new Blob([firstChunk], { type: mimeType }), mimeType };
   }
-  if (total > MAX_AUDIO_BYTES) {
-    return null;
-  }
+  if (total > MAX_AUDIO_BYTES) return null;
 
   const chunks: Uint8Array[] = [firstChunk];
-  let offset = end + 1;
-  let guard = 0;
-
-  while (offset < total && guard < 12) {
-    guard++;
+  let offset = firstChunk.byteLength;
+  // Server may return smaller chunks than asked; bound by size, not a fixed count
+  const maxHops = Math.ceil(total / (256 * 1024)) + 2;
+  for (let hop = 0; offset < total && hop < maxHops; hop++) {
     if (signal?.aborted) return null;
-    const reqEnd = Math.min(total - 1, offset + 3999999);
-    const nextRes = await fetch(url, {
-      headers: { Range: `bytes=${offset}-${reqEnd}` },
-      signal,
-    });
+    const reqEnd = Math.min(total - 1, offset + DOWNLOAD_CHUNK_BYTES - 1);
+    const nextRes = await fetch(src, { headers: { Range: `bytes=${offset}-${reqEnd}` }, signal });
     if (!nextRes.ok) return null;
     const part = new Uint8Array(await nextRes.arrayBuffer());
     if (part.byteLength === 0) break;
     chunks.push(part);
     offset += part.byteLength;
   }
-
   if (offset < total) return null;
 
-  const totalBytes = chunks.reduce((acc, c) => acc + c.byteLength, 0);
-  const combined = new Uint8Array(totalBytes);
-  let pos = 0;
-  for (const c of chunks) {
-    combined.set(c, pos);
-    pos += c.byteLength;
-  }
-
-  return { blob: new Blob([combined], { type: mimeType }), mimeType };
+  return { blob: new Blob(chunks as BlobPart[], { type: mimeType }), mimeType };
 }
 
 export function prefetchAudioTrack(url: string, signal?: AbortSignal): Promise<string | null> {
@@ -280,6 +355,44 @@ export function prefetchAudioTrack(url: string, signal?: AbortSignal): Promise<s
 
   inFlightAudio.set(key, promise);
   return promise;
+}
+
+/** Info for the Settings page. */
+export async function getAudioCacheStats(): Promise<{ tracks: number; bytes: number | null; quota: number | null }> {
+  let tracks = 0;
+  try {
+    if (typeof window !== 'undefined' && 'caches' in window) {
+      const cache = await window.caches.open(AUDIO_CACHE_NAME);
+      tracks = (await cache.keys()).length;
+    }
+  } catch {}
+  let bytes: number | null = null;
+  let quota: number | null = null;
+  try {
+    const est = await navigator.storage?.estimate?.();
+    if (est) {
+      bytes = est.usage ?? null;
+      quota = est.quota ?? null;
+    }
+  } catch {}
+  return { tracks, bytes, quota };
+}
+
+export async function clearAudioCache(): Promise<void> {
+  ramBlobCache.forEach((blobUrl) => {
+    try {
+      URL.revokeObjectURL(blobUrl);
+    } catch {}
+  });
+  ramBlobCache.clear();
+  resolvedSources.clear();
+  try {
+    sessionStorage.removeItem(RESOLVE_STORAGE_KEY);
+  } catch {}
+  try {
+    if ('caches' in window) await window.caches.delete(AUDIO_CACHE_NAME);
+  } catch {}
+  notifyCacheListeners();
 }
 
 // 2. YouTube Fallback videoIds Cache (instant fallback without re-probing 404 /api/stream)

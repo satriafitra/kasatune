@@ -10,6 +10,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import friendTracksData from '../data/friend_tracks.json';
 import musicLibraryData from '../data/music_library.json';
 import { fetchLyrics } from '../api/lrclib';
+import { GO_BACKEND_URL } from '../api/backend';
 
 const ALL_LOCAL_LIBRARY: any[] = [
   ...(friendTracksData as any[]),
@@ -43,7 +44,8 @@ function findLocalTrackMatch(songTitle: string, songArtist: string, trackId?: st
   });
 }
 
-const API_BASE = (import.meta.env.VITE_BACKEND_URL as string) || 'http://localhost:8080';
+// Optional Go backend (Spotify friend hub). Discord presence via Lanyard works without it.
+const API_BASE = GO_BACKEND_URL || '';
 const DEFAULT_CLIENT_ID = '272c12f48c18494fb5ac490cd10a8b2b';
 
 export interface FriendTrack {
@@ -233,6 +235,10 @@ export function useFriendSpotify() {
   // 1. Fetch friend's real-time now-playing state from Go Backend Hub
   const fetchNowPlaying = useCallback(async () => {
     if (isUsingLanyardRef.current) return; // Prioritize live Discord presence if active
+    if (!API_BASE) {
+      setIsLoading(false);
+      return;
+    }
 
     try {
       const res = await fetch(`${API_BASE}/api/spotify/friend/now-playing`);
@@ -488,6 +494,7 @@ export function useFriendSpotify() {
   // 3. High-precision SSE from Go Backend if not using Discord Lanyard
   useEffect(() => {
     let eventSource: EventSource | null = null;
+    if (!API_BASE) return;
     try {
       eventSource = new EventSource(`${API_BASE}/api/spotify/friend/events`);
 
@@ -549,7 +556,7 @@ export function useFriendSpotify() {
     const params = new URLSearchParams(window.location.search);
     const code = params.get('code');
 
-    if (code) {
+    if (code && API_BASE) {
       setIsConnecting(true);
       const redirectUri = getSpotifyRedirectUri();
 
@@ -579,6 +586,7 @@ export function useFriendSpotify() {
 
   // 7. Real-Time Friend Remote Actions
   const toggleFriendPlayback = useCallback(async () => {
+    if (!API_BASE) return;
     try {
       const res = await fetch(`${API_BASE}/api/spotify/friend/toggle`, { method: 'POST' });
       const json = await res.json();
@@ -595,6 +603,7 @@ export function useFriendSpotify() {
   }, []);
 
   const pauseFriendPlayback = useCallback(async () => {
+    if (!API_BASE) return;
     try {
       const res = await fetch(`${API_BASE}/api/spotify/friend/pause`, { method: 'POST' });
       const json = await res.json();
@@ -611,6 +620,7 @@ export function useFriendSpotify() {
   }, []);
 
   const playFriendPlayback = useCallback(async () => {
+    if (!API_BASE) return;
     try {
       const res = await fetch(`${API_BASE}/api/spotify/friend/play`, { method: 'POST' });
       const json = await res.json();
@@ -627,6 +637,7 @@ export function useFriendSpotify() {
   }, []);
 
   const seekFriendPlayback = useCallback(async (positionMs: number) => {
+    if (!API_BASE) return;
     try {
       const res = await fetch(`${API_BASE}/api/spotify/friend/seek?position_ms=${positionMs}`, {
         method: 'POST',

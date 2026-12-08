@@ -1,6 +1,8 @@
 /**
- * Webtify Go Backend Client (http://localhost:8080)
- * Connects to the local Go server for Radiohead discography, live scraping, and sync.
+ * Optional Go backend client (see /backend).
+ * Production on Vercel does not need it: everything runs through the /api
+ * serverless functions. It is only contacted when VITE_BACKEND_URL is set,
+ * e.g. VITE_BACKEND_URL=http://localhost:8080 while developing the Go server.
  */
 
 export interface BackendRadioheadTrack {
@@ -28,12 +30,14 @@ export interface BackendApiResponse<T> {
   data: T;
 }
 
-const BACKEND_BASE_URL = (import.meta.env.VITE_BACKEND_URL as string) || 'http://localhost:8080';
+export const GO_BACKEND_URL: string | null = ((import.meta.env.VITE_BACKEND_URL as string | undefined) || '').replace(/\/$/, '') || null;
+const BACKEND_BASE_URL = GO_BACKEND_URL || '';
 
 /**
  * Check if the Go backend server is reachable and healthy
  */
 export async function checkBackendHealth(): Promise<{ isOnline: boolean; trackCount: number; message: string }> {
+  if (!GO_BACKEND_URL) return { isOnline: false, trackCount: 0, message: 'Go backend disabled' };
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 2500);
@@ -66,6 +70,7 @@ export async function checkBackendHealth(): Promise<{ isOnline: boolean; trackCo
  * Fetch the full Radiohead discography from Go backend
  */
 export async function fetchRadioheadTracksFromBackend(): Promise<BackendRadioheadTrack[] | null> {
+  if (!GO_BACKEND_URL) return null;
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 3500);
@@ -92,6 +97,7 @@ export async function fetchRadioheadTracksFromBackend(): Promise<BackendRadiohea
  * Trigger live on-demand scraper on the Go backend
  */
 export async function triggerBackendScrape(): Promise<BackendRadioheadTrack[] | null> {
+  if (!GO_BACKEND_URL) return null;
   try {
     const res = await fetch(`${BACKEND_BASE_URL}/api/radiohead/scrape`);
     if (res.ok) {

@@ -2,7 +2,6 @@ import { Ytdl, Client, chooseFormat } from '@distube/ytdl-core';
 import { parseScript } from 'meriyah';
 import crypto from 'node:crypto';
 import vm from 'node:vm';
-import { Readable } from 'stream';
 
 const ANDROID_USER_AGENT =
   'com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip';
@@ -1187,59 +1186,21 @@ async function resolveAudioFormat(
   return await resolveViaBilibili(artist, title, rawQuery, durationSec, diag);
 }
 
-export default async function handler(req: any, res: any) {
-  // Handle CORS
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Range, Authorization');
-  res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Accept-Ranges, Content-Length, Content-Type');
 
-  if (req.method === 'OPTIONS') {
-    res.statusCode = 204;
-    res.end();
-    return;
-  }
-
-  // Parse query params
-  const url = new URL(req.url, 'http://localhost');
-  const q = url.searchParams.get('q') || (req.query && req.query.q) || '';
-  const artistParam = url.searchParams.get('artist') || (req.query && req.query.artist) || '';
-  const titleParam = url.searchParams.get('title') || (req.query && req.query.title) || '';
-  const durationParam = Number(url.searchParams.get('duration') || (req.query && req.query.duration) || 0);
-  const id = url.searchParams.get('id') || (req.query && req.query.id);
-
-  const rawQuery = (q || `${artistParam} ${titleParam}`).trim();
-  if (!rawQuery && !id) {
-    res.statusCode = 400;
-    res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ error: 'Missing parameter "q" or "id"' }));
-    return;
-  }
-
-  const cacheKey = id
-    ? `v4:id:${id}`
-    : `v4:q:${rawQuery.toLowerCase()}|${artistParam.toLowerCase()}|${titleParam.toLowerCase()}`;
-
-  try {
-    const now = Date.now();
-    const cached404 = notFoundCache.get(cacheKey);
-    if (cached404 && cached404.expires > now) {
-      res.statusCode = 404;
-      res.setHeader('Content-Type', 'application/json');
-      res.end(cached404.body);
-      return;
-    }
-
-    let formatInfo = urlCache.get(cacheKey);
-
-    // If cache expired or not found, resolve with ytdl
-    if (!formatInfo || formatInfo.expires < now) {
-      // Always instantiate VisionOS-only Ytdl for search & metadata (never triggers worker.js crash on Vercel)
-      const y = new Ytdl({ clients: [Client.VisionOS] });
-      let videoId = id;
-      let candidateVideoIds: string[] = id ? [id] : [];
-
-      if (!videoId) {
+// ---------------------------------------------------------------------------
+// YouTube search: pick the most likely studio recording for artist + title
+// ---------------------------------------------------------------------------
+async function searchYouTubeCandidates(
+  y: Ytdl,
+  artistParam: string,
+  titleParam: string,
+  rawQuery: string,
+  durationParam: number
+): Promise<{ videoId: string; candidateVideoIds: string[] }> {
+  let videoId = '';
+  let candidateVideoIds: string[] = [];
+  {
+    {
         const stopWords = new Set([
           'feat', 'ft', 'the', 'and', 'for', 'with', 'official',
           'audio', 'video', 'lyric', 'lyrics', 'remaster', 'remastered', 'version',
@@ -1438,153 +1399,407 @@ export default async function handler(req: any, res: any) {
           .map((m: any) => m?.id)
           .filter((vid: any, idx: number, arr: any[]) => typeof vid === 'string' && vid && arr.indexOf(vid) === idx)
           .slice(0, 3);
-      }
+    }
+  }
+  return { videoId, candidateVideoIds };
+}
 
-      const diag: string[] = [];
-      const resolved = await resolveAudioFormat(
-        videoId || '',
-        y,
-        artistParam,
-        titleParam,
-        rawQuery,
-        durationParam,
-        diag
-      );
-      if (!resolved || (!resolved.url && !resolved.buffer)) {
-        const errBody = JSON.stringify({
-          error: 'No audio stream format found for ' + (videoId || rawQuery),
-          videoId: videoId || candidateVideoIds[0] || null,
-          videoIds: candidateVideoIds,
-          trace: diag,
-        });
-        if (notFoundCache.size >= 50) {
-          const oldest = notFoundCache.keys().next().value;
-          if (oldest) notFoundCache.delete(oldest);
-        }
-        notFoundCache.set(cacheKey, { body: errBody, expires: now + 3 * 60 * 1000 });
-        res.statusCode = 404;
-        res.setHeader('Content-Type', 'application/json');
-        res.end(errBody);
-        return;
-      }
+// ---------------------------------------------------------------------------
+// Signed stream tokens
+// A token carries an already-resolved upstream URL so every following Range
+// request skips the (slow) search + resolve step, even on a different
+// serverless instance. Tokens are HMAC-signed and limited to known media hosts
+// so /api/stream can never be used as an open proxy.
+// ---------------------------------------------------------------------------
+interface StreamToken {
+  u: string; // upstream url
+  m: string; // mime type
+  l?: string; // content length
+  ua?: string;
+  r?: string; // referer
+  c: number; // max upstream chunk bytes
+  e: number; // expiry (ms epoch)
+  a?: string; // artist (for re-resolve on upstream 403)
+  t?: string; // title
+  d?: number; // duration sec
+}
 
-      formatInfo = {
-        ...resolved,
-        expires: now + 20 * 60 * 1000, // Cache resolved audio URL for 20 minutes
-      };
-      if (urlCache.size >= 80) {
-        const oldestKey = urlCache.keys().next().value;
-        if (oldestKey) urlCache.delete(oldestKey);
-      }
-      urlCache.set(cacheKey, formatInfo);
+const TOKEN_SECRET = process.env.STREAM_TOKEN_SECRET || 'kasatune-stream-token-v1';
+const ALLOWED_UPSTREAM_HOSTS = [
+  'googlevideo.com',
+  'archive.org',
+  'bilivideo.com',
+  'bilivideo.cn',
+  'szbdyd.com',
+  'akamaized.net',
+  'sndcdn.com',
+  'hdslb.com',
+];
+
+function isAllowedUpstream(rawUrl: string): boolean {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return ALLOWED_UPSTREAM_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+  } catch {
+    return false;
+  }
+}
+
+function signPayload(payload: string): string {
+  return crypto.createHmac('sha256', TOKEN_SECRET).update(payload).digest('base64url').slice(0, 32);
+}
+
+function encodeStreamToken(token: StreamToken): string {
+  const payload = Buffer.from(JSON.stringify(token)).toString('base64url');
+  return `${payload}.${signPayload(payload)}`;
+}
+
+function decodeStreamToken(raw: string): StreamToken | null {
+  const [payload, sig] = String(raw || '').split('.');
+  if (!payload || !sig) return null;
+  const expected = signPayload(payload);
+  if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
+    return null;
+  }
+  try {
+    const token = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as StreamToken;
+    if (!token?.u || !isAllowedUpstream(token.u)) return null;
+    return token;
+  } catch {
+    return null;
+  }
+}
+
+function tokenFromFormat(
+  format: CachedFormat,
+  artist: string,
+  title: string,
+  durationSec: number
+): string | null {
+  if (!format.url || !isAllowedUpstream(format.url)) return null;
+  const isYouTube = format.url.includes('googlevideo.com');
+  return encodeStreamToken({
+    u: format.url,
+    m: format.mimeType,
+    l: format.contentLength,
+    ua: format.userAgent,
+    r: format.referer,
+    c: format.maxChunkBytes,
+    e: Date.now() + (isYouTube ? 5 : 6) * 60 * 60 * 1000,
+    a: artist || undefined,
+    t: title || undefined,
+    d: durationSec || undefined,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Resolution (search + format lookup) with per-instance caches
+// ---------------------------------------------------------------------------
+interface ResolveParams {
+  id: string;
+  artist: string;
+  title: string;
+  rawQuery: string;
+  durationSec: number;
+}
+
+type ResolveOutcome =
+  | { ok: true; format: CachedFormat }
+  | { ok: false; body: string };
+
+const inFlightResolves = new Map<string, Promise<ResolveOutcome>>();
+
+function makeCacheKey(p: ResolveParams): string {
+  return p.id
+    ? `v4:id:${p.id}`
+    : `v4:q:${p.rawQuery.toLowerCase()}|${p.artist.toLowerCase()}|${p.title.toLowerCase()}`;
+}
+
+async function resolveTrack(p: ResolveParams, cacheKey: string): Promise<ResolveOutcome> {
+  const now = Date.now();
+  const cached404 = notFoundCache.get(cacheKey);
+  if (cached404 && cached404.expires > now) return { ok: false, body: cached404.body };
+
+  const cached = urlCache.get(cacheKey);
+  if (cached && cached.expires > now) return { ok: true, format: cached };
+
+  // Deduplicate concurrent resolutions of the same song on a warm instance
+  const pending = inFlightResolves.get(cacheKey);
+  if (pending) return pending;
+
+  const job = (async (): Promise<ResolveOutcome> => {
+    // VisionOS-only Ytdl for search & metadata (never triggers worker.js crash on Vercel)
+    const y = new Ytdl({ clients: [Client.VisionOS] });
+    let videoId = p.id;
+    let candidateVideoIds: string[] = p.id ? [p.id] : [];
+
+    if (!videoId) {
+      const found = await searchYouTubeCandidates(y, p.artist, p.title, p.rawQuery, p.durationSec);
+      videoId = found.videoId;
+      candidateVideoIds = found.candidateVideoIds;
     }
 
-    const clientRange = req.headers ? (req.headers.range || req.headers['range']) : undefined;
-    const chunkCap = formatInfo.maxChunkBytes || DEFAULT_MAX_CHUNK_BYTES;
+    const diag: string[] = [];
+    const resolved = await resolveAudioFormat(videoId || '', y, p.artist, p.title, p.rawQuery, p.durationSec, diag);
 
-    // Serve assembled in-memory Buffer (e.g. SoundCloud fMP4) with standard 206 Range slicing
-    if (formatInfo.buffer) {
-      const buf = formatInfo.buffer;
-      const total = buf.length;
-      let start = 0;
-      let end = Math.min(total - 1, chunkCap - 1);
+    if (!resolved || (!resolved.url && !resolved.buffer)) {
+      const body = JSON.stringify({
+        error: 'No audio stream format found for ' + (videoId || p.rawQuery),
+        videoId: videoId || candidateVideoIds[0] || null,
+        videoIds: candidateVideoIds,
+        trace: diag,
+      });
+      if (notFoundCache.size >= 50) {
+        const oldest = notFoundCache.keys().next().value;
+        if (oldest) notFoundCache.delete(oldest);
+      }
+      notFoundCache.set(cacheKey, { body, expires: Date.now() + 3 * 60 * 1000 });
+      return { ok: false, body };
+    }
 
-      if (clientRange) {
-        const m = /bytes=(\d+)-(\d*)/.exec(String(clientRange));
-        if (m) {
-          start = Math.min(total - 1, parseInt(m[1], 10));
-          const reqEnd = m[2] ? parseInt(m[2], 10) : NaN;
-          const maxEnd = Math.min(total - 1, start + chunkCap - 1);
-          end = Number.isFinite(reqEnd) ? Math.min(reqEnd, maxEnd) : maxEnd;
+    const format: CachedFormat = { ...resolved, expires: Date.now() + 20 * 60 * 1000 };
+    if (urlCache.size >= 80) {
+      const oldestKey = urlCache.keys().next().value;
+      if (oldestKey) urlCache.delete(oldestKey);
+    }
+    urlCache.set(cacheKey, format);
+    return { ok: true, format };
+  })();
+
+  inFlightResolves.set(cacheKey, job);
+  try {
+    return await job;
+  } finally {
+    inFlightResolves.delete(cacheKey);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Upstream byte serving
+// ---------------------------------------------------------------------------
+interface ByteRange {
+  start: number;
+  end: number | null; // null = open-ended ("bytes=0-")
+}
+
+function parseRange(header: unknown): ByteRange | null {
+  const m = /bytes=(\d+)-(\d*)/.exec(String(header || ''));
+  if (!m) return null;
+  return { start: parseInt(m[1], 10), end: m[2] ? parseInt(m[2], 10) : null };
+}
+
+// The first open-ended request comes from the <audio> element: keep it small so
+// playback starts quickly, then serve big chunks for the rest of the song.
+const FIRST_CHUNK_BYTES = 1_000_000;
+
+class UpstreamError extends Error {
+  constructor(public status: number) {
+    super(`Upstream responded ${status}`);
+  }
+}
+
+async function fetchUpstreamBytes(
+  fmt: { url: string; userAgent?: string; referer?: string; maxChunkBytes: number; contentLength?: string },
+  range: ByteRange | null
+): Promise<{ body: Buffer; start: number; end: number; total: number; contentType: string | null }> {
+  const knownTotal = fmt.contentLength ? Number(fmt.contentLength) : 0;
+  const start = range ? range.start : 0;
+  const wanted = range?.end != null ? range.end - start + 1 : start === 0 ? FIRST_CHUNK_BYTES : DEFAULT_MAX_CHUNK_BYTES;
+  let end = start + Math.max(1, Math.min(wanted, DEFAULT_MAX_CHUNK_BYTES)) - 1;
+  if (knownTotal > 0) end = Math.min(end, knownTotal - 1);
+
+  // Some CDNs (YouTube mobile clients) cap a single request at 512KB: fetch the
+  // sub-ranges in parallel and stitch them, so the browser makes fewer hops.
+  const sub = Math.max(64 * 1024, fmt.maxChunkBytes || DEFAULT_MAX_CHUNK_BYTES);
+  const parts: Array<[number, number]> = [];
+  for (let s = start; s <= end; s += sub) parts.push([s, Math.min(end, s + sub - 1)]);
+
+  const headers = (s: number, e: number): Record<string, string> => {
+    const h: Record<string, string> = { Range: `bytes=${s}-${e}` };
+    if (fmt.userAgent) h['User-Agent'] = fmt.userAgent;
+    if (fmt.referer) h['Referer'] = fmt.referer;
+    return h;
+  };
+
+  const results = await Promise.all(
+    parts.map(async ([s, e]) => {
+      const r = await fetch(fmt.url, { headers: headers(s, e), signal: AbortSignal.timeout(12000) });
+      if (r.status !== 200 && r.status !== 206) throw new UpstreamError(r.status);
+      const cr = r.headers.get('content-range');
+      const totalFromHeader = cr ? Number(/\/(\d+)$/.exec(cr)?.[1] || 0) : 0;
+      let buf = Buffer.from(await r.arrayBuffer());
+      // Upstream ignored Range (plain 200): slice what was asked for
+      if (r.status === 200 && !cr) {
+        const full = buf.length;
+        buf = buf.subarray(s, e + 1);
+        return { buf, total: full, contentType: r.headers.get('content-type') };
+      }
+      return { buf, total: totalFromHeader, contentType: r.headers.get('content-type') };
+    })
+  );
+
+  const total = results.find((r) => r.total > 0)?.total || knownTotal || 0;
+  const body = Buffer.concat(results.map((r) => r.buf));
+  const realEnd = start + body.length - 1;
+  return { body, start, end: realEnd, total: total || realEnd + 1, contentType: results[0]?.contentType || null };
+}
+
+function sendBytes(
+  res: any,
+  payload: { body: Buffer; start: number; end: number; total: number },
+  contentType: string,
+  cacheControl: string
+) {
+  res.statusCode = 206;
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Cache-Control', cacheControl);
+  res.setHeader('Content-Range', `bytes ${payload.start}-${payload.end}/${payload.total}`);
+  res.setHeader('Content-Length', String(payload.body.length));
+  res.end(payload.body);
+}
+
+function sendBufferSlice(res: any, buf: Buffer, mimeType: string, range: ByteRange | null) {
+  const total = buf.length;
+  const start = Math.min(total - 1, range ? range.start : 0);
+  const wanted = range?.end != null ? range.end - start + 1 : DEFAULT_MAX_CHUNK_BYTES;
+  const end = Math.min(total - 1, start + Math.min(wanted, DEFAULT_MAX_CHUNK_BYTES) - 1);
+  sendBytes(res, { body: buf.subarray(start, end + 1), start, end, total }, mimeType || 'audio/mp4', 'private, max-age=1800');
+}
+
+function sendJson(res: any, status: number, body: unknown, cacheControl: string) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', cacheControl);
+  res.end(typeof body === 'string' ? body : JSON.stringify(body));
+}
+
+// ---------------------------------------------------------------------------
+// Handler
+//   GET /api/stream?artist=&title=&duration=&resolve=1  -> JSON { ok, src }
+//        (CDN-cached, so every listener shares one resolution per song)
+//   GET /api/stream?tk=<signed token>                   -> audio bytes (Range)
+//   GET /api/stream?artist=&title=&duration=            -> audio bytes (legacy)
+// ---------------------------------------------------------------------------
+export default async function handler(req: any, res: any) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Range, Authorization');
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Accept-Ranges, Content-Length, Content-Type');
+
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
+
+  const url = new URL(req.url, 'http://localhost');
+  const param = (name: string) => url.searchParams.get(name) || (req.query && req.query[name]) || '';
+  const clientRange = parseRange(req.headers?.range || req.headers?.['range']);
+
+  try {
+    // 1. Fast path: signed token -> proxy bytes without any search/resolve
+    const tk = param('tk');
+    let tokenFallback: StreamToken | null = null;
+    if (tk) {
+      const token = decodeStreamToken(tk);
+      if (token && token.e > Date.now()) {
+        try {
+          const bytes = await fetchUpstreamBytes(
+            { url: token.u, userAgent: token.ua, referer: token.r, maxChunkBytes: token.c, contentLength: token.l },
+            clientRange
+          );
+          sendBytes(res, bytes, bytes.contentType || token.m || 'audio/mp4', 'private, max-age=3600');
+          return;
+        } catch (err) {
+          if (!(err instanceof UpstreamError)) throw err;
+          // Upstream URL expired / IP-bound: fall through and re-resolve below
         }
       }
+      tokenFallback = token;
+      if (!tokenFallback) {
+        sendJson(res, 400, { error: 'Invalid stream token' }, 'no-store');
+        return;
+      }
+    }
 
-      const slice = buf.subarray(start, end + 1);
-      res.statusCode = 206;
-      res.setHeader('Content-Type', formatInfo.mimeType || 'audio/mp4');
-      res.setHeader('Accept-Ranges', 'bytes');
-      res.setHeader('Cache-Control', 'public, max-age=1800, s-maxage=1800');
-      res.setHeader('Vary', 'Range');
-      res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
-      res.setHeader('Content-Length', String(slice.length));
-      res.end(slice);
+    const artist = String(tokenFallback?.a || param('artist'));
+    const title = String(tokenFallback?.t || param('title'));
+    const durationSec = Number(tokenFallback?.d || param('duration') || 0);
+    const id = String(param('id'));
+    const rawQuery = String(param('q') || `${artist} ${title}`).trim();
+
+    if (!rawQuery && !id) {
+      sendJson(res, 400, { error: 'Missing parameter "q" or "id"' }, 'no-store');
       return;
     }
 
-    // Handle Client Range Requests for URL-based streams (VisionOS / Android / iOS / Archive.org)
-    const totalLen = formatInfo.contentLength ? Number(formatInfo.contentLength) : 0;
+    const params: ResolveParams = { id, artist, title, rawQuery, durationSec };
+    const cacheKey = makeCacheKey(params);
+    if (tokenFallback) urlCache.delete(cacheKey);
 
-    let reqRangeHeader: string | undefined;
-    if (clientRange) {
-      const m = /bytes=(\d+)-(\d*)/.exec(String(clientRange));
-      if (m) {
-        const start = parseInt(m[1], 10);
-        const requestedEnd = m[2] ? parseInt(m[2], 10) : NaN;
-        const maxEnd =
-          totalLen > 0
-            ? Math.min(totalLen - 1, start + chunkCap - 1)
-            : start + chunkCap - 1;
-        const end = Number.isFinite(requestedEnd) ? Math.min(requestedEnd, maxEnd) : maxEnd;
-        reqRangeHeader = `bytes=${start}-${Math.max(start, end)}`;
-      } else {
-        reqRangeHeader = String(clientRange);
+    let outcome = await resolveTrack(params, cacheKey);
+
+    // 2. Resolve-only: return a playable src the browser can stream directly
+    if (param('resolve')) {
+      if (!outcome.ok) {
+        const parsed = JSON.parse(outcome.body);
+        sendJson(res, 200, { ok: false, videoIds: parsed.videoIds || [], videoId: parsed.videoId || null }, 'public, max-age=60, s-maxage=180');
+        return;
       }
-    } else if (totalLen > 3_500_000 || totalLen === 0 || chunkCap < DEFAULT_MAX_CHUNK_BYTES) {
-      reqRangeHeader = `bytes=0-${chunkCap - 1}`;
+      const fmt = outcome.format;
+      // Archive.org needs no special headers: let the browser hit it directly
+      const isPlainDirect = Boolean(fmt.url && /(^|\.)archive\.org$/i.test(new URL(fmt.url).hostname) && !fmt.userAgent && !fmt.referer);
+      if (isPlainDirect) {
+        sendJson(res, 200, { ok: true, src: fmt.url, direct: true, mimeType: fmt.mimeType }, 'public, max-age=900, s-maxage=3600, stale-while-revalidate=600');
+        return;
+      }
+      const token = fmt.buffer ? null : tokenFromFormat(fmt, artist, title, durationSec);
+      const legacy = `/api/stream?${new URLSearchParams({ q: rawQuery, artist, title, ...(durationSec ? { duration: String(durationSec) } : {}) }).toString()}`;
+      sendJson(
+        res,
+        200,
+        { ok: true, src: token ? `/api/stream?tk=${token}` : legacy, mimeType: fmt.mimeType, contentLength: fmt.contentLength || null },
+        // Token URLs stay valid for hours; let the CDN share them between listeners
+        token ? 'public, max-age=600, s-maxage=1800, stale-while-revalidate=600' : 'public, max-age=60'
+      );
+      return;
     }
 
-    const fetchHeaders: Record<string, string> = {};
-    if (reqRangeHeader) fetchHeaders['Range'] = reqRangeHeader;
-    if (formatInfo.userAgent) fetchHeaders['User-Agent'] = formatInfo.userAgent;
-    if (formatInfo.referer) fetchHeaders['Referer'] = formatInfo.referer;
+    // 3. Legacy byte serving (also used for in-memory assembled buffers)
+    if (!outcome.ok) {
+      sendJson(res, 404, outcome.body, 'public, max-age=60, s-maxage=180');
+      return;
+    }
 
-    let mediaRes = await fetch(formatInfo.url!, { headers: fetchHeaders });
+    let fmt = outcome.format;
+    if (fmt.buffer) {
+      sendBufferSlice(res, fmt.buffer, fmt.mimeType, clientRange);
+      return;
+    }
 
-    // If cached stream URL expired or rejected (403/410), clear cache once and re-resolve
-    if ((mediaRes.status === 403 || mediaRes.status === 410) && !id) {
+    try {
+      const bytes = await fetchUpstreamBytes(fmt as Required<Pick<CachedFormat, 'url'>> & CachedFormat, clientRange);
+      sendBytes(res, bytes, bytes.contentType || fmt.mimeType || 'audio/mp4', 'private, max-age=1800');
+    } catch (err) {
+      if (!(err instanceof UpstreamError)) throw err;
+      // Cached upstream URL expired: resolve once more and retry
       urlCache.delete(cacheKey);
-    }
-
-    res.statusCode = mediaRes.status; // 206 for range requests, 200 for full stream
-    res.setHeader('Content-Type', mediaRes.headers.get('content-type') || formatInfo.mimeType);
-    res.setHeader('Accept-Ranges', 'bytes');
-    res.setHeader('Cache-Control', 'public, max-age=1800, s-maxage=1800');
-    res.setHeader('Vary', 'Range');
-
-    const contentRange = mediaRes.headers.get('content-range');
-    if (contentRange) {
-      res.setHeader('Content-Range', contentRange);
-    }
-    const contentLength = mediaRes.headers.get('content-length') || formatInfo.contentLength;
-    if (contentLength && !contentRange) {
-      res.setHeader('Content-Length', contentLength);
-    }
-
-    if (mediaRes.body) {
-      // @ts-ignore
-      const nodeStream = Readable.fromWeb(mediaRes.body);
-      nodeStream.pipe(res);
-
-      nodeStream.on('error', (err: any) => {
-        console.error('Audio stream pipe error:', err.message);
-        if (!res.headersSent) {
-          res.statusCode = 500;
-        }
-        res.end();
-      });
-
-      req.on('close', () => {
-        nodeStream.destroy();
-      });
-    } else {
-      res.end();
+      outcome = await resolveTrack(params, cacheKey);
+      if (!outcome.ok || (!outcome.format.url && !outcome.format.buffer)) {
+        sendJson(res, 404, outcome.ok ? { error: 'Stream unavailable' } : outcome.body, 'no-store');
+        return;
+      }
+      fmt = outcome.format;
+      if (fmt.buffer) {
+        sendBufferSlice(res, fmt.buffer, fmt.mimeType, clientRange);
+        return;
+      }
+      const bytes = await fetchUpstreamBytes(fmt as Required<Pick<CachedFormat, 'url'>> & CachedFormat, clientRange);
+      sendBytes(res, bytes, bytes.contentType || fmt.mimeType || 'audio/mp4', 'private, max-age=1800');
     }
   } catch (err: any) {
-    console.error('Error in /api/stream:', err.message);
-    if (!res.headersSent) {
-      res.statusCode = 500;
-      res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ error: err.message }));
-    }
+    console.error('Error in /api/stream:', err?.message);
+    if (!res.headersSent) sendJson(res, 500, { error: err?.message || 'Stream error' }, 'no-store');
   }
 }

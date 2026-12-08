@@ -13,6 +13,7 @@ import {
   checkBackendHealth,
   fetchRadioheadTracksFromBackend,
   triggerBackendScrape,
+  GO_BACKEND_URL,
   type BackendRadioheadTrack,
 } from '../api/backend';
 import friendTracksData from '../data/friend_tracks.json';
@@ -572,6 +573,7 @@ export function useMusicSync(accountEmail?: string | null): SyncedMusicState {
   }, []);
 
   useEffect(() => {
+    if (!GO_BACKEND_URL) return; // optional Go backend not configured
     syncWithBackend();
     const interval = setInterval(syncWithBackend, 12000);
     return () => clearInterval(interval);
