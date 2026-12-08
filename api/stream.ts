@@ -25,6 +25,9 @@ interface CachedFormat {
   referer?: string;
   maxChunkBytes: number;
   expires: number;
+  // SoundCloud HLS source of an assembled buffer: lets any serverless instance
+  // rebuild the audio from a signed token without searching again.
+  scRef?: { tr: string; cid: string; kind: ScKind };
 }
 const urlCache = new Map<string, CachedFormat>();
 const notFoundCache = new Map<string, { body: string; expires: number }>();
@@ -136,90 +139,132 @@ async function resolveViaAndroidInnerTube(videoId: string): Promise<Omit<CachedF
   }
 }
 
+type ScKind = 'aac' | 'mp3';
+
+const SC_API_HOSTS = ['api-v2.soundcloud.com', 'api.soundcloud.com'];
+const scBufferCache = new Map<string, { buf: Buffer; expires: number }>();
+const scInFlight = new Map<string, Promise<Buffer | null>>();
+const SC_BUFFER_CACHE_MAX = 8;
+const SC_BUFFER_TTL_MS = 60 * 60 * 1000;
+
+function isSoundCloudApiUrl(raw: string): boolean {
+  try {
+    return SC_API_HOSTS.includes(new URL(raw).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+// Download one unencrypted SoundCloud HLS transcoding and stitch it into a
+// single playable file (fMP4 for AAC, plain MP3 otherwise).
+async function assembleSoundCloudHls(trUrl: string, cid: string, kind: ScKind): Promise<Buffer | null> {
+  const trInfo: any = await fetch(`${trUrl}?client_id=${cid}`, {
+    headers: { Origin: 'https://soundcloud.com', Referer: 'https://soundcloud.com/' },
+    signal: AbortSignal.timeout(4000),
+  }).then((r) => (r.ok ? r.json() : null));
+  if (!trInfo?.url) return null;
+
+  const m3u8 = await fetch(trInfo.url, { signal: AbortSignal.timeout(4000) }).then((r) => r.text());
+  // Reject DRM-encrypted HLS streams immediately (#EXT-X-KEY / SAMPLE-AES)
+  if (!m3u8 || m3u8.includes('#EXT-X-KEY') || m3u8.includes('SAMPLE-AES')) return null;
+
+  let initBuf: Buffer | null = null;
+  if (kind === 'aac') {
+    const initMatch = /#EXT-X-MAP:URI="([^"]+)"/.exec(m3u8);
+    if (!initMatch?.[1]) return null;
+    const initBytes: ArrayBuffer = await fetch(initMatch[1], { signal: AbortSignal.timeout(4000) }).then((r) => r.arrayBuffer());
+    initBuf = Buffer.from(new Uint8Array(initBytes));
+    // Reject MP4 containers using DRM FairPlay/CENC encryption boxes (enca / sinf)
+    if (initBuf.length < 32 || initBuf.includes('enca') || initBuf.includes('sinf')) return null;
+  }
+
+  const segUrls = m3u8
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith('http'));
+  if (segUrls.length === 0) return null;
+
+  const bufs = await Promise.all(
+    segUrls.map((u) =>
+      fetch(u, { signal: AbortSignal.timeout(6000) }).then((r) => {
+        if (!r.ok) throw new Error(`segment ${r.status}`);
+        return r.arrayBuffer();
+      })
+    )
+  );
+  return Buffer.concat([...(initBuf ? [initBuf] : []), ...bufs.map((b) => Buffer.from(b))]);
+}
+
+function rememberScBuffer(trUrl: string, buf: Buffer) {
+  scBufferCache.delete(trUrl);
+  if (scBufferCache.size >= SC_BUFFER_CACHE_MAX) {
+    const oldest = scBufferCache.keys().next().value;
+    if (oldest) scBufferCache.delete(oldest);
+  }
+  scBufferCache.set(trUrl, { buf, expires: Date.now() + SC_BUFFER_TTL_MS });
+}
+
+// Buffer for a signed SoundCloud token: warm-instance cache, else rebuild it
+// (no search needed). Concurrent Range requests share one download.
+async function getSoundCloudBuffer(trUrl: string, cid: string, kind: ScKind): Promise<Buffer | null> {
+  const hit = scBufferCache.get(trUrl);
+  if (hit && hit.expires > Date.now()) return hit.buf;
+  const pending = scInFlight.get(trUrl);
+  if (pending) return pending;
+
+  const job = (async () => {
+    let buf = await assembleSoundCloudHls(trUrl, cid, kind).catch(() => null);
+    if (!buf) {
+      // client_id in the token may have rotated: retry with a fresh one
+      const fresh = await getSoundCloudClientId();
+      if (fresh && fresh !== cid) buf = await assembleSoundCloudHls(trUrl, fresh, kind).catch(() => null);
+    }
+    if (buf) rememberScBuffer(trUrl, buf);
+    return buf;
+  })();
+  scInFlight.set(trUrl, job);
+  try {
+    return await job;
+  } finally {
+    scInFlight.delete(trUrl);
+  }
+}
+
 async function fetchSoundCloudTrackBuffer(
   tr: any,
   cid: string
 ): Promise<Omit<CachedFormat, 'expires'> | null> {
   const transcodings: any[] = tr?.media?.transcodings || [];
 
-  // Prefer unencrypted HLS audio/mp4 first (cached in memory as clean fMP4)
-  const hlsAacList = transcodings.filter(
-    (x: any) => x.format?.protocol === 'hls' && x.format?.mime_type?.includes('audio/mp4')
-  );
-  for (const aacTr of hlsAacList) {
-    try {
-      const trInfo: any = await fetch(`${aacTr.url}?client_id=${cid}`, {
-        headers: { Origin: 'https://soundcloud.com', Referer: 'https://soundcloud.com/' },
-        signal: AbortSignal.timeout(4000),
-      }).then((r) => r.json());
-      if (!trInfo?.url) continue;
-
-      const m3u8 = await fetch(trInfo.url, { signal: AbortSignal.timeout(4000) }).then((r) => r.text());
-      // Reject DRM-encrypted HLS streams immediately (#EXT-X-KEY / SAMPLE-AES)
-      if (!m3u8 || m3u8.includes('#EXT-X-KEY') || m3u8.includes('SAMPLE-AES')) continue;
-
-      const initMatch = /#EXT-X-MAP:URI="([^"]+)"/.exec(m3u8);
-      if (!initMatch?.[1]) continue;
-
-      const initBuf = Buffer.from(
-        await fetch(initMatch[1], { signal: AbortSignal.timeout(4000) }).then((r) => r.arrayBuffer())
-      );
-      // Reject MP4 containers using DRM FairPlay/CENC encryption boxes (enca / sinf)
-      if (initBuf.length < 32 || initBuf.includes('enca') || initBuf.includes('sinf')) continue;
-
-      const segUrls = m3u8
-        .split('\n')
-        .map((l) => l.trim())
-        .filter((l) => l.startsWith('http'));
-      if (segUrls.length === 0) continue;
-
-      const bufs = await Promise.all(
-        segUrls.map((u) => fetch(u, { signal: AbortSignal.timeout(6000) }).then((r) => r.arrayBuffer()))
-      );
-      const assembled = Buffer.concat([initBuf, ...bufs.map((b) => Buffer.from(b))]);
-      return {
-        buffer: assembled,
-        mimeType: 'audio/mp4',
-        contentLength: String(assembled.length),
-        maxChunkBytes: DEFAULT_MAX_CHUNK_BYTES,
-      };
-    } catch {
-      // Try next transcoding
+  // Prefer unencrypted HLS audio/mp4 (clean fMP4), then HLS audio/mpeg
+  const hlsOrder: Array<{ kind: ScKind; list: any[] }> = [
+    {
+      kind: 'aac',
+      list: transcodings.filter((x: any) => x.format?.protocol === 'hls' && x.format?.mime_type?.includes('audio/mp4')),
+    },
+    {
+      kind: 'mp3',
+      list: transcodings.filter((x: any) => x.format?.protocol === 'hls' && x.format?.mime_type?.includes('audio/mpeg')),
+    },
+  ];
+  for (const { kind, list } of hlsOrder) {
+    for (const hlsTr of list) {
+      if (!hlsTr?.url || !isSoundCloudApiUrl(hlsTr.url)) continue;
+      try {
+        const assembled = await assembleSoundCloudHls(hlsTr.url, cid, kind);
+        if (!assembled) continue;
+        rememberScBuffer(hlsTr.url, assembled);
+        return {
+          buffer: assembled,
+          mimeType: kind === 'aac' ? 'audio/mp4' : 'audio/mpeg',
+          contentLength: String(assembled.length),
+          maxChunkBytes: DEFAULT_MAX_CHUNK_BYTES,
+          scRef: { tr: hlsTr.url, cid, kind },
+        };
+      } catch {
+        // Try next transcoding
+      }
     }
-  }
-
-  // Secondary SoundCloud check: unencrypted HLS audio/mpeg (assembled MP3 segments)
-  const hlsMp3List = transcodings.filter(
-    (x: any) => x.format?.protocol === 'hls' && x.format?.mime_type?.includes('audio/mpeg')
-  );
-  for (const mp3Tr of hlsMp3List) {
-    try {
-      const trInfo: any = await fetch(`${mp3Tr.url}?client_id=${cid}`, {
-        headers: { Origin: 'https://soundcloud.com', Referer: 'https://soundcloud.com/' },
-        signal: AbortSignal.timeout(4000),
-      }).then((r) => r.json());
-      if (!trInfo?.url) continue;
-
-      const m3u8 = await fetch(trInfo.url, { signal: AbortSignal.timeout(4000) }).then((r) => r.text());
-      if (!m3u8 || m3u8.includes('#EXT-X-KEY') || m3u8.includes('SAMPLE-AES')) continue;
-
-      const segUrls = m3u8
-        .split('\n')
-        .map((l) => l.trim())
-        .filter((l) => l.startsWith('http'));
-      if (segUrls.length === 0) continue;
-
-      const bufs = await Promise.all(
-        segUrls.map((u) => fetch(u, { signal: AbortSignal.timeout(6000) }).then((r) => r.arrayBuffer()))
-      );
-      const assembled = Buffer.concat(bufs.map((b) => Buffer.from(b)));
-      return {
-        buffer: assembled,
-        mimeType: 'audio/mpeg',
-        contentLength: String(assembled.length),
-        maxChunkBytes: DEFAULT_MAX_CHUNK_BYTES,
-      };
-    } catch {}
   }
 
   // Tertiary SoundCloud check: progressive MP3 (non-DRM direct stream)
@@ -1412,7 +1457,10 @@ async function searchYouTubeCandidates(
 // so /api/stream can never be used as an open proxy.
 // ---------------------------------------------------------------------------
 interface StreamToken {
-  u: string; // upstream url
+  u?: string; // upstream url
+  sc?: string; // SoundCloud HLS transcoding API url (buffer is rebuilt server-side)
+  ci?: string; // SoundCloud client_id used for sc
+  k?: ScKind; // SoundCloud transcoding kind
   m: string; // mime type
   l?: string; // content length
   ua?: string;
@@ -1463,6 +1511,7 @@ function decodeStreamToken(raw: string): StreamToken | null {
   }
   try {
     const token = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as StreamToken;
+    if (token?.sc) return isSoundCloudApiUrl(token.sc) && token.ci && token.k ? token : null;
     if (!token?.u || !isAllowedUpstream(token.u)) return null;
     return token;
   } catch {
@@ -1476,6 +1525,20 @@ function tokenFromFormat(
   title: string,
   durationSec: number
 ): string | null {
+  if (format.scRef) {
+    return encodeStreamToken({
+      sc: format.scRef.tr,
+      ci: format.scRef.cid,
+      k: format.scRef.kind,
+      m: format.mimeType,
+      l: format.contentLength,
+      c: format.maxChunkBytes,
+      e: Date.now() + 6 * 60 * 60 * 1000,
+      a: artist || undefined,
+      t: title || undefined,
+      d: durationSec || undefined,
+    });
+  }
   if (!format.url || !isAllowedUpstream(format.url)) return null;
   const isYouTube = format.url.includes('googlevideo.com');
   return encodeStreamToken({
@@ -1659,12 +1722,12 @@ function sendBytes(
   res.end(payload.body);
 }
 
-function sendBufferSlice(res: any, buf: Buffer, mimeType: string, range: ByteRange | null) {
+function sendBufferSlice(res: any, buf: Buffer, mimeType: string, range: ByteRange | null, cacheControl = 'private, max-age=1800') {
   const total = buf.length;
   const start = Math.min(total - 1, range ? range.start : 0);
-  const wanted = range?.end != null ? range.end - start + 1 : DEFAULT_MAX_CHUNK_BYTES;
+  const wanted = range?.end != null ? range.end - start + 1 : start === 0 ? FIRST_CHUNK_BYTES : DEFAULT_MAX_CHUNK_BYTES;
   const end = Math.min(total - 1, start + Math.min(wanted, DEFAULT_MAX_CHUNK_BYTES) - 1);
-  sendBytes(res, { body: buf.subarray(start, end + 1), start, end, total }, mimeType || 'audio/mp4', 'private, max-age=1800');
+  sendBytes(res, { body: buf.subarray(start, end + 1), start, end, total }, mimeType || 'audio/mp4', cacheControl);
 }
 
 function sendJson(res: any, status: number, body: unknown, cacheControl: string) {
@@ -1703,10 +1766,17 @@ export default async function handler(req: any, res: any) {
     let tokenFallback: StreamToken | null = null;
     if (tk) {
       const token = decodeStreamToken(tk);
-      if (token && token.e > Date.now()) {
+      if (token?.sc && token.e > Date.now()) {
+        const buf = await getSoundCloudBuffer(token.sc, token.ci as string, token.k as ScKind);
+        if (buf) {
+          sendBufferSlice(res, buf, token.m || 'audio/mp4', clientRange, 'private, max-age=3600');
+          return;
+        }
+        // SoundCloud source gone: fall through and re-resolve below
+      } else if (token?.u && token.e > Date.now()) {
         try {
           const bytes = await fetchUpstreamBytes(
-            { url: token.u, userAgent: token.ua, referer: token.r, maxChunkBytes: token.c, contentLength: token.l },
+            { url: token.u as string, userAgent: token.ua, referer: token.r, maxChunkBytes: token.c, contentLength: token.l },
             clientRange
           );
           sendBytes(res, bytes, bytes.contentType || token.m || 'audio/mp4', 'private, max-age=3600');
@@ -1754,7 +1824,7 @@ export default async function handler(req: any, res: any) {
         sendJson(res, 200, { ok: true, src: fmt.url, direct: true, mimeType: fmt.mimeType }, 'public, max-age=900, s-maxage=3600, stale-while-revalidate=600');
         return;
       }
-      const token = fmt.buffer ? null : tokenFromFormat(fmt, artist, title, durationSec);
+      const token = fmt.buffer && !fmt.scRef ? null : tokenFromFormat(fmt, artist, title, durationSec);
       const legacy = `/api/stream?${new URLSearchParams({ q: rawQuery, artist, title, ...(durationSec ? { duration: String(durationSec) } : {}) }).toString()}`;
       sendJson(
         res,
