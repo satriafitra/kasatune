@@ -78,13 +78,19 @@ async function getSoundCloudClientId(): Promise<string | null> {
     const scripts = [
       ...scPage.matchAll(/https:\/\/a-v2\.sndcdn\.com\/assets\/[^"']+\.js/g),
     ].map((m) => m[0]);
-    for (const sUrl of scripts.slice(-6)) {
-      const js = await fetch(sUrl).then((r) => r.text());
-      const m = js.match(/client_id:"([a-zA-Z0-9]{20,40})"/);
-      if (m) {
-        cachedScClientId = { id: m[1], expires: now + 60 * 60 * 1000 };
-        return m[1];
-      }
+    // Fetch the candidate bundles in parallel (cold starts used to walk them one by one)
+    const found = await Promise.all(
+      scripts.slice(-6).map((sUrl) =>
+        fetch(sUrl, { signal: AbortSignal.timeout(4000) })
+          .then((r) => r.text())
+          .then((js) => js.match(/client_id:"([a-zA-Z0-9]{20,40})"/)?.[1] || null)
+          .catch(() => null)
+      )
+    );
+    const id = found.find(Boolean); // same pick order as before
+    if (id) {
+      cachedScClientId = { id, expires: now + 60 * 60 * 1000 };
+      return id;
     }
   } catch {}
   return null;
@@ -1187,7 +1193,8 @@ async function resolveAudioFormat(
   title: string,
   rawQuery: string,
   durationSec: number,
-  diag?: string[]
+  diag?: string[],
+  skipSoundCloud = false
 ): Promise<Omit<CachedFormat, 'expires'> | null> {
   if (videoId) {
     // Run VisionOS / ANDROID / IOS / Embedded-VM concurrently so AWS IP blocks fail fast in <=3.5s
@@ -1211,7 +1218,7 @@ async function resolveAudioFormat(
   }
 
   // Tier 4: SoundCloud Strict Artist+Title Non-DRM HLS/Progressive Fallback
-  const scResult = await resolveViaSoundCloud(artist, title, rawQuery, durationSec);
+  const scResult = skipSoundCloud ? null : await resolveViaSoundCloud(artist, title, rawQuery, durationSec);
   if (scResult) {
     // If SoundCloud fMP4 exceeds single-response 4MB cap, check if Archive.org has a direct single-hop MP3 first
     if (scResult.buffer && scResult.buffer.length > DEFAULT_MAX_CHUNK_BYTES) {
@@ -1572,6 +1579,12 @@ type ResolveOutcome =
 
 const inFlightResolves = new Map<string, Promise<ResolveOutcome>>();
 
+// On Vercel YouTube refuses datacenter IPs, so SoundCloud goes first there.
+// Override with STREAM_PREFER_SOUNDCLOUD=1 / 0.
+const PREFER_SOUNDCLOUD = process.env.STREAM_PREFER_SOUNDCLOUD
+  ? process.env.STREAM_PREFER_SOUNDCLOUD === '1'
+  : Boolean(process.env.VERCEL);
+
 function makeCacheKey(p: ResolveParams): string {
   return p.id
     ? `v4:id:${p.id}`
@@ -1590,7 +1603,26 @@ async function resolveTrack(p: ResolveParams, cacheKey: string): Promise<Resolve
   const pending = inFlightResolves.get(cacheKey);
   if (pending) return pending;
 
+  const remember = (resolved: Omit<CachedFormat, 'expires'>): ResolveOutcome => {
+    const format: CachedFormat = { ...resolved, expires: Date.now() + 20 * 60 * 1000 };
+    if (urlCache.size >= 80) {
+      const oldestKey = urlCache.keys().next().value;
+      if (oldestKey) urlCache.delete(oldestKey);
+    }
+    urlCache.set(cacheKey, format);
+    return { ok: true, format };
+  };
+
   const job = (async (): Promise<ResolveOutcome> => {
+    // Datacenter IPs (Vercel) are blocked by YouTube: try SoundCloud first and
+    // skip the YouTube search + resolvers that would only time out.
+    let triedSoundCloud = false;
+    if (PREFER_SOUNDCLOUD && !p.id && (p.artist || p.title)) {
+      triedSoundCloud = true;
+      const sc = await resolveViaSoundCloud(p.artist, p.title, p.rawQuery, p.durationSec).catch(() => null);
+      if (sc) return remember(sc);
+    }
+
     // VisionOS-only Ytdl for search & metadata (never triggers worker.js crash on Vercel)
     const y = new Ytdl({ clients: [Client.VisionOS] });
     let videoId = p.id;
@@ -1603,7 +1635,16 @@ async function resolveTrack(p: ResolveParams, cacheKey: string): Promise<Resolve
     }
 
     const diag: string[] = [];
-    const resolved = await resolveAudioFormat(videoId || '', y, p.artist, p.title, p.rawQuery, p.durationSec, diag);
+    const resolved = await resolveAudioFormat(
+      videoId || '',
+      y,
+      p.artist,
+      p.title,
+      p.rawQuery,
+      p.durationSec,
+      diag,
+      triedSoundCloud
+    );
 
     if (!resolved || (!resolved.url && !resolved.buffer)) {
       const body = JSON.stringify({
@@ -1620,13 +1661,7 @@ async function resolveTrack(p: ResolveParams, cacheKey: string): Promise<Resolve
       return { ok: false, body };
     }
 
-    const format: CachedFormat = { ...resolved, expires: Date.now() + 20 * 60 * 1000 };
-    if (urlCache.size >= 80) {
-      const oldestKey = urlCache.keys().next().value;
-      if (oldestKey) urlCache.delete(oldestKey);
-    }
-    urlCache.set(cacheKey, format);
-    return { ok: true, format };
+    return remember(resolved);
   })();
 
   inFlightResolves.set(cacheKey, job);
