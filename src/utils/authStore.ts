@@ -31,6 +31,7 @@ export interface UserAccountDataSnapshot {
   pinnedServers: PinnedServerItem[];
   manualQueue: BackendRadioheadTrack[];
   customPlaylist?: any;
+  playlists?: any[];
   activeAlbum?: string;
   currentAlbumEntity?: PinnedServerItem | null;
   updatedAt: number;
@@ -607,7 +608,8 @@ function snapshotHasData(snap: UserAccountDataSnapshot | null | undefined): bool
   const likedCount = Array.isArray(snap.customPlaylist?.likedTrackIds)
     ? snap.customPlaylist.likedTrackIds.length
     : 0;
-  return snap.pinnedServers.length > 0 || snap.manualQueue.length > 0 || likedCount > 0;
+  const playlistCount = Array.isArray(snap.playlists) ? snap.playlists.length : 0;
+  return snap.pinnedServers.length > 0 || snap.manualQueue.length > 0 || likedCount > 0 || playlistCount > 0;
 }
 
 export function loadAccountDataSnapshot(email: string): UserAccountDataSnapshot | null {
@@ -620,6 +622,7 @@ export function loadAccountDataSnapshot(email: string): UserAccountDataSnapshot 
         pinnedServers: Array.isArray(parsed.pinnedServers) ? parsed.pinnedServers : [],
         manualQueue: Array.isArray(parsed.manualQueue) ? parsed.manualQueue : [],
         customPlaylist: parsed.customPlaylist,
+        playlists: Array.isArray(parsed.playlists) ? parsed.playlists : undefined,
         activeAlbum: parsed.activeAlbum,
         currentAlbumEntity: parsed.currentAlbumEntity,
         updatedAt: Number(parsed.updatedAt) || 0,
@@ -636,6 +639,7 @@ export function saveAccountDataSnapshot(email: string, snapshot: UserAccountData
     pinnedServers: Array.isArray(snapshot.pinnedServers) ? snapshot.pinnedServers : [],
     manualQueue: Array.isArray(snapshot.manualQueue) ? snapshot.manualQueue.slice(0, 100) : [],
     customPlaylist: snapshot.customPlaylist,
+    playlists: Array.isArray(snapshot.playlists) ? snapshot.playlists : undefined,
     activeAlbum: snapshot.activeAlbum,
     currentAlbumEntity: snapshot.currentAlbumEntity,
     updatedAt: Number(snapshot.updatedAt) || Date.now(),
@@ -684,6 +688,7 @@ export async function hydrateAccountDataSnapshot(
               pinnedServers: Array.isArray(d.pinnedServers) ? d.pinnedServers : [],
               manualQueue: Array.isArray(d.manualQueue) ? d.manualQueue : [],
               customPlaylist: d.customPlaylist,
+              playlists: Array.isArray(d.playlists) ? d.playlists : undefined,
               activeAlbum: d.activeAlbum,
               currentAlbumEntity: d.currentAlbumEntity,
               updatedAt: Number(d.updatedAt) || 0,

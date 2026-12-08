@@ -3,7 +3,8 @@
  */
 
 import React from 'react';
-import { Play, Pause, Heart, ListPlus, AlertCircle, Plus, RotateCw } from 'lucide-react';
+import { Play, Pause, Heart, AlertCircle, Plus, RotateCw } from 'lucide-react';
+import { TrackMenu } from './TrackMenu';
 import type { BackendRadioheadTrack } from '../api/backend';
 import { isSameTrack, isValidImageUrl } from '../api/liveSearch';
 import type { PinnedServerItem } from './AddAlbumModal';
@@ -61,7 +62,6 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
   onRefresh,
   isLikedTrack,
   onToggleLikeTrack,
-  onAddToQueue,
 }) => {
   const now = new Date();
   const year = data?.year || now.getFullYear();
@@ -147,7 +147,10 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
             </div>
 
             {pinnedServers.length > 0 ? (
-              <div className="flex items-start gap-4 sm:gap-6 overflow-x-auto -mx-1 px-1 pt-1 pb-3 custom-scrollbar">
+              <div
+                // padding gives the hover ring + lift room so overflow-x never clips it
+                className="flex items-start gap-4 sm:gap-6 overflow-x-auto -mx-3 px-3 -mt-3 pt-3 pb-5 custom-scrollbar"
+              >
                 {pinnedServers.map((srv) => (
                   <button
                     key={srv.id}
@@ -291,11 +294,11 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                   {recommendations.slice(0, 5).map((t) => {
                     const isActive = isSameTrack(t, activeTrack);
                     return (
+                      <div key={t.id} className="k-card group relative">
                       <button
-                        key={t.id}
                         type="button"
                         onClick={() => handlePlayItem(t, recommendations)}
-                        className="k-card group text-left flex flex-col gap-3"
+                        className="w-full text-left flex flex-col gap-3"
                         aria-label={`${isActive && isPlaying ? 'Jeda' : 'Putar'} ${t.title} oleh ${t.artist}`}
                       >
                         <div className="k-card-art relative aspect-square w-full rounded-2xl overflow-hidden bg-[#101015]">
@@ -326,6 +329,10 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                           <p className="text-xs text-[#8E8E93] leading-snug break-words">{t.artist}</p>
                         </div>
                       </button>
+                      <div className="k-card-menu absolute top-2 right-2">
+                        <TrackMenu track={t} size="sm" alwaysVisible />
+                      </div>
+                      </div>
                     );
                   })}
                 </div>
@@ -418,17 +425,6 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                         </div>
 
                         <div className="k-row-actions flex items-center gap-0.5 flex-shrink-0">
-                          {onAddToQueue && (
-                            <button
-                              type="button"
-                              onClick={() => onAddToQueue(t)}
-                              className="k-reveal k-press k-icon-btn w-9 h-9 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-[#FAFAFA]"
-                              title="Tambah ke antrian"
-                              aria-label={`Tambah ${t.title} ke antrian`}
-                            >
-                              <ListPlus className="w-4 h-4" aria-hidden="true" />
-                            </button>
-                          )}
                           <button
                             type="button"
                             onClick={() => onToggleLikeTrack?.(t)}
@@ -441,9 +437,10 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                           >
                             <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#FF6B35]' : ''}`} aria-hidden="true" />
                           </button>
-                          <span className="text-xs tabular-nums text-[#8E8E93] min-w-[40px] text-right pr-2">
+                          <span className="hidden sm:inline text-xs tabular-nums text-[#8E8E93] min-w-[40px] text-right pr-1">
                             {formatDuration(t.durationMs)}
                           </span>
+                          <TrackMenu track={t} />
                         </div>
                       </li>
                     );

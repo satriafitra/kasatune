@@ -522,6 +522,7 @@ export default async function handler(req: any, res: any) {
             pinnedServers: Array.isArray(snapshot.pinnedServers) ? snapshot.pinnedServers : [],
             manualQueue: Array.isArray(snapshot.manualQueue) ? snapshot.manualQueue.slice(0, 100) : [],
             customPlaylist: snapshot.customPlaylist || existing?.customPlaylist,
+            playlists: Array.isArray(snapshot.playlists) ? snapshot.playlists.slice(0, 100) : existing?.playlists,
             activeAlbum: snapshot.activeAlbum || existing?.activeAlbum,
             currentAlbumEntity:
               snapshot.currentAlbumEntity !== undefined

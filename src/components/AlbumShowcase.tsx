@@ -14,13 +14,17 @@ import {
   Heart,
   Pencil,
   Shuffle,
-  ListPlus,
   X,
+  Trash2,
+  Check,
 } from 'lucide-react';
 import type { BackendRadioheadTrack } from '../api/backend';
 import type { AlbumColors } from '../hooks/useAlbumColor';
 import type { AlbumFilterType } from './DiscordServerRail';
 import type { CustomPlaylistData } from '../hooks/useCustomPlaylist';
+import type { UserPlaylist } from '../hooks/usePlaylists';
+import { TrackMenu } from './TrackMenu';
+import { PlaylistCover } from './PlaylistsHub';
 import { CATALOG_ALBUMS, type PinnedServerItem } from './AddAlbumModal';
 import {
   fetchArtistPortraitPhoto,
@@ -56,6 +60,9 @@ interface AlbumShowcaseProps {
   onSelectArtist?: (artist: PinnedServerItem) => void;
   onTogglePinArtist?: (artist: PinnedServerItem) => void;
   onOpenAddArtist?: () => void;
+  playlist?: UserPlaylist | null;
+  onRenamePlaylist?: (id: string, name: string) => void;
+  onDeletePlaylist?: (id: string) => void;
 }
 
 export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
@@ -73,15 +80,26 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
   onOpenEditModal,
   isLikedTrack,
   onToggleLikeTrack,
-  onAddToQueue,
   onToggleShuffle,
   isShuffle = false,
   pinnedServers = [],
   onSelectArtist,
   onTogglePinArtist,
   onOpenAddArtist,
+  playlist = null,
+  onRenamePlaylist,
+  onDeletePlaylist,
 }) => {
   const [isFollowing, setIsFollowing] = useState(false);
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const isPlaylist = Boolean(playlist);
+
+  useEffect(() => {
+    setIsRenaming(false);
+    setConfirmDelete(false);
+  }, [playlist?.id]);
 
   const isArtistsHub = activeAlbum === 'artists';
   const isFavorites = activeAlbum === 'favorites';
@@ -89,6 +107,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
 
   const isArtistView =
     !isArtistsHub &&
+    !isPlaylist &&
     !isFavorites &&
     !isFriend &&
     (albumEntity?.type === 'artist' ||
@@ -347,7 +366,63 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
         )}
 
         {/* 1b. Non-Artist Stage Header (Favorites / Album / Live Sync) */}
-        {!isArtistView && (isFavorites ? (
+        {/* 1a. User playlist header */}
+        {isPlaylist && playlist && (
+          <div className="flex flex-row items-center sm:items-end gap-5 sm:gap-7 pt-2">
+            <PlaylistCover playlist={playlist} className="w-24 h-24 sm:w-36 sm:h-36 rounded-2xl flex-shrink-0 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.7)]" />
+            <div className="flex flex-col gap-1 text-left min-w-0 flex-1">
+              <span className="text-xs font-medium text-[#FF6B35]">Playlist</span>
+              {isRenaming && onRenamePlaylist ? (
+                <form
+                  className="flex items-center gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (renameDraft.trim()) onRenamePlaylist(playlist.id, renameDraft);
+                    setIsRenaming(false);
+                  }}
+                >
+                  <input
+                    autoFocus
+                    value={renameDraft}
+                    onChange={(e) => setRenameDraft(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Escape' && setIsRenaming(false)}
+                    maxLength={80}
+                    aria-label="Nama playlist"
+                    className="min-w-0 flex-1 max-w-lg h-12 px-3 rounded-xl bg-white/[0.04] border border-white/[0.08] focus:border-[#FF6B35] outline-none text-xl sm:text-3xl font-bold text-[#FAFAFA] tracking-tight"
+                  />
+                  <button
+                    type="submit"
+                    className="k-press w-11 h-11 rounded-full bg-[#FF6B35] text-[#050507] flex items-center justify-center flex-shrink-0"
+                    aria-label="Simpan nama playlist"
+                  >
+                    <Check className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
+                  </button>
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRenameDraft(playlist.name);
+                    setIsRenaming(true);
+                  }}
+                  className="group/title flex items-center gap-2.5 text-left min-w-0"
+                  title="Ganti nama playlist"
+                >
+                  <h1 className="text-2xl sm:text-4xl font-bold text-[#FAFAFA] tracking-tight leading-tight break-words">
+                    {playlist.name}
+                  </h1>
+                  <Pencil
+                    className="w-4 h-4 text-[#8E8E93] opacity-0 -translate-x-1 group-hover/title:opacity-100 group-hover/title:translate-x-0 group-focus-visible/title:opacity-100 transition-all duration-200 flex-shrink-0"
+                    aria-hidden="true"
+                  />
+                </button>
+              )}
+              <p className="text-xs sm:text-sm text-[#8E8E93] tabular-nums">{playlist.tracks.length} lagu</p>
+            </div>
+          </div>
+        )}
+
+        {!isArtistView && !isPlaylist && (isFavorites ? (
           <div className="flex flex-row items-center sm:items-end gap-5 sm:gap-7 pt-2">
             <div className="group w-24 h-24 sm:w-36 sm:h-36 rounded-2xl overflow-hidden bg-[#101015] flex-shrink-0">
               <img
@@ -452,6 +527,37 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
             </button>
           )}
 
+          {isPlaylist && playlist && onDeletePlaylist && (
+            confirmDelete ? (
+              <div className="k-page-in flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onDeletePlaylist(playlist.id)}
+                  className="k-press h-11 px-4 rounded-full bg-[#E5484D] hover:bg-[#F2555A] text-white text-xs font-semibold"
+                >
+                  Hapus playlist
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(false)}
+                  className="k-press h-11 px-4 rounded-full border border-white/[0.08] text-xs font-medium text-[#8E8E93] hover:text-[#FAFAFA]"
+                >
+                  Batal
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="k-press k-icon-btn w-11 h-11 rounded-full border border-white/[0.08] flex items-center justify-center text-[#8E8E93] hover:text-[#E5484D]"
+                title="Hapus playlist"
+                aria-label={`Hapus playlist ${playlist.name}`}
+              >
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
+              </button>
+            )
+          )}
+
           {isFavorites && onOpenEditModal && (
             <button
               type="button"
@@ -477,7 +583,14 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
             )}
           </div>
 
-          {isFavorites && tracks.length === 0 ? (
+          {isPlaylist && tracks.length === 0 ? (
+            <div className="py-16 text-center space-y-1.5">
+              <p className="text-sm font-semibold text-[#FAFAFA]">Playlist ini masih kosong</p>
+              <p className="text-xs text-[#8E8E93]">
+                Tekan <span className="font-semibold text-[#FAFAFA]">⋯</span> di lagu mana saja, lalu pilih Tambah ke playlist.
+              </p>
+            </div>
+          ) : isFavorites && tracks.length === 0 ? (
             <div className="py-16 text-center space-y-1.5">
               <p className="text-sm font-semibold text-[#FAFAFA]">Belum Ada Lagu Favorit</p>
               <p className="text-xs text-[#8E8E93]">
@@ -551,17 +664,6 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                     </span>
 
                     <div className="k-row-actions flex items-center gap-0.5 flex-shrink-0">
-                      {onAddToQueue && (
-                        <button
-                          type="button"
-                          onClick={() => onAddToQueue(t)}
-                          className="k-reveal k-press k-icon-btn w-9 h-9 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-[#FAFAFA]"
-                          title="Tambah ke antrian"
-                          aria-label={`Tambah ${t.title} ke antrian`}
-                        >
-                          <ListPlus className="w-4 h-4" aria-hidden="true" />
-                        </button>
-                      )}
                       <button
                         type="button"
                         onClick={() => onToggleLikeTrack?.(t)}
@@ -573,7 +675,8 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                       >
                         <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#FF6B35]' : ''}`} aria-hidden="true" />
                       </button>
-                      <span className="text-xs tabular-nums text-[#8E8E93] min-w-[40px] text-right pr-2">{formatDuration(t.durationMs)}</span>
+                      <span className="hidden sm:inline text-xs tabular-nums text-[#8E8E93] min-w-[40px] text-right pr-1">{formatDuration(t.durationMs)}</span>
+                      <TrackMenu track={t} playlistId={playlist?.id} />
                     </div>
                   </li>
                 );

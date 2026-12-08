@@ -43,6 +43,9 @@ import { useAlbumColor } from './hooks/useAlbumColor';
 import { useAudioEngine } from './hooks/useAudioEngine';
 import { useFriendSpotify, type FriendTrack } from './hooks/useFriendSpotify';
 import { useCustomPlaylist } from './hooks/useCustomPlaylist';
+import { usePlaylists, PLAYLIST_SECTION_PREFIX, playlistIdFromSection } from './hooks/usePlaylists';
+import { TrackActionsContext, PlaylistThumb, type TrackActions } from './components/TrackMenu';
+import { PlaylistsHub } from './components/PlaylistsHub';
 import { EditPlaylistModal } from './components/EditPlaylistModal';
 import type { BackendRadioheadTrack } from './api/backend';
 import { searchLiveMusic, fetchAlbumTracks, fetchArtistTracks, buildStreamUrl, searchLiveArtists, isValidImageUrl, isSameTrack, fetchHomeDiscovery } from './api/liveSearch';
@@ -57,6 +60,18 @@ import {
 
 function trackDurationSec(track: BackendRadioheadTrack): number {
   return track.durationMs > 0 ? track.durationMs / 1000 : 0;
+}
+
+// Sections that are not an artist/album: never fetch "artist tracks" for them
+function isCollectionSection(section: string): boolean {
+  return (
+    section === 'home' ||
+    section === 'friend' ||
+    section === 'favorites' ||
+    section === 'artists' ||
+    section === 'playlists' ||
+    section.startsWith(PLAYLIST_SECTION_PREFIX)
+  );
 }
 
 function resolvePlayableUrl(track: BackendRadioheadTrack): string {
@@ -357,6 +372,7 @@ const AuthenticatedApp: React.FC<{
     window.history.replaceState(null, '', '/');
     setPage('app');
   }, []);
+  const leaveSettingsRef = useRef(leaveSettings);
 
   const [isFriendSyncConnected, setIsFriendSyncConnected] = useState<boolean>(false);
 
@@ -409,6 +425,20 @@ const AuthenticatedApp: React.FC<{
     [rawToggleLike]
   );
 
+  // 2.2 User playlists (separate from Favorites)
+  const markUserMutation = useCallback(() => {
+    didUserMutateRef.current = true;
+  }, []);
+  const {
+    playlists,
+    createPlaylist,
+    renamePlaylist,
+    deletePlaylist,
+    addTrack: addTrackToPlaylist,
+    removeTrack: removeTrackFromPlaylist,
+    hydratePlaylists,
+  } = usePlaylists(authUser.email, markUserMutation);
+
   const updatePlaylist = useCallback(
     (updates: { name: string; description?: string; coverUrl?: string }) => {
       didUserMutateRef.current = true;
@@ -439,6 +469,9 @@ const AuthenticatedApp: React.FC<{
               return vault.manualQueue;
             });
           }
+          if (Array.isArray(vault.playlists) && vault.playlists.length > 0) {
+            hydratePlaylists(vault.playlists);
+          }
           if (vault.customPlaylist && Array.isArray(vault.customPlaylist.likedTrackIds)) {
             const localLikedCount = customPlaylist.likedTrackIds.length;
             const vaultLikedCount = vault.customPlaylist.likedTrackIds.length;
@@ -468,11 +501,12 @@ const AuthenticatedApp: React.FC<{
       pinnedServers,
       manualQueue: manualQueue.slice(0, 100),
       customPlaylist,
+      playlists,
       activeAlbum,
       currentAlbumEntity,
       updatedAt: Date.now(),
     });
-  }, [authUser.email, pinnedServers, manualQueue, customPlaylist, activeAlbum, currentAlbumEntity, kPinned, kQueue]);
+  }, [authUser.email, pinnedServers, manualQueue, customPlaylist, playlists, activeAlbum, currentAlbumEntity, kPinned, kQueue]);
 
   // Flush account snapshot right before logging out so relogin always restores everything
   const flushAndLogout = useCallback(() => {
@@ -482,12 +516,13 @@ const AuthenticatedApp: React.FC<{
       pinnedServers,
       manualQueue: manualQueue.slice(0, 100),
       customPlaylist,
+      playlists,
       activeAlbum,
       currentAlbumEntity,
       updatedAt: Date.now(),
     });
     onAccountLogout();
-  }, [authUser.email, pinnedServers, manualQueue, customPlaylist, activeAlbum, currentAlbumEntity, kPinned, kQueue, onAccountLogout]);
+  }, [authUser.email, pinnedServers, manualQueue, customPlaylist, playlists, activeAlbum, currentAlbumEntity, kPinned, kQueue, onAccountLogout]);
 
   // 3. Dynamic Color Extraction from Album Art via ColorThief
   const albumColors = useAlbumColor(activeTrack.coverUrl);
@@ -793,16 +828,21 @@ const AuthenticatedApp: React.FC<{
     if (activeAlbum === 'favorites') {
       return likedTracks;
     }
+    const openPlaylistId = playlistIdFromSection(activeAlbum);
+    if (openPlaylistId) {
+      return playlists.find((p) => p.id === openPlaylistId)?.tracks || [];
+    }
+    if (activeAlbum === 'playlists' || activeAlbum === 'artists') return [];
     if (onlineAlbumTracks[activeAlbum] && onlineAlbumTracks[activeAlbum].length > 0) {
       return onlineAlbumTracks[activeAlbum];
     }
 
     return tracks.filter((t) => matchesAlbumFilter(t, activeAlbum, likedTrackIds));
-  }, [tracks, activeAlbum, likedTracks, likedTrackIds, onlineAlbumTracks, homePlaybackList, homeDiscovery]);
+  }, [tracks, activeAlbum, likedTracks, likedTrackIds, onlineAlbumTracks, homePlaybackList, homeDiscovery, playlists]);
 
   // Auto-fetch artist / album popular tracks on refresh or category load
   useEffect(() => {
-    if (!activeAlbum || activeAlbum === 'home' || activeAlbum === 'friend' || activeAlbum === 'favorites') return;
+    if (!activeAlbum || isCollectionSection(activeAlbum)) return;
     if (onlineAlbumTracks[activeAlbum] && onlineAlbumTracks[activeAlbum].length > 0) return;
 
     let isSubscribed = true;
@@ -952,16 +992,9 @@ const AuthenticatedApp: React.FC<{
         return;
       }
 
-      if (album === 'favorites') {
-        if (likedTracks.length > 0) {
-          const firstLiked = likedTracks[0];
-          selectTrack(firstLiked);
-          try {
-            localStorage.setItem(kSavedTrackId, firstLiked.id);
-            localStorage.setItem(kSavedTrack, JSON.stringify(firstLiked));
-          } catch {}
-          loadTrackAudio(firstLiked, true);
-        }
+      // Opening a collection (favorites, playlists, artist, album) never starts
+      // playback by itself: the listener picks which song to play.
+      if (album === 'favorites' || album === 'playlists' || album.startsWith('playlist-')) {
         return;
       } else if (album === 'friend') {
         setIsFriendSyncConnected(true);
@@ -1004,32 +1037,10 @@ const AuthenticatedApp: React.FC<{
             repairServerImage(album, fetchedSongs[0].coverUrl);
           }
         }
-
-        if (fetchedSongs.length > 0) {
-          const first = fetchedSongs[0];
-          selectTrack(first);
-          try {
-            localStorage.setItem(kSavedTrackId, first.id);
-            localStorage.setItem(kSavedTrack, JSON.stringify(first));
-          } catch {}
-          loadTrackAudio(first, true);
-        }
-      } else {
-        const matchedTrack =
-          tracks.find((t) => matchesAlbumFilter(t, album, likedTrackIds)) ||
-          tracks.find((t) => t.id === 'rh-creep') ||
-          tracks[0];
-        if (matchedTrack) {
-          selectTrack(matchedTrack);
-          try {
-            localStorage.setItem(kSavedTrackId, matchedTrack.id);
-            localStorage.setItem(kSavedTrack, JSON.stringify(matchedTrack));
-          } catch {}
-          loadTrackAudio(matchedTrack, true);
-        }
       }
+      // Built-in catalog artists/albums only show their songs as well (no autoplay)
     },
-    [tracks, selectTrack, loadTrack, friendPlayback, friendLiveProgressMs, seekToSeconds, play, resolveTargetTrack, likedTracks, likedTrackIds, onlineAlbumTracks]
+    [tracks, selectTrack, loadTrack, friendPlayback, friendLiveProgressMs, seekToSeconds, play, resolveTargetTrack, onlineAlbumTracks]
   );
 
   // Toggle Live Sync connection state and start immediate playback at friend's current playtime
@@ -1506,6 +1517,58 @@ const AuthenticatedApp: React.FC<{
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [togglePlay, handleNextTrack, handlePrevTrack]);
 
+  const openPlaylist = useCallback(
+    (id: string) => {
+      leaveSettingsRef.current();
+      handleSelectAlbum(`${PLAYLIST_SECTION_PREFIX}${id}`);
+      setMobileView('player');
+    },
+    [handleSelectAlbum]
+  );
+
+  const trackActions = useMemo<TrackActions>(
+    () => ({
+      playlists,
+      addToPlaylist: (playlistId, track) => {
+        addTrackToPlaylist(playlistId, track);
+        const name = playlists.find((p) => p.id === playlistId)?.name || 'playlist';
+        showQueueFeedback(`Ditambahkan ke ${name}`);
+      },
+      removeFromPlaylist: (playlistId, track) => {
+        removeTrackFromPlaylist(playlistId, track.id);
+        const name = playlists.find((p) => p.id === playlistId)?.name || 'playlist';
+        showQueueFeedback(`Dihapus dari ${name}`);
+      },
+      createPlaylist: (name, firstTrack) => {
+        const id = createPlaylist(name, firstTrack);
+        showQueueFeedback(firstTrack ? `Playlist "${name.trim()}" dibuat dengan 1 lagu` : `Playlist "${name.trim()}" dibuat`);
+        return id;
+      },
+      isLiked,
+      toggleLike: (track) => {
+        const wasLiked = isLiked(track.id);
+        toggleLike(track);
+        showQueueFeedback(wasLiked ? 'Dihapus dari Favorit' : 'Disimpan ke Favorit');
+      },
+      addToQueue: handleAddToQueue,
+      openArtist: (artistName, track) => {
+        leaveSettingsRef.current();
+        handleOpenArtistPage(artistName, track);
+      },
+    }),
+    [playlists, addTrackToPlaylist, removeTrackFromPlaylist, createPlaylist, isLiked, toggleLike, handleAddToQueue, handleOpenArtistPage, showQueueFeedback]
+  );
+
+  const openPlaylistId = playlistIdFromSection(activeAlbum);
+  const openPlaylistData = openPlaylistId ? playlists.find((p) => p.id === openPlaylistId) || null : null;
+
+  // A deleted (or unknown) playlist falls back to the playlist overview
+  useEffect(() => {
+    if (openPlaylistId && !openPlaylistData) {
+      setActiveAlbum('playlists');
+    }
+  }, [openPlaylistId, openPlaylistData]);
+
   const handleSeekFromLyrics = (timeMs: number) => {
     seekToSeconds(timeMs / 1000);
   };
@@ -1521,6 +1584,7 @@ const AuthenticatedApp: React.FC<{
     : (activeTrack.durationMs > 0 ? activeTrack.durationMs : (audioDurationSec > 0 ? audioDurationSec * 1000 : 238000));
 
   return (
+    <TrackActionsContext.Provider value={trackActions}>
     <div className="relative h-[100dvh] w-full kasatune-unified-canvas text-[#FAFAFA] flex flex-col overflow-hidden font-sans select-none">
       {/* Subtle Film-Grain Noise Texture across the Unified Canvas & Ambient Glows */}
       <div className="fixed inset-0 kasatune-grain pointer-events-none z-0" aria-hidden="true" />
@@ -1544,6 +1608,7 @@ const AuthenticatedApp: React.FC<{
         onOpenSettings={openSettings}
         likedCount={likedTrackIds.length}
         pinnedCount={pinnedServers.length}
+        playlistCount={playlists.length}
         tracks={tracks}
         liveTracks={liveTracks}
         isLoadingLive={isLoadingLive}
@@ -1660,6 +1725,56 @@ const AuthenticatedApp: React.FC<{
                   </p>
                 </div>
               </button>
+            </div>
+
+            {/* Playlists */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold text-[#8E8E93]">Playlist ({playlists.length})</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleSelectAlbum('playlists');
+                    setMobileView('player');
+                  }}
+                  className="text-xs font-medium text-[#FF6B35] h-8 px-2"
+                >
+                  Lihat semua
+                </button>
+              </div>
+              {playlists.length === 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleSelectAlbum('playlists');
+                    setMobileView('player');
+                  }}
+                  className="w-full p-3.5 rounded-2xl bg-white/[0.03] border border-white/[0.06] text-left text-xs text-[#8E8E93]"
+                >
+                  Belum ada playlist. Ketuk untuk membuat.
+                </button>
+              ) : (
+                <div className="space-y-1.5">
+                  {playlists.slice(0, 6).map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => openPlaylist(p.id)}
+                      className={`w-full px-3 py-2 rounded-2xl border flex items-center gap-3 text-left ${
+                        activeAlbum === `${PLAYLIST_SECTION_PREFIX}${p.id}`
+                          ? 'bg-white/[0.08] border-[#FF6B35]/50'
+                          : 'bg-white/[0.03] border-white/[0.06]'
+                      }`}
+                    >
+                      <PlaylistThumb playlist={p} size={44} />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-[#FAFAFA] truncate">{p.name}</p>
+                        <p className="text-xs text-[#8E8E93]">{p.tracks.length} lagu</p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Pinned Artists Section */}
@@ -1814,6 +1929,17 @@ const AuthenticatedApp: React.FC<{
               onLogout={() => setIsLogoutConfirmOpen(true)}
               onBack={closeSettings}
             />
+          ) : activeAlbum === 'playlists' ? (
+            <PlaylistsHub
+              playlists={playlists}
+              likedCount={likedTrackIds.length}
+              onOpenPlaylist={openPlaylist}
+              onOpenFavorites={() => {
+                handleSelectAlbum('favorites');
+                setMobileView('player');
+              }}
+              onCreatePlaylist={(name) => trackActions.createPlaylist(name)}
+            />
           ) : activeAlbum === 'home' ? (
             <HomeFeed
               data={homeDiscovery}
@@ -1890,6 +2016,14 @@ const AuthenticatedApp: React.FC<{
               onSelectArtist={(srv) => handleSelectAlbum(srv.id as AlbumFilterType, srv)}
               onTogglePinArtist={handleTogglePinServer}
               onOpenAddArtist={() => setIsAddArtistModalOpen(true)}
+              playlist={openPlaylistData}
+              onRenamePlaylist={renamePlaylist}
+              onDeletePlaylist={(id) => {
+                const name = playlists.find((p) => p.id === id)?.name;
+                deletePlaylist(id);
+                handleSelectAlbum('playlists');
+                if (name) showQueueFeedback(`Playlist "${name}" dihapus`);
+              }}
             />
           )}
         </div>
@@ -2169,6 +2303,7 @@ const AuthenticatedApp: React.FC<{
         </div>
       )}
     </div>
+    </TrackActionsContext.Provider>
   );
 };
 

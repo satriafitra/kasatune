@@ -7,6 +7,7 @@
 import React from 'react';
 import { Trash2, X, ChevronUp, ChevronDown } from 'lucide-react';
 import type { BackendRadioheadTrack } from '../api/backend';
+import { TrackMenu } from './TrackMenu';
 
 interface QueuePanelProps {
   activeTrack: BackendRadioheadTrack;
@@ -181,6 +182,7 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
                       >
                         <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
+                      <TrackMenu track={item} size="sm" alwaysVisible />
                       <button
                         type="button"
                         onClick={() => onRemoveQueuedTrack(idx)}
@@ -206,11 +208,11 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
 
             <div className="divide-y divide-white/[0.04]">
               {upcomingTracks.slice(0, 15).map((item, idx) => (
+                <div key={`${item.id}-up-${idx}`} className="flex items-center gap-1 rounded-xl hover:bg-white/[0.04] transition-colors">
                 <button
-                  key={`${item.id}-up-${idx}`}
                   type="button"
                   onClick={() => onSelectUpcomingTrack(item)}
-                  className="group w-full text-left py-2 px-1 rounded-xl hover:bg-white/[0.04] flex items-center justify-between gap-2.5 transition-colors"
+                  className="group flex-1 min-w-0 text-left py-2 px-1 flex items-center justify-between gap-2.5"
                 >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <span className="text-[11px] font-mono tabular-nums text-[#8E8E93] w-4 text-center flex-shrink-0">
@@ -242,6 +244,8 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
                     {formatDuration(item.durationMs)}
                   </span>
                 </button>
+                <TrackMenu track={item} size="sm" alwaysVisible />
+                </div>
               ))}
             </div>
           </div>

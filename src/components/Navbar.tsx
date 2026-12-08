@@ -4,7 +4,8 @@
  */
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { Search, Settings, X, Heart, Loader2, ListPlus, LogOut } from 'lucide-react';
+import { Search, Settings, X, Heart, Loader2, LogOut } from 'lucide-react';
+import { TrackMenu } from './TrackMenu';
 import { KasatuneLogoIcon } from './KasatuneLogo';
 import type { BackendRadioheadTrack } from '../api/backend';
 import type { AuthUser } from '../utils/authStore';
@@ -22,6 +23,7 @@ interface NavbarProps {
   onOpenSettings?: () => void;
   likedCount?: number;
   pinnedCount?: number;
+  playlistCount?: number;
   tracks?: BackendRadioheadTrack[];
   liveTracks?: BackendRadioheadTrack[];
   isLoadingLive?: boolean;
@@ -46,6 +48,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenSettings,
   likedCount = 0,
   pinnedCount = 0,
+  playlistCount = 0,
   tracks = [],
   liveTracks = [],
   isLoadingLive = false,
@@ -53,7 +56,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   activeTrackId,
   isLikedTrack,
   onToggleLikeTrack,
-  onAddToQueue,
   authUser,
   onAccountLogout,
   onGoHome,
@@ -69,6 +71,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as Node;
+      // Clicks inside a song's "⋯" menu (rendered in a portal) keep the results open
+      if (target instanceof Element && target.closest('.k-menu')) return;
       if (
         searchContainerRef.current &&
         !searchContainerRef.current.contains(target) &&
@@ -141,8 +145,11 @@ export const Navbar: React.FC<NavbarProps> = ({
     setIsMobileSearchOpen(false);
   };
 
+  const isPlaylistsActive =
+    !isSettingsActive && (activeSection === 'playlists' || activeSection.startsWith('playlist-'));
   const isArtistsActive =
     !isSettingsActive &&
+    !isPlaylistsActive &&
     (activeSection === 'artists' ||
       (activeSection !== 'home' && activeSection !== 'favorites' && activeSection !== 'friend'));
 
@@ -152,6 +159,11 @@ export const Navbar: React.FC<NavbarProps> = ({
       label: likedCount > 0 ? `Favorit ${likedCount}` : 'Favorit',
       current: !isSettingsActive && activeSection === 'favorites',
       onClick: () => onSelectSection('favorites'),
+    },
+    {
+      label: playlistCount > 0 ? `Playlist ${playlistCount}` : 'Playlist',
+      current: isPlaylistsActive,
+      onClick: () => onSelectSection('playlists'),
     },
     {
       label: pinnedCount > 0 ? `Artis ${pinnedCount}` : 'Artis',
@@ -298,17 +310,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                         </button>
 
                         <div className="flex items-center gap-1 flex-shrink-0">
-                          {onAddToQueue && (
-                            <button
-                              type="button"
-                              onClick={() => onAddToQueue(t)}
-                              className="k-press k-icon-btn w-7 h-7 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-[#FAFAFA]"
-                              title="Tambah ke antrian"
-                              aria-label={`Tambah ${t.title} ke antrian`}
-                            >
-                              <ListPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                            </button>
-                          )}
                           {onToggleLikeTrack && (
                             <button
                               type="button"
@@ -319,6 +320,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                               <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-[#FF6B35]' : ''}`} aria-hidden="true" />
                             </button>
                           )}
+                          <TrackMenu track={t} size="sm" alwaysVisible />
                           <span className="text-[11px] font-mono tabular-nums text-[#8E8E93] min-w-[34px] text-right">
                             {formatDuration(t.durationMs)}
                           </span>
@@ -457,16 +459,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       <p className="text-[11px] text-[#8E8E93] leading-snug break-words mt-0.5">{t.artist}</p>
                     </div>
                   </button>
-                  {onAddToQueue && (
-                    <button
-                      type="button"
-                      onClick={() => onAddToQueue(t)}
-                      className="p-2 rounded-lg text-[#8E8E93]"
-                      aria-label="Tambah ke antrian"
-                    >
-                      <ListPlus className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                  )}
+                  <TrackMenu track={t} alwaysVisible />
                 </div>
               ))}
 
