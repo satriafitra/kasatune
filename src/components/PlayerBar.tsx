@@ -5,7 +5,7 @@
  * Shows a spinner ring around the play button while audio is buffering.
  */
 
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Play,
   Pause,
@@ -23,6 +23,10 @@ import {
 } from 'lucide-react';
 import { formatTime } from '../utils/lrcParser';
 import type { AlbumColors } from '../hooks/useAlbumColor';
+import type { BackendRadioheadTrack } from '../api/backend';
+import { TrackMenu, TrackActionsContext, type TrackActions } from './TrackMenu';
+
+type SheetTab = 'now' | 'lyrics' | 'queue';
 
 interface PlayerBarProps {
   trackTitle: string;
@@ -55,6 +59,11 @@ interface PlayerBarProps {
   onSelectArtist?: (artistName: string) => void;
   isLiked?: boolean;
   onToggleLike?: () => void;
+  /** Current song: powers the "⋯" menu in the mobile player sheet. */
+  track?: BackendRadioheadTrack;
+  /** Mobile sheet tabs (rendered inside the full-screen player). */
+  lyricsSlot?: React.ReactNode;
+  queueSlot?: React.ReactNode;
 }
 
 // ---------------------------------------------------------------------------
@@ -67,7 +76,10 @@ const Scrubber: React.FC<{
   label: string;
   thick?: boolean;
   showTime?: boolean;
-}> = ({ currentSec, durationSec, onSeek, label, thick = false, showTime = true }) => {
+  /** 'light' = white on a dark tinted surface (mobile sheet) */
+  tone?: 'auto' | 'light';
+}> = ({ currentSec, durationSec, onSeek, label, thick = false, showTime = true, tone = 'auto' }) => {
+  const light = tone === 'light';
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [dragRatio, setDragRatio] = useState<number | null>(null);
   const [hoverRatio, setHoverRatio] = useState<number | null>(null);
@@ -123,7 +135,7 @@ const Scrubber: React.FC<{
       }}
     >
       <div
-        className={`relative w-full rounded-full bg-[var(--k-track)] overflow-hidden transition-[height] duration-200 ${
+        className={`relative w-full rounded-full overflow-hidden transition-[height] duration-200 ${light ? 'bg-white/20' : 'bg-[var(--k-track)]'} ${
           thick || dragRatio !== null ? 'h-1.5' : 'h-1 group-hover/scrub:h-1.5'
         }`}
       >
@@ -131,15 +143,15 @@ const Scrubber: React.FC<{
           <div className="absolute inset-y-0 left-0 bg-white/[0.12]" style={{ width: `${hoverRatio * 100}%` }} />
         )}
         <div
-          className="absolute inset-y-0 left-0 rounded-full bg-[var(--k-ink)] group-hover/scrub:bg-[#FF6B35] transition-colors duration-200"
+          className={`absolute inset-y-0 left-0 rounded-full transition-colors duration-200 ${light ? 'bg-white' : 'bg-[var(--k-ink)] group-hover/scrub:bg-[#FF6B35]'}`}
           style={{ width: `${shown * 100}%` }}
         />
       </div>
       <span
         aria-hidden="true"
-        className={`absolute top-1/2 w-3 h-3 -ml-1.5 -mt-1.5 rounded-full bg-[var(--k-ink)] shadow-[0_2px_8px_rgba(0,0,0,0.5)] transition-transform duration-200 ${
-          dragRatio !== null ? 'scale-100' : 'scale-0 group-hover/scrub:scale-100'
-        }`}
+        className={`absolute top-1/2 w-3 h-3 -ml-1.5 -mt-1.5 rounded-full shadow-[0_2px_8px_rgba(0,0,0,0.5)] transition-transform duration-200 ${
+          light ? 'bg-white' : 'bg-[var(--k-ink)]'
+        } ${dragRatio !== null || (light && thick) ? 'scale-100' : 'scale-0 group-hover/scrub:scale-100'}`}
         style={{ left: `${shown * 100}%` }}
       />
       {showTime && tipRatio !== null && durationSec > 0 && (
@@ -163,14 +175,17 @@ const PlayButton: React.FC<{
   isBuffering: boolean;
   onClick: () => void;
   size: 'sm' | 'md' | 'lg';
-}> = ({ isPlaying, isBuffering, onClick, size }) => {
+  tone?: 'auto' | 'light';
+}> = ({ isPlaying, isBuffering, onClick, size, tone = 'auto' }) => {
   const dims = size === 'lg' ? 'w-16 h-16' : size === 'md' ? 'w-10 h-10' : 'w-9 h-9';
   const icon = size === 'lg' ? 'w-7 h-7' : 'w-4 h-4';
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`k-press relative ${dims} rounded-full bg-[var(--k-ink)] text-[var(--k-canvas)] hover:scale-[1.06] flex items-center justify-center flex-shrink-0`}
+      className={`k-press relative ${dims} rounded-full hover:scale-[1.06] flex items-center justify-center flex-shrink-0 ${
+        tone === 'light' ? 'bg-white text-[#111114]' : 'bg-[var(--k-ink)] text-[var(--k-canvas)]'
+      }`}
       aria-label={isPlaying ? 'Jeda' : 'Putar'}
       aria-busy={isBuffering}
     >
@@ -216,7 +231,6 @@ const ToggleIcon: React.FC<{
 export const PlayerBar: React.FC<PlayerBarProps> = ({
   trackTitle,
   artistName,
-  albumName,
   albumImageUrl,
   currentTimeSec,
   durationSec,
@@ -232,6 +246,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
   volume,
   onVolumeChange,
   onSeek,
+  colors,
   showLyrics,
   onToggleLyrics,
   showQueue = false,
@@ -241,8 +256,17 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
   onSelectArtist,
   isLiked = false,
   onToggleLike,
+  track,
+  lyricsSlot,
+  queueSlot,
 }) => {
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
+  const [isSheetClosing, setIsSheetClosing] = useState(false);
+  const [sheetTab, setSheetTab] = useState<SheetTab>('now');
+  const [dragY, setDragY] = useState(0);
+  const dragRef = useRef<{ startY: number; active: boolean; id: number } | null>(null);
+  const afterCloseRef = useRef<(() => void) | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
   const lastVolumeRef = useRef(volume > 0 ? volume : 0.85);
   if (volume > 0) lastVolumeRef.current = volume;
 
@@ -254,6 +278,115 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
   }, [onVolumeChange, volume]);
 
   const VolumeIcon = volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
+
+  // --- Mobile sheet open/close (Back button closes it too) -------------------
+  const finishClose = useCallback(() => {
+    setIsSheetClosing(true);
+    if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = window.setTimeout(() => {
+      setIsMobileSheetOpen(false);
+      setIsSheetClosing(false);
+      setDragY(0);
+    }, 260);
+    const after = afterCloseRef.current;
+    afterCloseRef.current = null;
+    after?.();
+  }, []);
+
+  const openSheet = useCallback((tab: SheetTab = 'now') => {
+    if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+    setSheetTab(tab);
+    setDragY(0);
+    setIsSheetClosing(false);
+    setIsMobileSheetOpen(true);
+    if (!window.history.state?.kasatuneSheet) {
+      window.history.pushState({ ...(window.history.state || {}), kasatuneSheet: true }, '');
+    }
+  }, []);
+
+  /** Close the sheet, then run `after` (e.g. navigate) once history is settled. */
+  const closeSheet = useCallback(
+    (after?: () => void) => {
+      afterCloseRef.current = after || null;
+      if (window.history.state?.kasatuneSheet) {
+        window.history.back(); // popstate below finishes the close
+      } else {
+        finishClose();
+      }
+    },
+    [finishClose]
+  );
+
+  useEffect(() => {
+    if (!isMobileSheetOpen) return;
+    const onPop = () => {
+      if (!window.history.state?.kasatuneSheet) finishClose();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('.k-menu')) closeSheet();
+    };
+    window.addEventListener('popstate', onPop);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isMobileSheetOpen, finishClose, closeSheet]);
+
+  useEffect(() => {
+    // A reload while the sheet was open leaves its history flag behind: drop it
+    if (window.history.state?.kasatuneSheet) {
+      const { kasatuneSheet: _drop, ...rest } = window.history.state;
+      window.history.replaceState(Object.keys(rest).length ? rest : null, '');
+    }
+    return () => {
+      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  // Song menu inside the sheet: "Buka artis" closes the sheet first
+  const baseActions = useContext(TrackActionsContext);
+  const sheetActions = useMemo<TrackActions | null>(
+    () =>
+      baseActions && {
+        ...baseActions,
+        openArtist: baseActions.openArtist
+          ? (name, trk) => closeSheet(() => baseActions.openArtist?.(name, trk))
+          : undefined,
+      },
+    [baseActions, closeSheet]
+  );
+
+  // Drag the sheet header down to dismiss
+  const onHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    dragRef.current = { startY: e.clientY, active: false, id: e.pointerId };
+  };
+  const onHeaderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    const dy = e.clientY - d.startY;
+    if (!d.active) {
+      if (dy < 8) return;
+      d.active = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    setDragY(Math.max(0, dy));
+  };
+  const onHeaderPointerUp = () => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    if (!d?.active) return;
+    if (dragY > 110) closeSheet();
+    else setDragY(0);
+  };
+
+  // Album-tinted surfaces (always dark, so white text stays readable)
+  const [dr, dg, db] = colors.dominantColor || [22, 22, 26];
+  const shade = (k: number, lift = 0) =>
+    `rgb(${Math.round(dr * k + lift)}, ${Math.round(dg * k + lift)}, ${Math.round(db * k + lift)})`;
+  const miniBg = shade(0.42, 10);
+  const sheetBg = `linear-gradient(180deg, ${shade(0.62, 6)} 0%, ${shade(0.3, 8)} 42%, #0A0A0D 100%)`;
 
   const cover = (cls: string, size: number) =>
     albumImageUrl ? (
@@ -270,135 +403,240 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
       />
     ) : null;
 
+  const tabs: Array<{ id: SheetTab; label: string }> = [
+    { id: 'now', label: 'Lagu' },
+    ...(lyricsSlot ? [{ id: 'lyrics' as SheetTab, label: 'Lirik' }] : []),
+    ...(queueSlot ? [{ id: 'queue' as SheetTab, label: 'Antrian' }] : []),
+  ];
+  const activeTab: SheetTab = tabs.some((t) => t.id === sheetTab) ? sheetTab : 'now';
+
   return (
     <>
-      {/* MOBILE: mini player */}
-      <div className="md:hidden fixed left-3 right-3 bottom-[60px] z-40 pointer-events-none">
-        <div className="pointer-events-auto kasatune-glass-dock rounded-2xl overflow-hidden">
-          <div className="px-2.5 py-2 flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => setIsMobileSheetOpen(true)}
-              aria-label={`Buka pemutar untuk ${trackTitle}`}
-              className="flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-lg"
-            >
-              <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 bg-[#101015]">
-                {cover('w-full h-full object-cover', 40)}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-[13px] font-semibold text-[#FAFAFA] truncate leading-tight">{trackTitle}</p>
-                <p className="text-[11px] text-[#8E8E93] truncate leading-tight mt-0.5">{artistName}</p>
-              </div>
-            </button>
-            <div className="flex items-center gap-1 flex-shrink-0">
-              <ToggleIcon label={isLiked ? 'Hapus dari favorit' : 'Simpan ke favorit'} active={isLiked} onClick={onToggleLike} size="w-10 h-10">
-                <Heart className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} aria-hidden="true" />
-              </ToggleIcon>
-              <PlayButton isPlaying={isPlaying} isBuffering={isBuffering} onClick={onTogglePlay} size="md" />
+      {/* MOBILE: mini player (floats above the bottom nav) */}
+      <div
+        className="md:hidden fixed inset-x-2 z-40 bottom-[calc(64px+env(safe-area-inset-bottom))] pointer-events-none"
+        aria-hidden={isMobileSheetOpen}
+      >
+        <div
+          className="kasatune-on-photo pointer-events-auto relative h-14 rounded-[14px] overflow-hidden flex items-center gap-1 pl-1.5 pr-1 shadow-[0_12px_30px_-12px_rgba(0,0,0,0.7)] transition-colors duration-500"
+          style={{ backgroundColor: miniBg }}
+        >
+          <button
+            type="button"
+            onClick={() => openSheet('now')}
+            aria-label={`Buka pemutar: ${trackTitle}`}
+            className="flex items-center gap-3 min-w-0 flex-1 h-full text-left pl-0.5"
+          >
+            <div className="w-11 h-11 rounded-[9px] overflow-hidden flex-shrink-0 bg-black/30">
+              {cover('w-full h-full object-cover', 44)}
             </div>
-          </div>
-          <div className="w-full h-[2px] bg-white/[0.06]">
-            <div className="h-full bg-[#FF6B35] transition-[width] duration-200 ease-linear" style={{ width: `${progressRatio * 100}%` }} />
+            <div className="min-w-0 flex-1">
+              <p className="text-[13.5px] font-semibold text-white truncate leading-tight">{trackTitle}</p>
+              <p className="text-[12px] text-white/65 truncate leading-tight mt-[3px]">{artistName}</p>
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={onTogglePlay}
+            className="k-press relative w-11 h-11 rounded-full flex items-center justify-center text-white flex-shrink-0"
+            aria-label={isPlaying ? 'Jeda' : 'Putar'}
+            aria-busy={isBuffering}
+          >
+            {isBuffering && (
+              <svg aria-hidden="true" viewBox="0 0 40 40" className="k-buffer-ring absolute inset-1 w-9 h-9">
+                <circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" strokeOpacity="0.9" strokeWidth="2" strokeLinecap="round" strokeDasharray="30 90" />
+              </svg>
+            )}
+            {isPlaying ? (
+              <Pause className="w-[22px] h-[22px] fill-current stroke-current" aria-hidden="true" />
+            ) : (
+              <Play className="w-[22px] h-[22px] fill-current stroke-current translate-x-[1px]" aria-hidden="true" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={onNextTrack}
+            className="k-press w-11 h-11 rounded-full flex items-center justify-center text-white flex-shrink-0"
+            aria-label="Lagu selanjutnya"
+          >
+            <SkipForward className="w-5 h-5 fill-current" aria-hidden="true" />
+          </button>
+          <div className="absolute left-2.5 right-2.5 bottom-0 h-[2px] rounded-full bg-white/[0.18] overflow-hidden" aria-hidden="true">
+            <div className="h-full bg-white transition-[width] duration-200 ease-linear" style={{ width: `${progressRatio * 100}%` }} />
           </div>
         </div>
       </div>
 
-      {/* MOBILE: full-screen sheet */}
+      {/* MOBILE: full-screen player sheet (Lagu / Lirik / Antrian) */}
       {isMobileSheetOpen && (
-        <div className="md:hidden fixed inset-0 z-[80] kasatune-lyrics-bg flex flex-col justify-between px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] select-none overflow-y-auto k-page-in">
-          <div className="relative z-10 flex items-center justify-between gap-3 pt-1">
-            <button
-              type="button"
-              onClick={() => setIsMobileSheetOpen(false)}
-              className="k-press w-11 h-11 rounded-full bg-white/[0.06] flex items-center justify-center text-[#FAFAFA]"
-              aria-label="Tutup pemutar"
-            >
-              <ChevronDown className="w-5 h-5" aria-hidden="true" />
-            </button>
-            <p className="text-xs font-medium text-[#8E8E93] truncate">{albumName || artistName}</p>
-            <div className="flex items-center gap-1.5 flex-shrink-0">
-              {onToggleQueue && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMobileSheetOpen(false);
-                    onToggleQueue();
-                  }}
-                  className="k-press w-11 h-11 rounded-full bg-white/[0.06] text-[#FAFAFA] flex items-center justify-center"
-                  aria-label="Buka antrian"
-                >
-                  <ListMusic className="w-4 h-4" aria-hidden="true" />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMobileSheetOpen(false);
-                  onToggleLyrics();
-                }}
-                className="k-press w-11 h-11 rounded-full bg-white/[0.06] text-[#FAFAFA] flex items-center justify-center"
-                aria-label="Buka lirik"
-              >
-                <Mic2 className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-
-          <div className="relative z-10 flex-1 flex items-center justify-center py-6 min-h-0">
+        <TrackActionsContext.Provider value={sheetActions}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Pemutar"
+            className={`kasatune-on-photo md:hidden fixed inset-0 z-[80] flex flex-col text-white select-none ${
+              isSheetClosing ? '' : 'k-sheet'
+            }`}
+            style={{
+              background: sheetBg,
+              transform: isSheetClosing ? 'translateY(100%)' : dragY ? `translateY(${dragY}px)` : undefined,
+              transition: dragRef.current?.active ? 'none' : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+            }}
+          >
+            {/* Header: drag handle, close, tabs, song menu */}
             <div
-              className={`w-full max-w-[300px] aspect-square rounded-3xl overflow-hidden bg-[#101015] shadow-[0_24px_60px_rgba(0,0,0,0.65)] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                isPlaying ? 'scale-100' : 'scale-[0.92]'
-              }`}
+              className="flex-shrink-0 px-2 pt-[max(0.25rem,env(safe-area-inset-top))] touch-none"
+              onPointerDown={onHeaderPointerDown}
+              onPointerMove={onHeaderPointerMove}
+              onPointerUp={onHeaderPointerUp}
+              onPointerCancel={onHeaderPointerUp}
             >
-              {cover('w-full h-full object-cover', 300)}
-            </div>
-          </div>
-
-          <div className="relative z-10 space-y-5 pb-2">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <h2 className="text-xl font-bold text-[#FAFAFA] truncate leading-tight">{trackTitle}</h2>
+              <div className="flex justify-center pt-1.5 pb-1" aria-hidden="true">
+                <span className="w-9 h-1 rounded-full bg-white/25" />
+              </div>
+              <div className="h-12 grid grid-cols-[44px_1fr_44px] items-center">
                 <button
                   type="button"
-                  onClick={() => {
-                    setIsMobileSheetOpen(false);
-                    onSelectArtist?.(artistName);
-                  }}
-                  className="text-sm text-[#8E8E93] truncate mt-0.5 block max-w-full text-left"
+                  onClick={() => closeSheet()}
+                  className="k-press w-11 h-11 rounded-full flex items-center justify-center text-white/85"
+                  aria-label="Tutup pemutar"
                 >
-                  {artistName}
+                  <ChevronDown className="w-6 h-6" aria-hidden="true" />
                 </button>
+                <div role="tablist" aria-label="Tampilan pemutar" className="justify-self-center flex items-center gap-0.5 p-[3px] rounded-full bg-white/[0.1]">
+                  {tabs.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === t.id}
+                      onClick={() => setSheetTab(t.id)}
+                      className={`h-8 px-3.5 rounded-full text-[13px] font-semibold transition-colors duration-200 ${
+                        activeTab === t.id ? 'bg-white text-[#111114]' : 'text-white/65'
+                      }`}
+                    >
+                      {t.label}
+                      {t.id === 'queue' && queueCount > 0 && (
+                        <span className={`ml-1 tabular-nums ${activeTab === t.id ? 'text-[#111114]/55' : 'text-white/45'}`}>{queueCount}</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+                <div className="w-11 h-11 flex items-center justify-center">
+                  {track && <TrackMenu track={track} alwaysVisible />}
+                </div>
               </div>
-              <ToggleIcon label="Favorit" active={isLiked} onClick={onToggleLike} size="w-11 h-11">
-                <Heart className={`w-5 h-5 ${isLiked ? 'fill-current' : ''}`} aria-hidden="true" />
-              </ToggleIcon>
             </div>
 
-            <div className="space-y-2">
-              <Scrubber currentSec={currentTimeSec} durationSec={safeDuration} onSeek={onSeek} label="Posisi pemutaran" thick />
-              <div className="flex items-center justify-between text-xs tabular-nums text-[#8E8E93]">
-                <span className="text-[#FAFAFA]">{formatTime(currentTimeSec * 1000)}</span>
-                <span>{safeDuration > 0 ? formatTime(safeDuration * 1000) : '--:--'}</span>
-              </div>
-            </div>
+            {activeTab === 'now' ? (
+              <div className="flex-1 min-h-0 flex flex-col px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+                {/* Artwork */}
+                <div className="flex-1 min-h-0 flex items-center justify-center py-5">
+                  <div
+                    className={`aspect-square rounded-[18px] overflow-hidden bg-black/30 shadow-[0_30px_60px_-20px_rgba(0,0,0,0.75)] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      isPlaying ? 'scale-100' : 'scale-[0.94]'
+                    }`}
+                    style={{ width: 'min(100%, 360px, calc(100dvh - 440px))' }}
+                  >
+                    {cover('w-full h-full object-cover', 360)}
+                  </div>
+                </div>
 
-            <div className="flex items-center justify-between px-1">
-              <ToggleIcon label="Acak" active={isShuffle} onClick={onToggleShuffle} size="w-11 h-11">
-                <Shuffle className="w-5 h-5" aria-hidden="true" />
-              </ToggleIcon>
-              <button type="button" onClick={onPrevTrack} className="k-press w-12 h-12 rounded-full flex items-center justify-center text-[#FAFAFA]" aria-label="Sebelumnya">
-                <SkipBack className="w-6 h-6 fill-current" aria-hidden="true" />
-              </button>
-              <PlayButton isPlaying={isPlaying} isBuffering={isBuffering} onClick={onTogglePlay} size="lg" />
-              <button type="button" onClick={onNextTrack} className="k-press w-12 h-12 rounded-full flex items-center justify-center text-[#FAFAFA]" aria-label="Selanjutnya">
-                <SkipForward className="w-6 h-6 fill-current" aria-hidden="true" />
-              </button>
-              <ToggleIcon label="Ulangi" active={isRepeat} onClick={onToggleRepeat} size="w-11 h-11">
-                <Repeat className="w-5 h-5" aria-hidden="true" />
-              </ToggleIcon>
-            </div>
+                {/* Title + like */}
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-[22px] font-bold text-white truncate leading-tight tracking-[-0.01em]">{trackTitle}</h2>
+                    <button
+                      type="button"
+                      onClick={() => closeSheet(() => onSelectArtist?.(artistName))}
+                      className="text-[15px] text-white/65 truncate mt-1 block max-w-full text-left"
+                    >
+                      {artistName}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onToggleLike}
+                    aria-pressed={isLiked}
+                    aria-label={isLiked ? 'Hapus dari favorit' : 'Simpan ke favorit'}
+                    className={`k-press w-11 h-11 -mr-2 rounded-full flex items-center justify-center flex-shrink-0 ${
+                      isLiked ? 'text-[#FF6B35]' : 'text-white/75'
+                    }`}
+                  >
+                    <Heart className={`w-6 h-6 ${isLiked ? 'fill-current' : ''}`} aria-hidden="true" />
+                  </button>
+                </div>
+
+                {/* Scrubber */}
+                <div className="mt-5">
+                  <Scrubber currentSec={currentTimeSec} durationSec={safeDuration} onSeek={onSeek} label="Posisi pemutaran" thick tone="light" />
+                  <div className="flex items-center justify-between text-[11px] tabular-nums text-white/55 mt-0.5">
+                    <span>{formatTime(currentTimeSec * 1000)}</span>
+                    <span>{safeDuration > 0 ? formatTime(safeDuration * 1000) : '--:--'}</span>
+                  </div>
+                </div>
+
+                {/* Transport */}
+                <div className="mt-3 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={onToggleShuffle}
+                    aria-pressed={isShuffle}
+                    aria-label="Acak"
+                    className={`k-press relative w-11 h-11 rounded-full flex items-center justify-center ${isShuffle ? 'text-[#FF6B35]' : 'text-white/70'}`}
+                  >
+                    <Shuffle className="w-[22px] h-[22px]" aria-hidden="true" />
+                    {isShuffle && <span aria-hidden="true" className="absolute bottom-1 w-1 h-1 rounded-full bg-[#FF6B35]" />}
+                  </button>
+                  <button type="button" onClick={onPrevTrack} className="k-press w-14 h-14 rounded-full flex items-center justify-center text-white" aria-label="Sebelumnya">
+                    <SkipBack className="w-8 h-8 fill-current" aria-hidden="true" />
+                  </button>
+                  <PlayButton isPlaying={isPlaying} isBuffering={isBuffering} onClick={onTogglePlay} size="lg" tone="light" />
+                  <button type="button" onClick={onNextTrack} className="k-press w-14 h-14 rounded-full flex items-center justify-center text-white" aria-label="Selanjutnya">
+                    <SkipForward className="w-8 h-8 fill-current" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onToggleRepeat}
+                    aria-pressed={isRepeat}
+                    aria-label="Ulangi"
+                    className={`k-press relative w-11 h-11 rounded-full flex items-center justify-center ${isRepeat ? 'text-[#FF6B35]' : 'text-white/70'}`}
+                  >
+                    <Repeat className="w-[22px] h-[22px]" aria-hidden="true" />
+                    {isRepeat && <span aria-hidden="true" className="absolute bottom-1 w-1 h-1 rounded-full bg-[#FF6B35]" />}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="flex-1 min-h-0 k-fade-in" key={activeTab}>
+                  {activeTab === 'lyrics' ? lyricsSlot : queueSlot}
+                </div>
+
+                {/* Compact transport so lyrics/queue never lose the controls */}
+                <div className="flex-shrink-0 px-5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-white/[0.08] bg-black/20">
+                  <Scrubber currentSec={currentTimeSec} durationSec={safeDuration} onSeek={onSeek} label="Posisi pemutaran" tone="light" showTime={false} />
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 bg-black/30">{cover('w-full h-full object-cover', 40)}</div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13px] font-semibold text-white truncate leading-tight">{trackTitle}</p>
+                      <p className="text-[11px] text-white/60 truncate mt-0.5 tabular-nums">
+                        {formatTime(currentTimeSec * 1000)} / {safeDuration > 0 ? formatTime(safeDuration * 1000) : '--:--'}
+                      </p>
+                    </div>
+                    <button type="button" onClick={onPrevTrack} className="k-press w-10 h-10 rounded-full flex items-center justify-center text-white" aria-label="Sebelumnya">
+                      <SkipBack className="w-5 h-5 fill-current" aria-hidden="true" />
+                    </button>
+                    <PlayButton isPlaying={isPlaying} isBuffering={isBuffering} onClick={onTogglePlay} size="md" tone="light" />
+                    <button type="button" onClick={onNextTrack} className="k-press w-10 h-10 rounded-full flex items-center justify-center text-white" aria-label="Selanjutnya">
+                      <SkipForward className="w-5 h-5 fill-current" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
-        </div>
+        </TrackActionsContext.Provider>
       )}
 
       {/* DESKTOP: floating dock */}

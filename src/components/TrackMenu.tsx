@@ -184,7 +184,7 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ track, playlistId, alwaysV
             aria-label={`Opsi untuk ${track.title}`}
             onKeyDown={onMenuKeyDown}
             onClick={(e) => e.stopPropagation()}
-            className="k-menu fixed z-[80] p-1.5 rounded-2xl bg-[var(--k-surface)] text-[var(--k-ink)] select-none"
+            className="k-menu fixed z-[120] p-1.5 rounded-2xl bg-[var(--k-surface)] text-[var(--k-ink)] select-none"
             style={{
               width: MENU_WIDTH,
               top: pos?.top ?? -9999,
@@ -334,7 +334,7 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ track, playlistId, alwaysV
 
 /** Small cover for a playlist: first song's artwork or a neutral icon. */
 export const PlaylistThumb: React.FC<{ playlist: UserPlaylist; size?: number }> = ({ playlist, size = 32 }) => {
-  const cover = playlist.tracks.find((t) => t.coverUrl)?.coverUrl;
+  const cover = playlist.coverUrl || playlist.tracks.find((t) => t.coverUrl)?.coverUrl;
   return (
     <span
       className="rounded-md overflow-hidden bg-[var(--k-hover)] flex items-center justify-center flex-shrink-0"

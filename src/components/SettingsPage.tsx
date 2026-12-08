@@ -148,18 +148,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         return (
           <section aria-labelledby="settings-recap">
             <SectionHeader title="Rekap Musik" description={`Statistik dengarmu di ${monthLabel}. Dihitung hanya saat lagu benar-benar diputar.`} />
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
-              <Card className="p-5 sm:col-span-1">
-                <p className="text-xs text-[#8E8E93]">Total didengar</p>
-                <p className="text-3xl font-bold text-[#FAFAFA] tracking-tight tabular-nums mt-1">{formatMinutes(listenedSeconds)}</p>
+            <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-6">
+              <Card className="p-3.5 sm:p-5">
+                <p className="text-[11px] sm:text-xs text-[#8E8E93] leading-snug">Total didengar</p>
+                <p className="text-[22px] sm:text-3xl font-bold text-[#FAFAFA] tracking-tight tabular-nums leading-tight mt-1">{formatMinutes(listenedSeconds)}</p>
               </Card>
-              <Card className="p-5">
-                <p className="text-xs text-[#8E8E93]">Artis tersimpan</p>
-                <p className="text-3xl font-bold text-[#FAFAFA] tracking-tight tabular-nums mt-1">{pinnedCount}</p>
+              <Card className="p-3.5 sm:p-5">
+                <p className="text-[11px] sm:text-xs text-[#8E8E93] leading-snug">Artis tersimpan</p>
+                <p className="text-[22px] sm:text-3xl font-bold text-[#FAFAFA] tracking-tight tabular-nums leading-tight mt-1">{pinnedCount}</p>
               </Card>
-              <Card className="p-5">
-                <p className="text-xs text-[#8E8E93]">Lagu favorit</p>
-                <p className="text-3xl font-bold text-[#FAFAFA] tracking-tight tabular-nums mt-1">{likedCount}</p>
+              <Card className="p-3.5 sm:p-5">
+                <p className="text-[11px] sm:text-xs text-[#8E8E93] leading-snug">Lagu favorit</p>
+                <p className="text-[22px] sm:text-3xl font-bold text-[#FAFAFA] tracking-tight tabular-nums leading-tight mt-1">{likedCount}</p>
               </Card>
             </div>
 

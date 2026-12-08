@@ -22,6 +22,8 @@ interface QueuePanelProps {
   onClearQueue: () => void;
   onSelectUpcomingTrack: (track: BackendRadioheadTrack) => void;
   onClose?: () => void;
+  /** 'bare' drops the card chrome (used inside the mobile player sheet). */
+  variant?: 'card' | 'bare';
 }
 
 export const QueuePanel: React.FC<QueuePanelProps> = ({
@@ -36,7 +38,9 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
   onClearQueue,
   onSelectUpcomingTrack,
   onClose,
+  variant = 'card',
 }) => {
+  const isBare = variant === 'bare';
   const formatDuration = (ms: number) => {
     if (!ms || ms <= 0) return '3:45';
     const totalSec = Math.floor(ms / 1000);
@@ -48,10 +52,10 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
   return (
     <section
       aria-label="Antrian Pemutaran"
-      className="w-full h-full kasatune-glass-drawer rounded-2xl flex flex-col overflow-hidden select-none"
+      className={`w-full h-full flex flex-col overflow-hidden select-none ${isBare ? '' : 'kasatune-glass-drawer rounded-2xl'}`}
     >
       {/* Header */}
-      <div className="h-12 px-4 sm:px-5 flex items-center justify-between border-b border-white/[0.06] flex-shrink-0">
+      <div className={`h-12 flex items-center justify-between flex-shrink-0 ${isBare ? 'px-5' : 'px-4 sm:px-5 border-b border-white/[0.06]'}`}>
         <span className="text-xs font-semibold text-[#FAFAFA] tracking-tight">
           Antrian{manualQueue.length > 0 ? ` (${manualQueue.length})` : ''}
         </span>
@@ -83,7 +87,7 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto px-4 pt-4 pb-28 md:pb-24 space-y-6 custom-scrollbar">
+      <div className={`flex-1 overflow-y-auto custom-scrollbar space-y-6 ${isBare ? 'px-3 pt-1 pb-6' : 'px-4 pt-4 pb-28 md:pb-24'}`}>
         {/* Sedang Diputar */}
         <div className="space-y-2">
           <p className="text-[11px] font-medium text-[#8E8E93]">

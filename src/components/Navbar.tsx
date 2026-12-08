@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { Search, Settings, X, Heart, Loader2, LogOut } from 'lucide-react';
 import { TrackMenu } from './TrackMenu';
 import { KasatuneLogoIcon } from './KasatuneLogo';
@@ -24,6 +25,9 @@ interface NavbarProps {
   likedCount?: number;
   pinnedCount?: number;
   playlistCount?: number;
+  /** Mobile full-screen search, controlled by the bottom nav */
+  mobileSearchOpen?: boolean;
+  onMobileSearchOpenChange?: (open: boolean) => void;
   tracks?: BackendRadioheadTrack[];
   liveTracks?: BackendRadioheadTrack[];
   isLoadingLive?: boolean;
@@ -49,6 +53,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   likedCount = 0,
   pinnedCount = 0,
   playlistCount = 0,
+  mobileSearchOpen = false,
+  onMobileSearchOpenChange,
   tracks = [],
   liveTracks = [],
   isLoadingLive = false,
@@ -61,7 +67,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   onGoHome,
 }) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
+  const isMobileSearchOpen = mobileSearchOpen;
+  const setMobileSearchOpen = (open: boolean) => onMobileSearchOpenChange?.(open);
+  const closeMobileSearchRef = useRef(setMobileSearchOpen);
+  closeMobileSearchRef.current = setMobileSearchOpen;
 
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -94,7 +103,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         setIsDropdownOpen(true);
       } else if (e.key === 'Escape') {
         setIsDropdownOpen(false);
-        setIsMobileSearchOpen(false);
+        closeMobileSearchRef.current(false);
         searchInputRef.current?.blur();
         mobileInputRef.current?.blur();
       }
@@ -142,7 +151,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const handleSelectSong = (track: BackendRadioheadTrack) => {
     onSelectTrack?.(track);
     setIsDropdownOpen(false);
-    setIsMobileSearchOpen(false);
+    mobileInputRef.current?.blur();
   };
 
   const isPlaylistsActive =
@@ -153,20 +162,23 @@ export const Navbar: React.FC<NavbarProps> = ({
     (activeSection === 'artists' ||
       (activeSection !== 'home' && activeSection !== 'favorites' && activeSection !== 'friend'));
 
-  const navItems: Array<{ label: string; current: boolean; onClick: () => void; accent?: boolean }> = [
+  const navItems: Array<{ label: string; count?: number; current: boolean; onClick: () => void; accent?: boolean }> = [
     { label: 'Beranda', current: !isSettingsActive && activeSection === 'home', onClick: () => onSelectSection('home') },
     {
-      label: likedCount > 0 ? `Favorit ${likedCount}` : 'Favorit',
+      label: 'Favorit',
+      count: likedCount,
       current: !isSettingsActive && activeSection === 'favorites',
       onClick: () => onSelectSection('favorites'),
     },
     {
-      label: playlistCount > 0 ? `Playlist ${playlistCount}` : 'Playlist',
+      label: 'Playlist',
+      count: playlistCount,
       current: isPlaylistsActive,
       onClick: () => onSelectSection('playlists'),
     },
     {
-      label: pinnedCount > 0 ? `Artis ${pinnedCount}` : 'Artis',
+      label: 'Artis',
+      count: pinnedCount,
       current: isArtistsActive,
       onClick: () => onSelectSection('artists'),
     },
@@ -179,9 +191,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   ];
 
   return (
-    <header className="w-full h-[64px] kasatune-glass border-x-0 border-t-0 rounded-none flex-shrink-0 z-40 select-none">
+    <header className="relative w-full h-14 md:h-[64px] kasatune-glass border-x-0 border-t-0 rounded-none flex-shrink-0 z-40 select-none pt-[env(safe-area-inset-top)] box-content md:box-border md:pt-0">
       <div className="max-w-[1380px] mx-auto h-full px-4 sm:px-8 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-6 lg:gap-9 flex-shrink-0">
+        <div className="flex items-center gap-4 lg:gap-9 flex-shrink-0">
           <button
             type="button"
             onClick={onGoHome}
@@ -191,10 +203,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span className="transition-transform duration-500 ease-[cubic-bezier(0.34,1.4,0.64,1)] group-hover:-rotate-6 group-hover:scale-110">
               <KasatuneLogoIcon size={26} />
             </span>
-            <span className="font-bold text-[15px] text-[#FAFAFA] tracking-tight whitespace-nowrap">Kasatune</span>
+            <span className="font-bold text-[17px] md:text-[15px] text-[#FAFAFA] tracking-tight whitespace-nowrap">Kasatune</span>
           </button>
 
-          <nav aria-label="Navigasi utama" className="hidden md:flex items-center gap-6 lg:gap-7 text-[13px] font-medium">
+          <nav aria-label="Navigasi utama" className="hidden md:flex items-center gap-4 lg:gap-7 text-[13px] font-medium">
             {navItems.map((item) => (
               <button
                 key={item.label}
@@ -209,6 +221,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <span aria-hidden="true" className="inline-block w-1.5 h-1.5 rounded-full bg-[#FF6B35] mr-1.5 align-middle animate-pulse" />
                 )}
                 {item.label}
+                {item.count ? <span className="hidden lg:inline"> {item.count}</span> : null}
               </button>
             ))}
           </nav>
@@ -218,7 +231,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="flex items-center justify-end gap-2.5 sm:gap-3.5 flex-1 min-w-0">
           {/* Desktop Full-Pill Enlarged Search Field Positioned on Right */}
           <div
-            className="hidden md:flex flex-1 max-w-[380px] min-w-[190px] relative z-50"
+            className="hidden md:flex flex-1 max-w-[380px] min-w-[132px] lg:min-w-[190px] relative z-50"
             ref={searchContainerRef}
           >
             <div className="w-full relative flex items-center">
@@ -340,24 +353,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </div>
 
-          {/* Mobile Search Toggle */}
-          <button
-            type="button"
-            onClick={() => {
-              setIsMobileSearchOpen((prev) => !prev);
-              setTimeout(() => mobileInputRef.current?.focus(), 100);
-            }}
-            className={`md:hidden w-10 h-10 rounded-full flex items-center justify-center ${
-              isMobileSearchOpen ? 'text-[#FF6B35] bg-white/[0.06]' : 'text-[#8E8E93]'
-            }`}
-            aria-label="Cari lagu"
-          >
-            {isMobileSearchOpen ? <X className="w-4 h-4" aria-hidden="true" /> : <Search className="w-4 h-4" aria-hidden="true" />}
-          </button>
-
           {/* Desktop Account & Logout Trigger */}
           {authUser && (
-            <div className="hidden md:flex items-center gap-2.5 pl-1 flex-shrink-0">
+            <div className="hidden lg:flex items-center gap-2.5 pl-1 flex-shrink-0">
               <div className="w-7 h-7 rounded-full overflow-hidden bg-[#1D1D22] flex items-center justify-center flex-shrink-0 border border-white/[0.08]">
                 {authUser.avatarUrl ? (
                   <img
@@ -391,12 +389,31 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           )}
 
+          {/* Mobile: avatar opens the account & settings page */}
+          {authUser && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-current={isSettingsActive ? 'page' : undefined}
+              aria-label="Akun & pengaturan"
+              className={`md:hidden k-press w-9 h-9 rounded-full overflow-hidden flex items-center justify-center flex-shrink-0 bg-[#1D1D22] ring-2 ${
+                isSettingsActive ? 'ring-[#FF6B35]' : 'ring-transparent'
+              }`}
+            >
+              {authUser.avatarUrl ? (
+                <img src={authUser.avatarUrl} alt="" width={36} height={36} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+              ) : (
+                <span className="text-[12px] font-semibold text-[#FAFAFA] uppercase">{authUser.name.slice(0, 2)}</span>
+              )}
+            </button>
+          )}
+
           {/* Settings Trigger (Always available for Rekap Musik & Theme Switching) */}
           <button
             type="button"
             onClick={onOpenSettings}
             aria-current={isSettingsActive ? 'page' : undefined}
-            className={`k-press k-icon-btn group w-9 h-9 md:w-8 md:h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
+            className={`k-press k-icon-btn group w-9 h-9 md:w-8 md:h-8 rounded-full items-center justify-center flex-shrink-0 ${authUser ? 'hidden md:flex' : 'flex'} ${
               isSettingsActive ? 'text-[#FF6B35]' : 'text-[#8E8E93] hover:text-[#FAFAFA]'
             }`}
             title="Pengaturan"
@@ -407,71 +424,114 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </div>
 
-      {/* Mobile Search Overlay Drawer */}
-      {isMobileSearchOpen && (
-        <div
-          ref={mobileSearchRef}
-          className="md:hidden fixed top-[72px] left-3 right-3 bg-[#0C0C0F]/95 backdrop-blur-2xl border border-white/[0.08] rounded-3xl p-3.5 z-50 shadow-2xl"
-        >
-          <div className="relative flex items-center">
-            <Search className="w-4 h-4 absolute left-4 text-[#8E8E93] pointer-events-none" aria-hidden="true" />
-            <input
-              ref={mobileInputRef}
-              type="text"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Cari lagu, artis, atau album..."
-              className="w-full h-11 pl-10 pr-10 rounded-full bg-white/[0.05] border border-white/[0.08] text-sm text-[#FAFAFA] placeholder-[#8E8E93] focus:outline-none focus:border-[#FF6B35]"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => onSearchChange('')}
-                className="absolute right-3 text-[#8E8E93] p-1"
-                aria-label="Bersihkan"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            )}
-          </div>
-
-          {searchQuery.trim().length >= 1 && (
-            <div className="mt-2.5 max-h-[52dvh] overflow-y-auto custom-scrollbar space-y-1">
-              {[...localMatches, ...deduplicatedLiveMatches].map((t) => (
-                <div
-                  key={t.id}
-                  className="flex items-center justify-between gap-2.5 p-2 rounded-xl hover:bg-white/[0.04]"
-                >
+      {/* Mobile search (full screen between the header and the bottom nav) */}
+      {isMobileSearchOpen &&
+        createPortal(
+          <div
+            ref={mobileSearchRef}
+            role="search"
+            className="md:hidden fixed inset-x-0 top-[calc(56px+env(safe-area-inset-top))] bottom-[calc(58px+env(safe-area-inset-bottom))] z-[38] bg-[var(--k-canvas)] text-[var(--k-ink)] flex flex-col k-fade-in"
+          >
+            <div className="flex items-center gap-2 px-3 pt-2 pb-3 flex-shrink-0">
+              <div className="relative flex-1 flex items-center">
+                <Search className="w-[18px] h-[18px] absolute left-3.5 text-[var(--k-muted)] pointer-events-none" aria-hidden="true" />
+                <input
+                  ref={mobileInputRef}
+                  type="search"
+                  inputMode="search"
+                  enterKeyHint="search"
+                  autoFocus
+                  value={searchQuery}
+                  onChange={(e) => onSearchChange(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
+                  }}
+                  placeholder="Lagu, artis, atau album"
+                  aria-label="Cari lagu atau artis"
+                  className="w-full h-11 pl-10 pr-10 rounded-xl bg-[var(--k-hover)] border border-[var(--k-line)] text-[15px] text-[var(--k-ink)] placeholder:text-[var(--k-muted)] focus:outline-none focus:border-[#FF6B35]/70 [&::-webkit-search-cancel-button]:hidden"
+                />
+                {searchQuery && (
                   <button
                     type="button"
-                    onClick={() => handleSelectSong(t)}
-                    className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
+                    onClick={() => {
+                      onSearchChange('');
+                      mobileInputRef.current?.focus();
+                    }}
+                    className="absolute right-1 w-9 h-9 rounded-full flex items-center justify-center text-[var(--k-muted)]"
+                    aria-label="Hapus teks pencarian"
                   >
-                    <img
-                      src={t.coverUrl}
-                      alt=""
-                      width={40}
-                      height={40}
-                      className="w-10 h-10 rounded-lg object-cover flex-shrink-0 bg-[#141418]"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-medium text-[#FAFAFA] leading-snug break-words">{t.title}</p>
-                      <p className="text-[11px] text-[#8E8E93] leading-snug break-words mt-0.5">{t.artist}</p>
-                    </div>
+                    <X className="w-4 h-4" aria-hidden="true" />
                   </button>
-                  <TrackMenu track={t} alwaysVisible />
-                </div>
-              ))}
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileSearchOpen(false)}
+                className="h-11 px-2 text-[15px] font-medium text-[var(--k-ink)] flex-shrink-0"
+              >
+                Batal
+              </button>
+            </div>
 
-              {totalMatches === 0 && (
-                <div className="py-6 text-center text-xs text-[#8E8E93]">
-                  {isLoadingLive ? 'Mencari...' : 'Tidak ada lagu ditemukan.'}
+            <div className="flex-1 overflow-y-auto overscroll-contain px-1.5 pb-24">
+              {searchQuery.trim().length === 0 ? (
+                <div className="px-4 pt-10 text-center">
+                  <p className="text-[15px] font-semibold">Mau dengar apa?</p>
+                  <p className="text-[13px] text-[var(--k-muted)] mt-1">Cari judul lagu, nama penyanyi, atau album.</p>
                 </div>
+              ) : (
+                <>
+                  {totalMatches > 0 && (
+                    <p className="px-3 pt-1 pb-2 text-[13px] font-semibold text-[var(--k-muted)]">Lagu</p>
+                  )}
+                  <ul>
+                    {[...localMatches, ...deduplicatedLiveMatches].map((t) => {
+                      const isActive = t.id === activeTrackId;
+                      return (
+                        <li key={t.id} className="flex items-center gap-1 pr-1">
+                          <button
+                            type="button"
+                            onClick={() => handleSelectSong(t)}
+                            className="flex items-center gap-3 min-w-0 flex-1 text-left px-2 py-1.5 rounded-xl active:bg-[var(--k-hover)]"
+                          >
+                            <img
+                              src={t.coverUrl}
+                              alt=""
+                              width={48}
+                              height={48}
+                              loading="lazy"
+                              className="w-12 h-12 rounded-md object-cover flex-shrink-0 bg-[#141418]"
+                            />
+                            <span className="min-w-0 flex-1">
+                              <span className={`block text-[15px] font-medium truncate ${isActive ? 'text-[#FF6B35]' : ''}`}>{t.title}</span>
+                              <span className="block text-[13px] text-[var(--k-muted)] truncate mt-0.5">
+                                Lagu · {t.artist}
+                              </span>
+                            </span>
+                          </button>
+                          <TrackMenu track={t} alwaysVisible />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {isLoadingLive && (
+                    <div className="flex items-center justify-center gap-2 py-5 text-[13px] text-[var(--k-muted)]">
+                      <Loader2 className="w-4 h-4 animate-spin text-[#FF6B35]" aria-hidden="true" />
+                      Mencari lebih banyak lagu…
+                    </div>
+                  )}
+                  {totalMatches === 0 && !isLoadingLive && (
+                    <div className="px-4 pt-10 text-center">
+                      <p className="text-[15px] font-semibold">Tidak ada hasil untuk “{searchQuery.trim()}”</p>
+                      <p className="text-[13px] text-[var(--k-muted)] mt-1">Periksa ejaan atau coba kata kunci lain.</p>
+                    </div>
+                  )}
+                </>
               )}
             </div>
-          )}
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
     </header>
   );

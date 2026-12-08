@@ -25,6 +25,8 @@ interface DynamicLyricsProps {
   onToggleExpand?: () => void;
   onBackToNowPlaying?: () => void;
   onClose?: () => void;
+  /** 'bare' drops the card chrome and header (mobile player sheet). */
+  variant?: 'card' | 'bare';
 }
 
 export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
@@ -41,7 +43,9 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
   onToggleExpand,
   onBackToNowPlaying,
   onClose,
+  variant = 'card',
 }) => {
+  const isBare = variant === 'bare';
   const containerRef = useRef<HTMLDivElement | null>(null);
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
   const manualPauseUntilRef = useRef<number>(0);
@@ -77,10 +81,15 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
   return (
     <section
       aria-label="Lirik Lagu"
-      className="kasatune-on-photo w-full h-full kasatune-lyrics-bg rounded-2xl border border-white/[0.08] flex flex-col overflow-hidden select-none relative shadow-[0_24px_64px_rgba(0,0,0,0.65)] transition-colors duration-500"
-      style={{ backgroundColor: colors.lyricsSurfaceBg }}
+      className={`kasatune-on-photo w-full h-full flex flex-col overflow-hidden select-none relative ${
+        isBare
+          ? ''
+          : 'kasatune-lyrics-bg rounded-2xl border border-white/[0.08] shadow-[0_24px_64px_rgba(0,0,0,0.65)] transition-colors duration-500'
+      }`}
+      style={isBare ? undefined : { backgroundColor: colors.lyricsSurfaceBg }}
     >
       {/* Minimal Header */}
+      {!isBare && (
       <div
         className="relative z-20 min-h-[50px] px-5 py-2.5 flex items-center justify-between gap-2 border-b border-white/[0.08] flex-shrink-0 transition-colors duration-500"
         style={{ backgroundColor: colors.lyricsHeaderBg }}
@@ -136,13 +145,16 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
           )}
         </div>
       </div>
+      )}
 
       {/* Main Scrollable Lyrics Stage */}
       <div
         ref={containerRef}
         onWheel={handleUserManualScroll}
         onTouchMove={handleUserManualScroll}
-        className="relative z-10 flex-1 overflow-y-auto overflow-x-hidden px-5 sm:px-6 pt-8 pb-28 md:pb-12 scroll-smooth custom-scrollbar kasatune-lyrics-mask"
+        className={`relative z-10 flex-1 overflow-y-auto overflow-x-hidden px-5 sm:px-6 scroll-smooth custom-scrollbar kasatune-lyrics-mask ${
+          isBare ? 'pt-6 pb-16' : 'pt-8 pb-28 md:pb-12'
+        }`}
       >
         <div className={`flex flex-col ${isExpanded ? 'max-w-3xl w-full mx-auto py-8 gap-6' : 'gap-4 py-2'}`}>
           {isLoading && lyrics.length === 0 && !plainLyrics ? (

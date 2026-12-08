@@ -1,11 +1,15 @@
 /**
- * HomeFeed: the Beranda page (greeting, saved artists, spotlight, recommendations, top songs).
+ * HomeFeed: the Beranda page (greeting, saved artists, your playlists,
+ * spotlight, recommendations, top songs).
+ * Phones get horizontal shelves; tablets/desktop get grids.
  */
 
 import React from 'react';
-import { Play, Pause, Heart, AlertCircle, Plus, RotateCw } from 'lucide-react';
+import { Play, Pause, Heart, AlertCircle, Plus, RotateCw, ChevronRight } from 'lucide-react';
 import { TrackMenu } from './TrackMenu';
+import { PlaylistCover, FavoritesCover } from './PlaylistsHub';
 import type { BackendRadioheadTrack } from '../api/backend';
+import type { UserPlaylist } from '../hooks/usePlaylists';
 import { isSameTrack, isValidImageUrl } from '../api/liveSearch';
 import type { PinnedServerItem } from './AddAlbumModal';
 
@@ -35,7 +39,15 @@ interface HomeFeedProps {
   onRefresh: () => void;
   isLikedTrack?: (trackId: string) => boolean;
   onToggleLikeTrack?: (track: BackendRadioheadTrack) => void;
-  onAddToQueue?: (track: BackendRadioheadTrack) => void;
+  // Your playlists shelf
+  playlists?: UserPlaylist[];
+  likedCount?: number;
+  favoritesName?: string;
+  favoritesCoverUrl?: string;
+  onOpenFavorites?: () => void;
+  onOpenPlaylist?: (id: string) => void;
+  onOpenPlaylists?: () => void;
+  onCreatePlaylist?: () => void;
 }
 
 function getTimeGreeting(hour: number): string {
@@ -44,6 +56,16 @@ function getTimeGreeting(hour: number): string {
   if (hour >= 15 && hour < 19) return 'Selamat sore';
   return 'Selamat malam';
 }
+
+/** Section heading with an optional trailing action. */
+const SectionHead: React.FC<{ title: string; action?: React.ReactNode }> = ({ title, action }) => (
+  <div className="flex items-center justify-between gap-4">
+    <h2 className="text-[19px] sm:text-xl font-bold sm:font-semibold text-[#FAFAFA] tracking-tight">{title}</h2>
+    {action}
+  </div>
+);
+
+const SHELF = 'flex items-start overflow-x-auto k-shelf snap-x snap-proximity scroll-px-4 -mx-4 px-4 sm:-mx-3 sm:px-3 sm:scroll-px-3 custom-scrollbar';
 
 export const HomeFeed: React.FC<HomeFeedProps> = ({
   data,
@@ -62,6 +84,14 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
   onRefresh,
   isLikedTrack,
   onToggleLikeTrack,
+  playlists = [],
+  likedCount = 0,
+  favoritesName = 'Lagu Favorit',
+  favoritesCoverUrl,
+  onOpenFavorites,
+  onOpenPlaylist,
+  onOpenPlaylists,
+  onCreatePlaylist,
 }) => {
   const now = new Date();
   const year = data?.year || now.getFullYear();
@@ -107,14 +137,16 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
       <Play className={`${size} fill-current stroke-current translate-x-[1px]`} aria-hidden="true" />
     );
 
+  const showPlaylistShelf = Boolean(onOpenFavorites || onOpenPlaylist || onCreatePlaylist);
+
   return (
     <div className="w-full h-full overflow-y-auto overflow-x-hidden select-none custom-scrollbar">
-      <div className="k-page-in max-w-[1160px] mx-auto px-4 sm:px-8 pt-6 sm:pt-10 pb-36 md:pb-32 space-y-12">
-        {/* Header: greeting as the page title, no marketing copy */}
-        <header className="flex items-end justify-between gap-4">
-          <div className="space-y-1.5 min-w-0">
+      <div className="k-page-in max-w-[1160px] mx-auto px-4 sm:px-8 pt-5 sm:pt-10 pb-28 md:pb-32 space-y-9 sm:space-y-12">
+        {/* Header: greeting as the page title */}
+        <header className="flex items-end justify-between gap-3">
+          <div className="space-y-1 min-w-0">
             <p className="text-xs font-medium text-[#8E8E93] capitalize">{dateLabel}</p>
-            <h1 className="text-[28px] sm:text-[40px] font-bold text-[#FAFAFA] tracking-[-0.03em] leading-[1.05]">
+            <h1 className="text-[26px] sm:text-[40px] font-bold text-[#FAFAFA] tracking-[-0.03em] leading-[1.1] break-words">
               {greetingText}
             </h1>
           </div>
@@ -122,76 +154,142 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
             type="button"
             onClick={onRefresh}
             disabled={isLoading}
-            className="k-press k-icon-btn h-9 px-3.5 rounded-full border border-white/[0.08] text-xs font-medium text-[#8E8E93] hover:text-[#FAFAFA] flex items-center gap-1.5 flex-shrink-0 disabled:opacity-50"
+            aria-label="Segarkan beranda"
+            title="Segarkan"
+            className="k-press k-icon-btn w-10 h-10 sm:w-auto sm:h-9 sm:px-3.5 rounded-full border border-white/[0.08] text-xs font-medium text-[#8E8E93] hover:text-[#FAFAFA] flex items-center justify-center gap-1.5 flex-shrink-0 disabled:opacity-50"
           >
-            <RotateCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
-            <span>{isLoading ? 'Memuat' : 'Segarkan'}</span>
+            <RotateCw className={`w-4 h-4 sm:w-3.5 sm:h-3.5 ${isLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <span className="hidden sm:inline">{isLoading ? 'Memuat' : 'Segarkan'}</span>
           </button>
         </header>
 
         {/* Saved artists */}
         {(pinnedServers.length > 0 || onOpenAddArtist) && (
-          <section aria-label="Artis tersimpan" className="space-y-5">
-            <div className="flex items-baseline justify-between gap-4">
-              <h2 className="text-lg sm:text-xl font-semibold text-[#FAFAFA] tracking-tight">Koleksi Artis</h2>
+          <section aria-label="Koleksi artis" className="space-y-3 sm:space-y-4">
+            <SectionHead
+              title="Koleksi Artis"
+              action={
+                onOpenAddArtist && pinnedServers.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={onOpenAddArtist}
+                    className="k-press k-link-underline h-9 text-[13px] font-medium text-[#FF6B35] hover:text-[#FF8352] flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    Tambah
+                  </button>
+                ) : null
+              }
+            />
+
+            <div
+              // top/bottom padding gives the hover ring + lift room so overflow-x never clips it
+              className={`${SHELF} gap-3 sm:gap-6 -mt-2 pt-2 pb-3 sm:-mt-3 sm:pt-3 sm:pb-5`}
+            >
+              {pinnedServers.map((srv) => (
+                <button
+                  key={srv.id}
+                  type="button"
+                  onClick={() => onSelectArtist?.(srv)}
+                  className="k-avatar group snap-start flex flex-col items-center gap-2.5 sm:gap-3 w-[96px] sm:w-[132px] flex-shrink-0 text-center"
+                >
+                  <div className="k-avatar-frame w-[88px] h-[88px] sm:w-[120px] sm:h-[120px] rounded-full overflow-hidden bg-[#111116] flex items-center justify-center">
+                    {isValidImageUrl(srv.imageUrl) ? (
+                      <img
+                        src={srv.imageUrl}
+                        alt=""
+                        width={120}
+                        height={120}
+                        loading="lazy"
+                        className="w-full h-full object-cover kasatune-photo"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLElement).style.display = 'none';
+                        }}
+                      />
+                    ) : (
+                      <span className="text-lg font-semibold text-[#8E8E93] uppercase">{srv.name.slice(0, 2)}</span>
+                    )}
+                  </div>
+                  <span className="text-[13px] font-medium text-[#FAFAFA] leading-snug line-clamp-2 w-full transition-colors duration-200 group-hover:text-[#FF6B35]">
+                    {srv.name}
+                  </span>
+                </button>
+              ))}
               {onOpenAddArtist && (
                 <button
                   type="button"
                   onClick={onOpenAddArtist}
-                  className="k-press k-link-underline text-[13px] font-medium text-[#FF6B35] hover:text-[#FF8352] flex items-center gap-1"
+                  className="k-avatar group snap-start flex flex-col items-center gap-2.5 sm:gap-3 w-[96px] sm:w-[132px] flex-shrink-0 text-center"
                 >
-                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                  Tambah artis
+                  <div className="k-avatar-frame w-[88px] h-[88px] sm:w-[120px] sm:h-[120px] rounded-full border border-dashed border-[var(--k-track)] flex items-center justify-center text-[#8E8E93] group-hover:text-[#FAFAFA]">
+                    <Plus className="w-6 h-6" aria-hidden="true" />
+                  </div>
+                  <span className="text-[13px] font-medium text-[#8E8E93] leading-snug w-full">
+                    {pinnedServers.length > 0 ? 'Tambah artis' : 'Simpan artis pertamamu'}
+                  </span>
                 </button>
               )}
             </div>
+          </section>
+        )}
 
-            {pinnedServers.length > 0 ? (
-              <div
-                // padding gives the hover ring + lift room so overflow-x never clips it
-                className="flex items-start gap-4 sm:gap-6 overflow-x-auto -mx-3 px-3 -mt-3 pt-3 pb-5 custom-scrollbar"
-              >
-                {pinnedServers.map((srv) => (
+        {/* Your playlists */}
+        {showPlaylistShelf && (
+          <section aria-label="Playlist kamu" className="space-y-3 sm:space-y-4">
+            <SectionHead
+              title="Playlist Kamu"
+              action={
+                onOpenPlaylists && playlists.length > 0 ? (
                   <button
-                    key={srv.id}
                     type="button"
-                    onClick={() => onSelectArtist?.(srv)}
-                    className="k-avatar group flex flex-col items-center gap-3 w-[116px] sm:w-[132px] flex-shrink-0 text-center"
+                    onClick={onOpenPlaylists}
+                    className="k-press h-9 text-[13px] font-medium text-[#8E8E93] hover:text-[#FAFAFA] flex items-center gap-0.5"
                   >
-                    <div className="k-avatar-frame w-[100px] h-[100px] sm:w-[120px] sm:h-[120px] rounded-full overflow-hidden bg-[#111116] flex items-center justify-center">
-                      {isValidImageUrl(srv.imageUrl) ? (
-                        <img
-                          src={srv.imageUrl}
-                          alt=""
-                          width={120}
-                          height={120}
-                          loading="lazy"
-                          className="w-full h-full object-cover kasatune-photo"
-                          onError={(e) => {
-                            (e.currentTarget as HTMLElement).style.display = 'none';
-                          }}
-                        />
-                      ) : (
-                        <span className="text-lg font-semibold text-[#8E8E93] uppercase">{srv.name.slice(0, 2)}</span>
-                      )}
-                    </div>
-                    <span className="text-[13px] font-medium text-[#FAFAFA] leading-snug break-words w-full transition-colors duration-200 group-hover:text-[#FF6B35]">
-                      {srv.name}
-                    </span>
+                    Lihat semua
+                    <ChevronRight className="w-4 h-4" aria-hidden="true" />
                   </button>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-[#8E8E93]">Simpan artis favoritmu supaya selalu ada di sini.</p>
-            )}
+                ) : null
+              }
+            />
+
+            <div className={`${SHELF} gap-3 sm:gap-5 -mt-2 pt-2 pb-3 sm:-mt-3 sm:pt-3 sm:pb-5`}>
+              {onOpenFavorites && (
+                <button type="button" onClick={onOpenFavorites} className="k-card group snap-start w-[136px] sm:w-[168px] flex-shrink-0 text-left">
+                  <FavoritesCover coverUrl={favoritesCoverUrl} className="k-card-art aspect-square w-full rounded-xl sm:rounded-2xl" />
+                  <span className="block mt-2.5 text-[14px] font-semibold text-[#FAFAFA] truncate">{favoritesName}</span>
+                  <span className="block text-[12px] text-[#8E8E93] mt-0.5">{likedCount} lagu</span>
+                </button>
+              )}
+              {playlists.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => onOpenPlaylist?.(p.id)}
+                  className="k-card group snap-start w-[136px] sm:w-[168px] flex-shrink-0 text-left"
+                >
+                  <PlaylistCover playlist={p} className="k-card-art aspect-square w-full rounded-xl sm:rounded-2xl" />
+                  <span className="block mt-2.5 text-[14px] font-semibold text-[#FAFAFA] truncate">{p.name}</span>
+                  <span className="block text-[12px] text-[#8E8E93] mt-0.5">{p.tracks.length} lagu</span>
+                </button>
+              ))}
+              {onCreatePlaylist && (
+                <button type="button" onClick={onCreatePlaylist} className="k-card group snap-start w-[136px] sm:w-[168px] flex-shrink-0 text-left">
+                  <span className="k-card-art aspect-square w-full rounded-xl sm:rounded-2xl border border-dashed border-[var(--k-track)] flex items-center justify-center text-[#8E8E93] group-hover:text-[#FAFAFA] transition-colors">
+                    <Plus className="w-7 h-7" aria-hidden="true" />
+                  </span>
+                  <span className="block mt-2.5 text-[14px] font-semibold text-[#FAFAFA]">Buat playlist</span>
+                  <span className="block text-[12px] text-[#8E8E93] mt-0.5">Nama, foto &amp; lagu</span>
+                </button>
+              )}
+            </div>
           </section>
         )}
 
         {isLoading && !data ? (
-          <div className="space-y-12" aria-busy="true" aria-label="Memuat tangga lagu">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+          <div className="space-y-9 sm:space-y-12" aria-busy="true" aria-label="Memuat tangga lagu">
+            <div className="flex gap-3 overflow-hidden -mx-4 px-4 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-3 sm:gap-6">
               {[0, 1, 2].map((i) => (
-                <div key={i} className="aspect-[4/5] rounded-[22px] k-skeleton" />
+                <div key={i} className="w-[64vw] max-w-[260px] flex-shrink-0 sm:w-auto sm:max-w-none aspect-square sm:aspect-[4/5] rounded-[20px] k-skeleton" />
               ))}
             </div>
             <div className="space-y-2">
@@ -212,21 +310,19 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
             <button
               type="button"
               onClick={onRefresh}
-              className="k-press h-9 px-4 rounded-full bg-[#FF6B35] hover:bg-[#FF8352] text-[#050507] text-xs font-semibold flex-shrink-0 w-fit"
+              className="k-press h-10 px-4 rounded-full bg-[#FF6B35] hover:bg-[#FF8352] text-[#050507] text-xs font-semibold flex-shrink-0 w-fit"
             >
               Coba lagi
             </button>
           </div>
         ) : (
           <>
-            {/* Spotlight: three portrait cards */}
+            {/* Spotlight: portrait cards (square on phones) */}
             {spotlightCards.length > 0 && (
-              <section className="space-y-5">
-                <div className="flex items-baseline justify-between gap-4">
-                  <h2 className="text-lg sm:text-xl font-semibold text-[#FAFAFA] tracking-tight">Sorotan {year}</h2>
-                </div>
+              <section className="space-y-3 sm:space-y-5">
+                <SectionHead title={`Sorotan ${year}`} />
 
-                <div className="flex gap-4 overflow-x-auto -mx-4 px-4 pb-2 snap-x snap-mandatory sm:mx-0 sm:px-0 sm:overflow-visible sm:grid sm:grid-cols-3 sm:gap-6">
+                <div className="flex gap-3 overflow-x-auto k-shelf -mx-4 px-4 scroll-px-4 pb-1 snap-x snap-mandatory sm:mx-0 sm:px-0 sm:overflow-visible sm:grid sm:grid-cols-3 sm:gap-6">
                   {spotlightCards.map((t, idx) => {
                     const isActive = isSameTrack(t, activeTrack);
                     return (
@@ -234,10 +330,10 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                         key={t.id}
                         type="button"
                         onClick={() => handlePlayItem(t, gtaTrending.length > 0 ? gtaTrending : topGlobal)}
-                        className="k-card group relative flex-shrink-0 w-[72vw] max-w-[280px] sm:w-auto sm:max-w-none snap-start text-left"
+                        className="k-card group relative flex-shrink-0 w-[64vw] max-w-[260px] sm:w-auto sm:max-w-none snap-start text-left"
                         aria-label={`${isActive && isPlaying ? 'Jeda' : 'Putar'} ${t.title} oleh ${t.artist}`}
                       >
-                        <div className="k-card-art kasatune-on-photo relative w-full aspect-[4/5] rounded-[22px] overflow-hidden bg-[#101015]">
+                        <div className="k-card-art kasatune-on-photo relative w-full aspect-square sm:aspect-[4/5] rounded-[20px] sm:rounded-[22px] overflow-hidden bg-[#101015]">
                           <img
                             src={t.coverUrl}
                             alt=""
@@ -257,16 +353,16 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                                 'linear-gradient(to top, rgba(5,5,7,0.92) 0%, rgba(5,5,7,0.55) 30%, rgba(5,5,7,0) 58%)',
                             }}
                           />
-                          <span className="absolute top-4 left-4 text-[11px] font-semibold tabular-nums tracking-[0.12em] text-white/85 px-2 py-1 rounded-full bg-black/35 backdrop-blur-md">
+                          <span className="absolute top-3 left-3 sm:top-4 sm:left-4 text-[11px] font-semibold tabular-nums tracking-[0.12em] text-white/85 px-2 py-1 rounded-full bg-black/35 backdrop-blur-md">
                             {String(idx + 1).padStart(2, '0')}
                           </span>
 
-                          <div className="absolute bottom-0 inset-x-0 p-5 flex items-end justify-between gap-3">
+                          <div className="absolute bottom-0 inset-x-0 p-4 sm:p-5 flex items-end justify-between gap-3">
                             <div className="min-w-0">
-                              <p className={`font-semibold text-[17px] leading-snug break-words ${isActive ? 'text-[#FF8352]' : 'text-white'}`}>
+                              <p className={`font-semibold text-[15px] sm:text-[17px] leading-snug line-clamp-2 ${isActive ? 'text-[#FF8352]' : 'text-white'}`}>
                                 {t.title}
                               </p>
-                              <p className="text-[13px] text-white/70 leading-snug break-words mt-0.5">
+                              <p className="text-[12px] sm:text-[13px] text-white/70 leading-snug truncate mt-0.5">
                                 {t.artist} · {getArtistTimeLabel(t)}
                               </p>
                             </div>
@@ -285,53 +381,56 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
               </section>
             )}
 
-            {/* Recommendations grid */}
+            {/* Recommendations: shelf on phones, grid from tablet up */}
             {recommendations.length > 0 && (
-              <section className="space-y-5">
-                <h2 className="text-lg sm:text-xl font-semibold text-[#FAFAFA] tracking-tight">Rekomendasi untuk kamu</h2>
+              <section className="space-y-3 sm:space-y-5">
+                <SectionHead title="Rekomendasi untuk kamu" />
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-5 gap-y-7">
-                  {recommendations.slice(0, 5).map((t) => {
+                <div className="flex gap-3 overflow-x-auto k-shelf -mx-4 px-4 scroll-px-4 pb-1 snap-x snap-proximity sm:mx-0 sm:px-0 sm:overflow-visible sm:grid sm:grid-cols-3 lg:grid-cols-5 sm:gap-x-5 sm:gap-y-7">
+                  {recommendations.slice(0, 6).map((t, idx) => {
                     const isActive = isSameTrack(t, activeTrack);
                     return (
-                      <div key={t.id} className="k-card group relative">
-                      <button
-                        type="button"
-                        onClick={() => handlePlayItem(t, recommendations)}
-                        className="w-full text-left flex flex-col gap-3"
-                        aria-label={`${isActive && isPlaying ? 'Jeda' : 'Putar'} ${t.title} oleh ${t.artist}`}
+                      <div
+                        key={t.id}
+                        className={`k-card group relative snap-start w-[40vw] max-w-[168px] flex-shrink-0 sm:w-auto sm:max-w-none ${idx === 5 ? 'lg:hidden' : ''}`}
                       >
-                        <div className="k-card-art relative aspect-square w-full rounded-2xl overflow-hidden bg-[#101015]">
-                          <img
-                            src={t.coverUrl}
-                            alt=""
-                            width={240}
-                            height={240}
-                            loading="lazy"
-                            className="w-full h-full object-cover kasatune-photo"
-                            onError={(e) => {
-                              (e.currentTarget as HTMLElement).style.display = 'none';
-                            }}
-                          />
-                          <div aria-hidden="true" className="k-card-shade absolute inset-0 bg-gradient-to-t from-black/45 via-black/0 to-black/0" />
-                          <span
-                            data-active={isActive}
-                            className="k-card-play absolute bottom-3 right-3 w-10 h-10 rounded-full bg-[#FF6B35] text-[#050507] flex items-center justify-center shadow-[0_10px_24px_-8px_rgba(0,0,0,0.7)]"
-                          >
-                            {playGlyph(isActive, 'w-3.5 h-3.5')}
-                          </span>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handlePlayItem(t, recommendations)}
+                          className="w-full text-left flex flex-col gap-2.5 sm:gap-3"
+                          aria-label={`${isActive && isPlaying ? 'Jeda' : 'Putar'} ${t.title} oleh ${t.artist}`}
+                        >
+                          <div className="k-card-art relative aspect-square w-full rounded-xl sm:rounded-2xl overflow-hidden bg-[#101015]">
+                            <img
+                              src={t.coverUrl}
+                              alt=""
+                              width={240}
+                              height={240}
+                              loading="lazy"
+                              className="w-full h-full object-cover kasatune-photo"
+                              onError={(e) => {
+                                (e.currentTarget as HTMLElement).style.display = 'none';
+                              }}
+                            />
+                            <div aria-hidden="true" className="k-card-shade absolute inset-0 bg-gradient-to-t from-black/45 via-black/0 to-black/0" />
+                            <span
+                              data-active={isActive}
+                              className="k-card-play absolute bottom-2.5 right-2.5 sm:bottom-3 sm:right-3 w-10 h-10 rounded-full bg-[#FF6B35] text-[#050507] flex items-center justify-center shadow-[0_10px_24px_-8px_rgba(0,0,0,0.7)]"
+                            >
+                              {playGlyph(isActive, 'w-3.5 h-3.5')}
+                            </span>
+                          </div>
 
-                        <div className="space-y-0.5 min-w-0 w-full">
-                          <p className={`text-sm font-semibold leading-snug break-words ${isActive ? 'text-[#FF6B35]' : 'text-[#FAFAFA]'}`}>
-                            {t.title}
-                          </p>
-                          <p className="text-xs text-[#8E8E93] leading-snug break-words">{t.artist}</p>
+                          <div className="space-y-0.5 min-w-0 w-full">
+                            <p className={`text-[14px] sm:text-sm font-semibold leading-snug line-clamp-2 ${isActive ? 'text-[#FF6B35]' : 'text-[#FAFAFA]'}`}>
+                              {t.title}
+                            </p>
+                            <p className="text-xs text-[#8E8E93] leading-snug truncate">{t.artist}</p>
+                          </div>
+                        </button>
+                        <div className="k-card-menu absolute top-2 right-2">
+                          <TrackMenu track={t} size="sm" alwaysVisible />
                         </div>
-                      </button>
-                      <div className="k-card-menu absolute top-2 right-2">
-                        <TrackMenu track={t} size="sm" alwaysVisible />
-                      </div>
                       </div>
                     );
                   })}
@@ -339,15 +438,15 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
               </section>
             )}
 
-            {/* Top songs table */}
+            {/* Top songs */}
             {topGlobal.length > 0 && (
-              <section className="space-y-3">
-                <div className="flex items-baseline justify-between pb-2">
-                  <h2 className="text-lg sm:text-xl font-semibold text-[#FAFAFA] tracking-tight">Top Songs {year}</h2>
-                  <span className="text-xs tabular-nums text-[#8E8E93]">{topGlobal.length} lagu</span>
-                </div>
+              <section className="space-y-2 sm:space-y-3">
+                <SectionHead
+                  title={`Top Songs ${year}`}
+                  action={<span className="text-xs tabular-nums text-[#8E8E93]">{topGlobal.length} lagu</span>}
+                />
 
-                <ol className="space-y-0.5">
+                <ol className="space-y-0.5 -mx-2 sm:mx-0">
                   {topGlobal.map((t, index) => {
                     const isActive = isSameTrack(t, activeTrack);
                     const isLiked = isLikedTrack ? isLikedTrack(t.id) : false;
@@ -355,13 +454,13 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                     return (
                       <li
                         key={t.id}
-                        className={`k-row group flex items-center gap-3 sm:gap-4 pl-2 pr-1 py-2 rounded-xl ${isActive ? 'bg-white/[0.05]' : ''}`}
+                        className={`k-row group flex items-center gap-3 sm:gap-4 pl-2 pr-0.5 sm:pr-1 py-1.5 sm:py-2 rounded-xl ${isActive ? 'bg-white/[0.05]' : ''}`}
                         onDoubleClick={() => handlePlayItem(t, topGlobal)}
                       >
                         <button
                           type="button"
                           onClick={() => handlePlayItem(t, topGlobal)}
-                          className="relative w-7 h-7 flex items-center justify-center flex-shrink-0"
+                          className="relative w-5 sm:w-7 h-7 flex items-center justify-center flex-shrink-0"
                           aria-label={`${isActive && isPlaying ? 'Jeda' : 'Putar'} ${t.title}`}
                         >
                           {isActive && isPlaying ? (
@@ -388,25 +487,31 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                           )}
                         </button>
 
-                        <div className="w-11 h-11 rounded-lg overflow-hidden flex-shrink-0 bg-[#101015]">
+                        <button
+                          type="button"
+                          onClick={() => handlePlayItem(t, topGlobal)}
+                          tabIndex={-1}
+                          aria-hidden="true"
+                          className="w-12 h-12 sm:w-11 sm:h-11 rounded-lg overflow-hidden flex-shrink-0 bg-[#101015]"
+                        >
                           <img
                             src={t.coverUrl}
                             alt=""
-                            width={44}
-                            height={44}
+                            width={48}
+                            height={48}
                             loading="lazy"
                             className="w-full h-full object-cover"
                             onError={(e) => {
                               (e.currentTarget as HTMLElement).style.display = 'none';
                             }}
                           />
-                        </div>
+                        </button>
 
                         <div className="min-w-0 flex-1">
                           <button
                             type="button"
                             onClick={() => handlePlayItem(t, topGlobal)}
-                            className={`text-sm font-medium leading-snug break-words block max-w-full text-left ${isActive ? 'text-[#FF6B35]' : 'text-[#FAFAFA]'}`}
+                            className={`text-[15px] sm:text-sm font-medium leading-snug line-clamp-2 sm:line-clamp-none sm:break-words block max-w-full text-left ${isActive ? 'text-[#FF6B35]' : 'text-[#FAFAFA]'}`}
                           >
                             {t.title}
                           </button>
@@ -414,13 +519,13 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                             <button
                               type="button"
                               onClick={() => onSelectArtistByName(t.artist, t)}
-                              className="k-link-underline text-xs text-[#8E8E93] hover:text-[#FAFAFA] leading-snug break-words mt-0.5 max-w-full text-left"
+                              className="k-link-underline text-[13px] sm:text-xs text-[#8E8E93] hover:text-[#FAFAFA] leading-snug truncate sm:whitespace-normal sm:break-words mt-0.5 max-w-full text-left block"
                               title={`Buka halaman ${t.artist}`}
                             >
                               {t.artist}
                             </button>
                           ) : (
-                            <p className="text-xs text-[#8E8E93] leading-snug break-words mt-0.5">{t.artist}</p>
+                            <p className="text-[13px] sm:text-xs text-[#8E8E93] leading-snug truncate mt-0.5">{t.artist}</p>
                           )}
                         </div>
 
@@ -428,8 +533,8 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                           <button
                             type="button"
                             onClick={() => onToggleLikeTrack?.(t)}
-                            className={`k-press k-icon-btn w-9 h-9 rounded-full flex items-center justify-center ${
-                              isLiked ? 'text-[#FF6B35]' : 'k-reveal text-[#8E8E93] hover:text-[#FAFAFA]'
+                            className={`k-press k-icon-btn w-9 h-9 rounded-full items-center justify-center ${
+                              isLiked ? 'flex text-[#FF6B35]' : 'hidden sm:flex k-reveal text-[#8E8E93] hover:text-[#FAFAFA]'
                             }`}
                             title={isLiked ? 'Hapus dari favorit' : 'Simpan ke favorit'}
                             aria-label={isLiked ? `Hapus ${t.title} dari favorit` : `Simpan ${t.title} ke favorit`}

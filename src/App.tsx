@@ -10,7 +10,7 @@
 
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Plus, Heart, Radio, X, Home, Mic2, Library, ListMusic, LogOut } from 'lucide-react';
+import { Plus, Radio, X, Home, Library, LogOut, Search } from 'lucide-react';
 import { Navbar } from './components/Navbar';
 import { SettingsPage, type KasatuneTheme } from './components/SettingsPage';
 import { AuthScreen } from './components/AuthScreen';
@@ -42,10 +42,10 @@ import { useMusicSync } from './hooks/useMusicSync';
 import { useAlbumColor } from './hooks/useAlbumColor';
 import { useAudioEngine } from './hooks/useAudioEngine';
 import { useFriendSpotify, type FriendTrack } from './hooks/useFriendSpotify';
-import { useCustomPlaylist } from './hooks/useCustomPlaylist';
+import { useCustomPlaylist, DEFAULT_FAVORITES_COVER } from './hooks/useCustomPlaylist';
 import { usePlaylists, PLAYLIST_SECTION_PREFIX, playlistIdFromSection } from './hooks/usePlaylists';
-import { TrackActionsContext, PlaylistThumb, type TrackActions } from './components/TrackMenu';
-import { PlaylistsHub } from './components/PlaylistsHub';
+import { TrackActionsContext, type TrackActions } from './components/TrackMenu';
+import { PlaylistsHub, PlaylistCover, FavoritesCover, isCustomFavoritesCover } from './components/PlaylistsHub';
 import { EditPlaylistModal } from './components/EditPlaylistModal';
 import type { BackendRadioheadTrack } from './api/backend';
 import { searchLiveMusic, fetchAlbumTracks, fetchArtistTracks, buildStreamUrl, searchLiveArtists, isValidImageUrl, isSameTrack, fetchHomeDiscovery } from './api/liveSearch';
@@ -138,6 +138,7 @@ const AuthenticatedApp: React.FC<{
     return { totalSeconds: 0, byArtist: {} };
   });
   const [mobileView, setMobileView] = useState<'player' | 'lyrics' | 'queue' | 'sidebar'>('player');
+  const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const [queueToast, setQueueToast] = useState<string | null>(null);
   const [, setCacheTick] = useState(0);
   const [manualQueue, setManualQueue] = useState<BackendRadioheadTrack[]>(() => {
@@ -156,7 +157,10 @@ const AuthenticatedApp: React.FC<{
     return [];
   });
   const [shuffleOrder, setShuffleOrder] = useState<BackendRadioheadTrack[]>([]);
-  const [isEditPlaylistModalOpen, setIsEditPlaylistModalOpen] = useState(false);
+  // Which playlist the edit sheet is for: Favorites, a user playlist, or a new one
+  const [playlistEditor, setPlaylistEditor] = useState<
+    { kind: 'favorites' } | { kind: 'playlist'; id: string } | { kind: 'new' } | null
+  >(null);
   const [isAddArtistModalOpen, setIsAddArtistModalOpen] = useState(false);
   const normalizePinnedList = (list: any[]): PinnedServerItem[] =>
     list.map((item) => {
@@ -432,14 +436,14 @@ const AuthenticatedApp: React.FC<{
   const {
     playlists,
     createPlaylist,
-    renamePlaylist,
+    updatePlaylistDetails,
     deletePlaylist,
     addTrack: addTrackToPlaylist,
     removeTrack: removeTrackFromPlaylist,
     hydratePlaylists,
   } = usePlaylists(authUser.email, markUserMutation);
 
-  const updatePlaylist = useCallback(
+  const updateFavoritesDetails = useCallback(
     (updates: { name: string; description?: string; coverUrl?: string }) => {
       didUserMutateRef.current = true;
       rawUpdatePlaylist(updates);
@@ -1561,6 +1565,10 @@ const AuthenticatedApp: React.FC<{
 
   const openPlaylistId = playlistIdFromSection(activeAlbum);
   const openPlaylistData = openPlaylistId ? playlists.find((p) => p.id === openPlaylistId) || null : null;
+  const favoritesDisplayName =
+    !customPlaylist.name || customPlaylist.name === 'Lagu Favorit Saya' ? 'Lagu Favorit' : customPlaylist.name;
+  const editingPlaylist =
+    playlistEditor?.kind === 'playlist' ? playlists.find((p) => p.id === playlistEditor.id) || null : null;
 
   // A deleted (or unknown) playlist falls back to the playlist overview
   useEffect(() => {
@@ -1582,6 +1590,40 @@ const AuthenticatedApp: React.FC<{
   const displayDurationMs = (isFriendMode && friendPlayback?.track?.durationMs)
     ? friendPlayback.track.durationMs
     : (activeTrack.durationMs > 0 ? activeTrack.durationMs : (audioDurationSec > 0 ? audioDurationSec * 1000 : 238000));
+
+  // Mobile bottom nav
+  type MobileTab = 'home' | 'search' | 'library' | 'live';
+  const isLibrarySection =
+    activeAlbum === 'favorites' || activeAlbum === 'playlists' || activeAlbum.startsWith(PLAYLIST_SECTION_PREFIX);
+  const mobileTab: MobileTab | null = isMobileSearchOpen
+    ? 'search'
+    : mobileView === 'sidebar'
+      ? 'library'
+      : page === 'settings'
+        ? null
+        : activeAlbum === 'friend'
+          ? 'live'
+          : isLibrarySection
+            ? 'library'
+            : 'home';
+
+  const handleMobileTab = (tab: MobileTab) => {
+    if (tab === 'search') {
+      setIsMobileSearchOpen(true);
+      return;
+    }
+    setIsMobileSearchOpen(false);
+    leaveSettings();
+    if (tab === 'home') {
+      if (activeAlbum !== 'home') handleSelectAlbum('home');
+      setMobileView('player');
+    } else if (tab === 'library') {
+      setMobileView('sidebar');
+    } else {
+      handleConnectFriendSpotify();
+      setMobileView('player');
+    }
+  };
 
   return (
     <TrackActionsContext.Provider value={trackActions}>
@@ -1609,6 +1651,8 @@ const AuthenticatedApp: React.FC<{
         likedCount={likedTrackIds.length}
         pinnedCount={pinnedServers.length}
         playlistCount={playlists.length}
+        mobileSearchOpen={isMobileSearchOpen}
+        onMobileSearchOpenChange={setIsMobileSearchOpen}
         tracks={tracks}
         liveTracks={liveTracks}
         isLoadingLive={isLoadingLive}
@@ -1628,229 +1672,129 @@ const AuthenticatedApp: React.FC<{
 
       {/* 2. Unified Borderless Workspace (Single Fluid Canvas + Slide-Over Glass Drawer / Focus Lyrics View) */}
       <main className="relative z-10 flex-1 flex overflow-hidden min-h-0">
-        {/* Mobile Collections View */}
+        {/* Mobile Koleksi (library) */}
         {mobileView === 'sidebar' && (
-          <div className="flex-1 md:hidden h-full overflow-y-auto overflow-x-hidden px-4 pt-4 pb-32 space-y-6 custom-scrollbar">
-            {/* Logged-in Account Strip */}
-            <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/[0.06] flex items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-10 h-10 rounded-full overflow-hidden bg-[#1D1D22] flex items-center justify-center flex-shrink-0">
-                  {authUser.avatarUrl ? (
-                    <img
-                      src={authUser.avatarUrl}
-                      alt={authUser.name}
-                      width={40}
-                      height={40}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <span className="text-xs font-semibold text-[#FAFAFA] uppercase">
-                      {authUser.name.slice(0, 2)}
-                    </span>
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[#FAFAFA] truncate">{authUser.name}</p>
-                  <p className="text-[11px] text-[#8E8E93] truncate">{authUser.email}</p>
-                </div>
-              </div>
+          <div className="flex-1 md:hidden h-full overflow-y-auto overflow-x-hidden px-3 pt-4 pb-28 custom-scrollbar k-page-in">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <h1 className="text-[26px] font-bold text-[var(--k-ink)] tracking-[-0.02em]">Koleksi</h1>
               <button
                 type="button"
-                onClick={() => setIsLogoutConfirmOpen(true)}
-                className="h-10 px-3 rounded-xl border border-white/[0.08] text-xs font-medium text-[#FAFAFA] flex items-center gap-1.5 flex-shrink-0"
+                onClick={() => setPlaylistEditor({ kind: 'new' })}
+                className="k-press w-10 h-10 rounded-full flex items-center justify-center text-[var(--k-ink)] bg-[var(--k-hover)]"
+                aria-label="Buat playlist"
+                title="Buat playlist"
               >
-                <LogOut className="w-3.5 h-3.5 text-[#FF6B35]" aria-hidden="true" />
-                <span>Keluar</span>
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-lg font-bold text-[#FAFAFA] tracking-tight">Koleksi</h2>
-                <p className="text-xs text-[#8E8E93]">Artis tersimpan &amp; playlist kamu</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsAddArtistModalOpen(true)}
-                className="h-10 px-3.5 rounded-xl bg-[#FF6B35] text-[#050507] text-xs font-semibold flex items-center gap-1.5 flex-shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-                <span>Tambah Artis</span>
-              </button>
-            </div>
-
-            {/* Quick Shortcut Cards: Favorit & Live Sync */}
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  handleSelectAlbum('favorites');
-                  setMobileView('player');
-                }}
-                className={`p-3.5 rounded-2xl border flex items-center gap-2.5 text-left ${
-                  activeAlbum === 'favorites'
-                    ? 'bg-white/[0.08] border-[#FF6B35]/50'
-                    : 'bg-white/[0.03] border-white/[0.06]'
-                }`}
-              >
-                <Heart className="w-4 h-4 text-[#FF6B35] fill-[#FF6B35] flex-shrink-0" aria-hidden="true" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-[#FAFAFA] truncate">
-                    {!customPlaylist.name || customPlaylist.name === 'Lagu Favorit Saya'
-                      ? 'Favorit'
-                      : customPlaylist.name}
-                  </p>
-                  <p className="text-[11px] text-[#8E8E93]">{likedTrackIds.length} lagu</p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  handleSelectAlbum('friend');
-                  setMobileView('player');
-                }}
-                className={`p-3.5 rounded-2xl border flex items-center gap-2.5 text-left ${
-                  activeAlbum === 'friend'
-                    ? 'bg-white/[0.08] border-[#FF6B35]/50'
-                    : 'bg-white/[0.03] border-white/[0.06]'
-                }`}
-              >
-                <Radio className="w-4 h-4 text-[#FF6B35] flex-shrink-0" aria-hidden="true" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-[#FAFAFA] truncate">Live Sync</p>
-                  <p className="text-[11px] text-[#8E8E93] truncate">
-                    {isFriendSyncConnected ? 'Terhubung' : 'Mode Mandiri'}
-                  </p>
-                </div>
+                <Plus className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
 
             {/* Playlists */}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold text-[#8E8E93]">Playlist ({playlists.length})</p>
+            <ul className="mt-3 space-y-0.5" aria-label="Playlist">
+              <li>
                 <button
                   type="button"
                   onClick={() => {
-                    handleSelectAlbum('playlists');
+                    handleSelectAlbum('favorites');
                     setMobileView('player');
                   }}
-                  className="text-xs font-medium text-[#FF6B35] h-8 px-2"
+                  className="k-lib-row"
                 >
-                  Lihat semua
+                  <FavoritesCover coverUrl={customPlaylist.coverUrl} className="w-14 h-14 rounded-[10px] flex-shrink-0" />
+                  <span className="min-w-0 flex-1">
+                    <span className={`block text-[15px] font-semibold truncate ${activeAlbum === 'favorites' ? 'text-[#FF6B35]' : 'text-[var(--k-ink)]'}`}>
+                      {favoritesDisplayName}
+                    </span>
+                    <span className="block text-[13px] text-[var(--k-muted)] truncate mt-0.5">Playlist · {likedTrackIds.length} lagu</span>
+                  </span>
                 </button>
-              </div>
-              {playlists.length === 0 ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleSelectAlbum('playlists');
-                    setMobileView('player');
-                  }}
-                  className="w-full p-3.5 rounded-2xl bg-white/[0.03] border border-white/[0.06] text-left text-xs text-[#8E8E93]"
-                >
-                  Belum ada playlist. Ketuk untuk membuat.
+              </li>
+              {playlists.map((p) => (
+                <li key={p.id}>
+                  <button type="button" onClick={() => openPlaylist(p.id)} className="k-lib-row">
+                    <PlaylistCover playlist={p} className="w-14 h-14 rounded-[10px] flex-shrink-0" />
+                    <span className="min-w-0 flex-1">
+                      <span
+                        className={`block text-[15px] font-semibold truncate ${
+                          activeAlbum === `${PLAYLIST_SECTION_PREFIX}${p.id}` ? 'text-[#FF6B35]' : 'text-[var(--k-ink)]'
+                        }`}
+                      >
+                        {p.name}
+                      </span>
+                      <span className="block text-[13px] text-[var(--k-muted)] truncate mt-0.5">Playlist · {p.tracks.length} lagu</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+              <li>
+                <button type="button" onClick={() => setPlaylistEditor({ kind: 'new' })} className="k-lib-row">
+                  <span className="w-14 h-14 rounded-[10px] flex-shrink-0 border border-dashed border-[var(--k-track)] flex items-center justify-center text-[var(--k-muted)]">
+                    <Plus className="w-5 h-5" aria-hidden="true" />
+                  </span>
+                  <span className="text-[15px] font-medium text-[var(--k-ink)]">Buat playlist</span>
                 </button>
-              ) : (
-                <div className="space-y-1.5">
-                  {playlists.slice(0, 6).map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => openPlaylist(p.id)}
-                      className={`w-full px-3 py-2 rounded-2xl border flex items-center gap-3 text-left ${
-                        activeAlbum === `${PLAYLIST_SECTION_PREFIX}${p.id}`
-                          ? 'bg-white/[0.08] border-[#FF6B35]/50'
-                          : 'bg-white/[0.03] border-white/[0.06]'
-                      }`}
-                    >
-                      <PlaylistThumb playlist={p} size={44} />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-[#FAFAFA] truncate">{p.name}</p>
-                        <p className="text-xs text-[#8E8E93]">{p.tracks.length} lagu</p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
+              </li>
+            </ul>
+
+            {/* Artists */}
+            <div className="mt-6 flex items-center justify-between px-1">
+              <h2 className="text-[17px] font-bold text-[var(--k-ink)] tracking-tight">
+                Artis <span className="text-[var(--k-muted)] font-medium tabular-nums">{pinnedServers.length || ''}</span>
+              </h2>
             </div>
-
-            {/* Pinned Artists Section */}
-            <div className="space-y-2.5">
-              <p className="text-xs font-semibold text-[#8E8E93]">
-                Artis Tersimpan ({pinnedServers.length})
-              </p>
-
-              {pinnedServers.length === 0 ? (
-                <div className="p-6 rounded-2xl bg-white/[0.03] border border-white/[0.06] text-center space-y-2.5">
-                  <p className="text-xs text-[#8E8E93]">Belum ada artis tersimpan.</p>
+            <ul className="mt-1.5 space-y-0.5" aria-label="Artis tersimpan">
+              {pinnedServers.map((srv) => (
+                <li key={srv.id} className="flex items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => setIsAddArtistModalOpen(true)}
-                    className="h-10 px-4 rounded-xl bg-[#FF6B35] text-xs font-semibold text-[#050507]"
+                    onClick={() => {
+                      handleSelectAlbum(srv.id, srv);
+                      setMobileView('player');
+                    }}
+                    className="k-lib-row flex-1 min-w-0"
                   >
-                    Cari Artis
+                    <span className="w-14 h-14 rounded-full overflow-hidden bg-[#141418] flex-shrink-0 flex items-center justify-center">
+                      {isValidImageUrl(srv.imageUrl) ? (
+                        <img
+                          src={srv.imageUrl}
+                          alt=""
+                          width={56}
+                          height={56}
+                          loading="lazy"
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            (e.currentTarget as HTMLElement).style.display = 'none';
+                          }}
+                        />
+                      ) : (
+                        <span className="text-xs font-semibold text-[var(--k-muted)] uppercase">{srv.name.slice(0, 2)}</span>
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className={`block text-[15px] font-semibold truncate ${activeAlbum === srv.id ? 'text-[#FF6B35]' : 'text-[var(--k-ink)]'}`}>
+                        {srv.name}
+                      </span>
+                      <span className="block text-[13px] text-[var(--k-muted)] mt-0.5">Artis</span>
+                    </span>
                   </button>
-                </div>
-              ) : (
-                <div className="space-y-1.5">
-                  {pinnedServers.map((srv) => (
-                    <div
-                      key={srv.id}
-                      className={`group px-3 py-2 rounded-2xl border flex items-center justify-between gap-2 ${
-                        activeAlbum === srv.id
-                          ? 'bg-white/[0.08] border-[#FF6B35]/50'
-                          : 'bg-white/[0.03] border-white/[0.06]'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          handleSelectAlbum(srv.id, srv);
-                          setMobileView('player');
-                        }}
-                        className="flex items-center gap-3 min-w-0 flex-1 text-left py-0.5"
-                      >
-                        <div className="w-11 h-11 rounded-full overflow-hidden bg-[#101015] flex-shrink-0 relative flex items-center justify-center">
-                          {isValidImageUrl(srv.imageUrl) ? (
-                            <img
-                              src={srv.imageUrl}
-                              alt={srv.name}
-                              width={44}
-                              height={44}
-                              className="w-full h-full object-cover kasatune-photo"
-                              onError={(e) => {
-                                (e.currentTarget as HTMLElement).style.display = 'none';
-                              }}
-                            />
-                          ) : (
-                            <span className="text-xs font-semibold text-[#8E8E93] uppercase">
-                              {srv.name.slice(0, 2)}
-                            </span>
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className={`text-sm font-medium truncate ${activeAlbum === srv.id ? 'text-[#FF6B35]' : 'text-[#FAFAFA]'}`}>
-                            {srv.name}
-                          </p>
-                          <p className="text-xs text-[#8E8E93]">Artis</p>
-                        </div>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleTogglePinServer(srv)}
-                        className="w-10 h-10 rounded-xl flex items-center justify-center text-[#8E8E93] hover:text-[#FAFAFA] flex-shrink-0"
-                        aria-label={`Hapus ${srv.name} dari koleksi`}
-                      >
-                        <X className="w-4 h-4" aria-hidden="true" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+                  <button
+                    type="button"
+                    onClick={() => handleTogglePinServer(srv)}
+                    className="k-press w-10 h-10 rounded-full flex items-center justify-center text-[var(--k-muted)] flex-shrink-0"
+                    aria-label={`Hapus ${srv.name} dari koleksi`}
+                  >
+                    <X className="w-[18px] h-[18px]" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+              <li>
+                <button type="button" onClick={() => setIsAddArtistModalOpen(true)} className="k-lib-row">
+                  <span className="w-14 h-14 rounded-full flex-shrink-0 border border-dashed border-[var(--k-track)] flex items-center justify-center text-[var(--k-muted)]">
+                    <Plus className="w-5 h-5" aria-hidden="true" />
+                  </span>
+                  <span className="text-[15px] font-medium text-[var(--k-ink)]">Tambah artis</span>
+                </button>
+              </li>
+            </ul>
           </div>
         )}
 
@@ -1938,7 +1882,9 @@ const AuthenticatedApp: React.FC<{
                 handleSelectAlbum('favorites');
                 setMobileView('player');
               }}
-              onCreatePlaylist={(name) => trackActions.createPlaylist(name)}
+              favoritesCoverUrl={customPlaylist.coverUrl}
+              favoritesName={favoritesDisplayName}
+              onCreatePlaylist={() => setPlaylistEditor({ kind: 'new' })}
             />
           ) : activeAlbum === 'home' ? (
             <HomeFeed
@@ -1965,7 +1911,20 @@ const AuthenticatedApp: React.FC<{
               onRefresh={() => loadHomeFeed(true)}
               isLikedTrack={isLiked}
               onToggleLikeTrack={toggleLike}
-              onAddToQueue={handleAddToQueue}
+              playlists={playlists}
+              likedCount={likedTrackIds.length}
+              favoritesName={favoritesDisplayName}
+              favoritesCoverUrl={customPlaylist.coverUrl}
+              onOpenFavorites={() => {
+                handleSelectAlbum('favorites');
+                setMobileView('player');
+              }}
+              onOpenPlaylist={openPlaylist}
+              onOpenPlaylists={() => {
+                handleSelectAlbum('playlists');
+                setMobileView('player');
+              }}
+              onCreatePlaylist={() => setPlaylistEditor({ kind: 'new' })}
             />
           ) : (
             <AlbumShowcase
@@ -2006,7 +1965,7 @@ const AuthenticatedApp: React.FC<{
               activeAlbum={activeAlbum}
               albumEntity={currentAlbumEntity}
               customPlaylist={customPlaylist}
-              onOpenEditModal={() => setIsEditPlaylistModalOpen(true)}
+              onOpenEditModal={() => setPlaylistEditor({ kind: 'favorites' })}
               isLikedTrack={isLiked}
               onToggleLikeTrack={toggleLike}
               onAddToQueue={handleAddToQueue}
@@ -2017,7 +1976,7 @@ const AuthenticatedApp: React.FC<{
               onTogglePinArtist={handleTogglePinServer}
               onOpenAddArtist={() => setIsAddArtistModalOpen(true)}
               playlist={openPlaylistData}
-              onRenamePlaylist={renamePlaylist}
+              onEditPlaylist={() => openPlaylistId && setPlaylistEditor({ kind: 'playlist', id: openPlaylistId })}
               onDeletePlaylist={(id) => {
                 const name = playlists.find((p) => p.id === id)?.name;
                 deletePlaylist(id);
@@ -2105,7 +2064,10 @@ const AuthenticatedApp: React.FC<{
 
       {/* Queue Feedback Toast */}
       {queueToast && (
-        <div className="fixed bottom-32 md:bottom-24 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-xl bg-[#0C0C0F]/95 border border-[#FF6B35]/50 text-xs text-[#FAFAFA] max-w-[90vw] truncate pointer-events-none shadow-xl">
+        <div
+          role="status"
+          className="k-fade-in fixed bottom-[calc(136px+env(safe-area-inset-bottom))] md:bottom-24 left-1/2 -translate-x-1/2 z-[85] px-4 py-2.5 rounded-full bg-[var(--k-ink)] text-[var(--k-canvas)] text-[13px] font-medium max-w-[88vw] truncate pointer-events-none shadow-[0_12px_30px_-10px_rgba(0,0,0,0.6)]"
+        >
           {queueToast}
         </div>
       )}
@@ -2163,67 +2125,69 @@ const AuthenticatedApp: React.FC<{
         onSelectArtist={(artistName) => handleOpenArtistPage(artistName, activeTrack)}
         isLiked={isLiked(activeTrack.id)}
         onToggleLike={() => toggleLike(activeTrack)}
+        track={activeTrack}
+        lyricsSlot={
+          <DynamicLyrics
+            variant="bare"
+            lyrics={lyrics}
+            plainLyrics={plainLyrics}
+            currentProgressMs={displayCurrentTimeMs}
+            colors={albumColors}
+            isLoading={isLoadingSong}
+            onSeek={handleSeekFromLyrics}
+            trackTitle={activeTrack.title}
+            artistName={activeTrack.artist}
+          />
+        }
+        queueSlot={
+          <QueuePanel
+            variant="bare"
+            activeTrack={activeTrack}
+            isPlaying={isPlaying}
+            manualQueue={manualQueue}
+            upcomingTracks={upcomingAutoTracks}
+            isShuffle={isShuffle}
+            isTrackCached={isTrackCached}
+            onPlayQueuedTrack={handlePlayQueuedTrack}
+            onRemoveQueuedTrack={handleRemoveQueuedTrack}
+            onMoveQueuedTrack={handleMoveQueuedTrack}
+            onClearQueue={handleClearQueue}
+            onSelectUpcomingTrack={handleSelectTrack}
+          />
+        }
       />
 
-      {/* 3.5 Clean Minimal Mobile Bottom Navigation Bar */}
+      {/* 3.5 Mobile bottom navigation */}
       <nav
-        aria-label="Navigasi Utama Mobile"
-        className="md:hidden w-full bg-[#050507]/95 backdrop-blur-lg border-t border-white/[0.06] px-2 pt-1 pb-[max(0.45rem,env(safe-area-inset-bottom))] grid grid-cols-4 gap-1 flex-shrink-0 z-40"
+        aria-label="Navigasi bawah"
+        className="md:hidden relative z-50 flex-shrink-0 grid grid-cols-4 h-[calc(58px+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] bg-[var(--k-canvas)] border-t border-[var(--k-line)]"
       >
-        <button
-          type="button"
-          onClick={() => {
-            if (mobileView === 'player' && activeAlbum !== 'home') {
-              handleSelectAlbum('home');
-            } else {
-              setMobileView('player');
-            }
-          }}
-          className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl ${
-            mobileView === 'player' ? 'text-[#FAFAFA]' : 'text-[#8E8E93]'
-          }`}
-        >
-          <Home className={`w-4 h-4 ${mobileView === 'player' ? 'text-[#FF6B35]' : ''}`} aria-hidden="true" />
-          <span className="text-[10px] font-medium">Beranda</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setMobileView('lyrics')}
-          className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl ${
-            mobileView === 'lyrics' ? 'text-[#FAFAFA]' : 'text-[#8E8E93]'
-          }`}
-        >
-          <Mic2 className={`w-4 h-4 ${mobileView === 'lyrics' ? 'text-[#FF6B35]' : ''}`} aria-hidden="true" />
-          <span className="text-[10px] font-medium">Lirik</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setMobileView('queue')}
-          className={`min-h-[44px] relative flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl ${
-            mobileView === 'queue' ? 'text-[#FAFAFA]' : 'text-[#8E8E93]'
-          }`}
-        >
-          <div className="relative">
-            <ListMusic className={`w-4 h-4 ${mobileView === 'queue' ? 'text-[#FF6B35]' : ''}`} aria-hidden="true" />
-            {manualQueue.length > 0 && (
-              <span className="absolute -top-0.5 -right-1.5 w-1.5 h-1.5 rounded-full bg-[#FF6B35]" />
-            )}
-          </div>
-          <span className="text-[10px] font-medium">Antrian</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setMobileView('sidebar')}
-          className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl ${
-            mobileView === 'sidebar' ? 'text-[#FAFAFA]' : 'text-[#8E8E93]'
-          }`}
-        >
-          <Library className={`w-4 h-4 ${mobileView === 'sidebar' ? 'text-[#FF6B35]' : ''}`} aria-hidden="true" />
-          <span className="text-[10px] font-medium">Koleksi</span>
-        </button>
+        {(
+          [
+            { id: 'home', label: 'Beranda', Icon: Home },
+            { id: 'search', label: 'Cari', Icon: Search },
+            { id: 'library', label: 'Koleksi', Icon: Library },
+            { id: 'live', label: 'Live', Icon: Radio },
+          ] as const
+        ).map(({ id, label, Icon }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => handleMobileTab(id)}
+            aria-current={mobileTab === id ? 'page' : undefined}
+            className={`k-tab flex flex-col items-center justify-center gap-[3px] ${
+              mobileTab === id ? 'text-[var(--k-ink)]' : 'text-[var(--k-muted)]'
+            }`}
+          >
+            <span className="k-tab-icon relative w-14 h-8 rounded-full flex items-center justify-center">
+              <Icon className="w-[21px] h-[21px]" strokeWidth={mobileTab === id ? 2.3 : 1.9} aria-hidden="true" />
+              {id === 'live' && isFriendSyncConnected && (
+                <span aria-hidden="true" className="absolute top-1 right-3.5 w-1.5 h-1.5 rounded-full bg-[#FF6B35]" />
+              )}
+            </span>
+            <span className="text-[11px] font-medium leading-none">{label}</span>
+          </button>
+        ))}
       </nav>
 
       {/* 4. Root-level Add Artist Modal (Works identically on both Mobile & Desktop) */}
@@ -2240,18 +2204,56 @@ const AuthenticatedApp: React.FC<{
         }}
       />
 
-      {/* 5. Edit Custom Playlist Modal */}
-      <EditPlaylistModal
-        isOpen={isEditPlaylistModalOpen}
-        onClose={() => setIsEditPlaylistModalOpen(false)}
-        initialName={customPlaylist.name}
-        initialDescription={customPlaylist.description}
-        initialCoverUrl={customPlaylist.coverUrl}
-        onSave={(data) => {
-          updatePlaylist(data);
-          setIsEditPlaylistModalOpen(false);
-        }}
-      />
+      {/* 5. Edit / create playlist sheet (Favorites, user playlists, new playlist) */}
+      {playlistEditor?.kind === 'favorites' ? (
+        <EditPlaylistModal
+          isOpen
+          onClose={() => setPlaylistEditor(null)}
+          title="Edit Favorit"
+          initialName={customPlaylist.name}
+          initialDescription={customPlaylist.description}
+          initialCoverUrl={isCustomFavoritesCover(customPlaylist.coverUrl) ? customPlaylist.coverUrl : ''}
+          fallbackCover={<FavoritesCover className="w-full h-full" />}
+          onSave={(data) => {
+            updateFavoritesDetails({
+              name: data.name,
+              description: data.description,
+              coverUrl: data.coverUrl || DEFAULT_FAVORITES_COVER,
+            });
+            setPlaylistEditor(null);
+          }}
+        />
+      ) : playlistEditor?.kind === 'playlist' && editingPlaylist ? (
+        <EditPlaylistModal
+          isOpen
+          onClose={() => setPlaylistEditor(null)}
+          initialName={editingPlaylist.name}
+          initialDescription={editingPlaylist.description}
+          initialCoverUrl={editingPlaylist.coverUrl}
+          fallbackCover={<PlaylistCover playlist={editingPlaylist} ignoreCustom className="w-full h-full" />}
+          onSave={(data) => {
+            updatePlaylistDetails(editingPlaylist.id, data);
+            setPlaylistEditor(null);
+            showQueueFeedback('Playlist diperbarui');
+          }}
+        />
+      ) : playlistEditor?.kind === 'new' ? (
+        <EditPlaylistModal
+          isOpen
+          onClose={() => setPlaylistEditor(null)}
+          title="Playlist baru"
+          initialName=""
+          onSave={(data) => {
+            const id = createPlaylist(data.name || 'Playlist baru');
+            if (data.description || data.coverUrl) {
+              updatePlaylistDetails(id, { description: data.description, coverUrl: data.coverUrl });
+            }
+            setPlaylistEditor(null);
+            openPlaylist(id);
+            showQueueFeedback('Playlist dibuat');
+          }}
+        />
+      ) : null}
       {/* 6. Logout Validation Confirmation Alert */}
       {isLogoutConfirmOpen && (
         <div

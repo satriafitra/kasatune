@@ -12,6 +12,9 @@ import { safeLocalSet } from '../utils/authStore';
 export interface UserPlaylist {
   id: string;
   name: string;
+  description?: string;
+  /** Custom cover (data URL from the gallery, or https URL). Empty = collage of song covers. */
+  coverUrl?: string;
   tracks: BackendRadioheadTrack[];
   createdAt: number;
   updatedAt: number;
@@ -39,6 +42,8 @@ export function normalizePlaylists(raw: unknown): UserPlaylist[] {
     .map((p) => ({
       id: p.id,
       name: String(p.name || 'Playlist').slice(0, 80),
+      description: typeof p.description === 'string' ? p.description.slice(0, 200) : undefined,
+      coverUrl: typeof p.coverUrl === 'string' && p.coverUrl ? p.coverUrl : undefined,
       tracks: Array.isArray(p.tracks) ? p.tracks.filter((t) => t && typeof t.id === 'string') : [],
       createdAt: Number(p.createdAt) || Date.now(),
       updatedAt: Number(p.updatedAt) || Date.now(),
@@ -116,6 +121,22 @@ export function usePlaylists(accountKey?: string | null, onMutate?: () => void) 
     [commit]
   );
 
+  const updatePlaylistDetails = useCallback(
+    (id: string, details: { name?: string; description?: string; coverUrl?: string | null }) => {
+      commit((prev) =>
+        prev.map((p) => {
+          if (p.id !== id) return p;
+          const next: UserPlaylist = { ...p, updatedAt: Date.now() };
+          if (details.name !== undefined && details.name.trim()) next.name = details.name.trim().slice(0, 80);
+          if (details.description !== undefined) next.description = details.description.trim().slice(0, 200) || undefined;
+          if (details.coverUrl !== undefined) next.coverUrl = details.coverUrl || undefined;
+          return next;
+        })
+      );
+    },
+    [commit]
+  );
+
   const deletePlaylist = useCallback(
     (id: string) => commit((prev) => prev.filter((p) => p.id !== id)),
     [commit]
@@ -142,5 +163,5 @@ export function usePlaylists(accountKey?: string | null, onMutate?: () => void) 
     [commit]
   );
 
-  return { playlists, createPlaylist, renamePlaylist, deletePlaylist, addTrack, removeTrack, hydratePlaylists };
+  return { playlists, createPlaylist, renamePlaylist, updatePlaylistDetails, deletePlaylist, addTrack, removeTrack, hydratePlaylists };
 }

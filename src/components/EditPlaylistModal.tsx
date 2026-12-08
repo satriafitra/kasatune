@@ -1,278 +1,235 @@
 /**
- * EditPlaylistModal Component
- * Interactive modal dialog allowing users to customize their playlist:
- * - Playlist Name (title)
- * - Playlist Profile / Cover Artwork (local file upload, direct URL, or preset covers)
- * - Playlist Description
- * - Live instant preview and persistence
+ * EditPlaylistModal: name, description and cover photo of a playlist
+ * (user playlists and Favorites). Bottom sheet on phones, dialog on desktop.
+ * Photos from the gallery are center-cropped and compressed before saving.
  */
 
-import React, { useState, useRef } from 'react';
-import { X, Upload, Image as ImageIcon, Pencil, Check } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Camera, Loader2, Trash2, X } from 'lucide-react';
+import { fileToSquareCover } from '../utils/imageResize';
 
 interface EditPlaylistModalProps {
   isOpen: boolean;
   onClose: () => void;
+  title?: string;
   initialName: string;
-  initialDescription: string;
-  initialCoverUrl: string;
-  onSave: (data: { name: string; description: string; coverUrl: string }) => void;
+  initialDescription?: string;
+  initialCoverUrl?: string;
+  /** Shown when there is no custom cover (e.g. the song collage). */
+  fallbackCover?: React.ReactNode;
+  onSave: (data: { name: string; description: string; coverUrl: string | null }) => void;
 }
-
-const PRESET_COVERS = [
-  {
-    name: 'Sunset Vinyl',
-    url: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop&q=80',
-  },
-  {
-    name: 'Lo-Fi Chill',
-    url: 'https://images.unsplash.com/photo-1518609878373-06d740f60d8b?w=600&auto=format&fit=crop&q=80',
-  },
-  {
-    name: 'Neon Cyberpunk',
-    url: 'https://images.unsplash.com/photo-1508700115892-45ecd05ae2ad?w=600&auto=format&fit=crop&q=80',
-  },
-  {
-    name: 'Retro Cassette',
-    url: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=600&auto=format&fit=crop&q=80',
-  },
-  {
-    name: 'Acoustic Guitar',
-    url: 'https://images.unsplash.com/photo-1510915361894-db8b60106cb1?w=600&auto=format&fit=crop&q=80',
-  },
-  {
-    name: 'Obsidian Night',
-    url: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=600&auto=format&fit=crop&q=80',
-  },
-];
 
 export const EditPlaylistModal: React.FC<EditPlaylistModalProps> = ({
   isOpen,
   onClose,
+  title = 'Edit playlist',
   initialName,
-  initialDescription,
-  initialCoverUrl,
+  initialDescription = '',
+  initialCoverUrl = '',
+  fallbackCover,
   onSave,
 }) => {
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
   const [coverUrl, setCoverUrl] = useState(initialCoverUrl);
-  const [isUploading, setIsUploading] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+
+  // Fresh form every time the sheet opens
+  useEffect(() => {
+    if (!isOpen) return;
+    setName(initialName);
+    setDescription(initialDescription);
+    setCoverUrl(initialCoverUrl);
+    setError(null);
+    setIsProcessing(false);
+  }, [isOpen, initialName, initialDescription, initialCoverUrl]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    document.addEventListener('keydown', onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
-  // Handle local file selection and convert to Base64 data URL
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const pickFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-
-    if (!file.type.startsWith('image/')) {
-      alert('Harap pilih file gambar (JPG, PNG, WebP).');
-      return;
+    setError(null);
+    setIsProcessing(true);
+    try {
+      setCoverUrl(await fileToSquareCover(file));
+    } catch {
+      setError('Gambar tidak bisa dibaca. Coba foto lain (JPG, PNG, atau WebP).');
+    } finally {
+      setIsProcessing(false);
     }
-
-    setIsUploading(true);
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setCoverUrl(reader.result);
-      }
-      setIsUploading(false);
-    };
-    reader.onerror = () => {
-      alert('Gagal membaca file gambar.');
-      setIsUploading(false);
-    };
-    reader.readAsDataURL(file);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      alert('Nama playlist tidak boleh kosong.');
+      setError('Nama playlist belum diisi.');
+      nameRef.current?.focus();
       return;
     }
-
-    onSave({
-      name: name.trim(),
-      description: description.trim(),
-      coverUrl: coverUrl.trim() || initialCoverUrl,
-    });
-    onClose();
+    onSave({ name: name.trim(), description: description.trim(), coverUrl: coverUrl || null });
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fadeIn">
-      <div 
-        className="w-full max-w-lg bg-[#151210] border border-white/[0.09] rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-[2px] k-fade-in"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="edit-playlist-title"
         onClick={(e) => e.stopPropagation()}
+        className="k-sheet w-full sm:max-w-[460px] max-h-[92dvh] overflow-y-auto bg-[var(--k-surface)] text-[var(--k-ink)] rounded-t-[28px] sm:rounded-[24px] border border-[var(--k-line)] shadow-[0_-20px_60px_-20px_rgba(0,0,0,0.6)] pb-[max(1.25rem,env(safe-area-inset-bottom))]"
       >
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.07] bg-[#12100E]">
-          <div className="flex items-center gap-2">
-            <Pencil className="w-4 h-4 text-[#CE7F20]" aria-hidden="true" />
-            <h2 className="text-base font-bold text-[#F5EBDD] tracking-tight">
-              Edit Rincian Playlist
-            </h2>
-          </div>
+        {/* grabber (phones) */}
+        <div className="sm:hidden flex justify-center pt-2.5" aria-hidden="true">
+          <span className="w-10 h-1 rounded-full bg-[var(--k-track)]" />
+        </div>
+
+        <div className="flex items-center justify-between px-5 pt-3 sm:pt-5 pb-2">
+          <h2 id="edit-playlist-title" className="text-[17px] font-semibold tracking-tight">
+            {title}
+          </h2>
           <button
+            type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-[#9E958D] hover:text-white hover:bg-white/[0.07] transition-colors"
+            className="k-press k-icon-btn w-10 h-10 -mr-2 rounded-full flex items-center justify-center text-[var(--k-muted)] hover:text-[var(--k-ink)]"
+            aria-label="Tutup"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-5 overflow-y-auto max-h-[80vh] custom-scrollbar">
-          {/* Cover & Main Fields Layout */}
-          <div className="flex flex-col sm:flex-row gap-5 items-start">
-            {/* Left: Cover Preview & Upload Button */}
-            <div className="flex flex-col items-center gap-2.5 flex-shrink-0 w-full sm:w-auto">
-              <div className="relative w-36 h-36 rounded-2xl overflow-hidden bg-[#0A0908] border border-white/[0.09] shadow-md group">
-                <img
-                  src={coverUrl}
-                  alt="Playlist Preview"
-                  className="w-full h-full object-cover"
-                  onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).src = initialCoverUrl;
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-xs gap-1 font-semibold"
-                >
-                  <Upload className="w-5 h-5 text-[#FF8A4C]" />
-                  <span>Ganti Foto</span>
-                </button>
-              </div>
+        <form onSubmit={submit} className="px-5 pt-2 space-y-5">
+          {/* Cover */}
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="group relative w-32 h-32 sm:w-36 sm:h-36 rounded-2xl overflow-hidden bg-[var(--k-hover)] flex-shrink-0 shadow-[0_14px_30px_-14px_rgba(0,0,0,0.6)]"
+              aria-label="Ganti foto playlist"
+            >
+              {coverUrl ? (
+                <img src={coverUrl} alt="" className="w-full h-full object-cover" />
+              ) : (
+                <span className="block w-full h-full">{fallbackCover}</span>
+              )}
+              {isProcessing ? (
+                <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-black/55 text-white text-xs font-medium">
+                  <Loader2 className="w-6 h-6 animate-spin" aria-hidden="true" />
+                  Memproses…
+                </span>
+              ) : coverUrl || fallbackCover ? (
+                <>
+                  {/* desktop: reveal on hover; phones: a small camera badge so the photo stays visible */}
+                  <span className="hidden sm:flex absolute inset-0 flex-col items-center justify-center gap-1.5 bg-black/45 text-white text-xs font-medium opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-200">
+                    <Camera className="w-6 h-6" aria-hidden="true" />
+                    Ganti foto
+                  </span>
+                  <span className="sm:hidden absolute bottom-2 right-2 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center backdrop-blur-sm">
+                    <Camera className="w-4 h-4" aria-hidden="true" />
+                  </span>
+                </>
+              ) : (
+                <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-[var(--k-muted)] text-xs font-medium border border-dashed border-[var(--k-track)] rounded-2xl">
+                  <Camera className="w-6 h-6" aria-hidden="true" />
+                  Tambah foto
+                </span>
+              )}
+            </button>
 
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleFileChange}
-                className="hidden"
-              />
-
+            <div className="flex flex-col gap-2 min-w-0">
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                disabled={isUploading}
-                className="w-full py-1.5 px-3 rounded-xl bg-[#1D1A17] hover:bg-[#26221F] text-xs font-semibold text-[#FFA14A] border border-white/[0.08] flex items-center justify-center gap-1.5 transition-colors"
+                disabled={isProcessing}
+                className="k-press h-10 px-4 rounded-full bg-[var(--k-ink)] text-[var(--k-canvas)] text-[13px] font-semibold disabled:opacity-50"
               >
-                <Upload className="w-3.5 h-3.5" />
-                <span>{isUploading ? 'Mengunggah...' : 'Pilih Foto File'}</span>
+                Pilih dari galeri
               </button>
+              {coverUrl && (
+                <button
+                  type="button"
+                  onClick={() => setCoverUrl('')}
+                  className="k-press h-10 px-4 rounded-full border border-[var(--k-line)] text-[13px] font-medium text-[var(--k-muted)] hover:text-[var(--k-ink)] flex items-center justify-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  Hapus foto
+                </button>
+              )}
+              <p className="text-[11px] leading-snug text-[var(--k-muted)]">Foto dipotong persegi otomatis.</p>
             </div>
-
-            {/* Right: Name & Description Inputs */}
-            <div className="flex-1 w-full space-y-3.5">
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#9E958D] mb-1.5">
-                  Nama Playlist <span className="text-[#CE7F20]">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  maxLength={60}
-                  placeholder="Beri nama playlist Anda..."
-                  className="w-full px-3 py-2 rounded-xl bg-[#0E0C0B] border border-white/[0.08] focus:border-[#CE7F20]/60 text-sm text-[#FAF6F2] placeholder-[#756E68] focus:outline-none transition-colors"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#9E958D] mb-1.5">
-                  Deskripsi
-                </label>
-                <textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  rows={3}
-                  maxLength={200}
-                  placeholder="Tambahkan deskripsi singkat tentang playlist ini..."
-                  className="w-full px-3 py-2 rounded-xl bg-[#0E0C0B] border border-white/[0.08] focus:border-[#CE7F20]/60 text-xs text-[#FAF6F2] placeholder-[#756E68] focus:outline-none resize-none transition-colors"
-                />
-              </div>
-            </div>
+            <input ref={fileInputRef} type="file" accept="image/*" onChange={pickFile} className="hidden" />
           </div>
 
-          {/* Direct URL Input */}
-          <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-[#9E958D] mb-1.5 flex items-center gap-1.5">
-              <ImageIcon className="w-3.5 h-3.5" />
-              <span>Atau Masukkan URL Gambar Cover</span>
-            </label>
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-[var(--k-muted)]">Nama</span>
             <input
-              type="url"
-              value={coverUrl.startsWith('data:') ? '' : coverUrl}
-              onChange={(e) => setCoverUrl(e.target.value)}
-              placeholder="https://images.unsplash.com/..."
-              className="w-full px-3 py-2 rounded-xl bg-[#0E0C0B] border border-white/[0.08] focus:border-[#CE7F20]/60 text-xs text-[#FAF6F2] placeholder-[#756E68] focus:outline-none transition-colors font-mono"
+              ref={nameRef}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={80}
+              placeholder="Nama playlist"
+              className="w-full h-12 px-4 rounded-xl bg-[var(--k-hover)] border border-[var(--k-line)] text-[15px] font-medium text-[var(--k-ink)] placeholder:text-[var(--k-muted)] outline-none focus:border-[#FF6B35] transition-colors"
             />
-          </div>
+          </label>
 
-          {/* Quick Presets */}
-          <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-[#9E958D] mb-2">
-              Pilihan Cover Estetik Bawaan
-            </label>
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-              {PRESET_COVERS.map((preset) => {
-                const isSelected = coverUrl === preset.url;
-                return (
-                  <button
-                    key={preset.name}
-                    type="button"
-                    onClick={() => setCoverUrl(preset.url)}
-                    className={`relative rounded-xl overflow-hidden border aspect-square group transition-all ${
-                      isSelected
-                        ? 'border-[#CE7F20] ring-2 ring-[#CE7F20]/40 scale-105'
-                        : 'border-white/[0.08] hover:border-white/25'
-                    }`}
-                    title={preset.name}
-                  >
-                    <img
-                      src={preset.url}
-                      alt={preset.name}
-                      className="w-full h-full object-cover"
-                    />
-                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center p-1 text-[9px] text-white text-center font-bold">
-                      {preset.name}
-                    </div>
-                    {isSelected && (
-                      <div className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#CE7F20] text-[#0A0908] flex items-center justify-center shadow-sm">
-                        <Check className="w-2.5 h-2.5 stroke-[3]" />
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-[var(--k-muted)]">Deskripsi (opsional)</span>
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={2}
+              maxLength={200}
+              placeholder="Ceritakan sedikit tentang playlist ini"
+              className="w-full px-4 py-3 rounded-xl bg-[var(--k-hover)] border border-[var(--k-line)] text-sm text-[var(--k-ink)] placeholder:text-[var(--k-muted)] outline-none focus:border-[#FF6B35] resize-none transition-colors"
+            />
+          </label>
 
-          {/* Modal Footer Buttons */}
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-white/[0.07]">
+          {error && (
+            <p role="alert" className="text-xs text-[#FF5A4E]">
+              {error}
+            </p>
+          )}
+
+          <div className="flex gap-2.5 pt-1">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-bold text-[#A8A099] hover:text-white hover:bg-white/[0.06] transition-colors"
+              className="k-press flex-1 h-12 rounded-full border border-[var(--k-line)] text-sm font-medium text-[var(--k-ink)]"
             >
               Batal
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-lg text-xs font-semibold text-[#0B0B0C] bg-[#CE7F20] flex items-center gap-1.5"
+              disabled={isProcessing}
+              className="k-press flex-1 h-12 rounded-full bg-[#FF6B35] hover:bg-[#FF8352] text-[#050507] text-sm font-semibold disabled:opacity-50"
             >
-              <Check className="w-4 h-4" />
-              <span>Simpan Perubahan</span>
+              Simpan
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

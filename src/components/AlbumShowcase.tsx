@@ -16,7 +16,6 @@ import {
   Shuffle,
   X,
   Trash2,
-  Check,
 } from 'lucide-react';
 import type { BackendRadioheadTrack } from '../api/backend';
 import type { AlbumColors } from '../hooks/useAlbumColor';
@@ -24,7 +23,7 @@ import type { AlbumFilterType } from './DiscordServerRail';
 import type { CustomPlaylistData } from '../hooks/useCustomPlaylist';
 import type { UserPlaylist } from '../hooks/usePlaylists';
 import { TrackMenu } from './TrackMenu';
-import { PlaylistCover } from './PlaylistsHub';
+import { FavoritesCover, PlaylistCover } from './PlaylistsHub';
 import { CATALOG_ALBUMS, type PinnedServerItem } from './AddAlbumModal';
 import {
   fetchArtistPortraitPhoto,
@@ -61,7 +60,7 @@ interface AlbumShowcaseProps {
   onTogglePinArtist?: (artist: PinnedServerItem) => void;
   onOpenAddArtist?: () => void;
   playlist?: UserPlaylist | null;
-  onRenamePlaylist?: (id: string, name: string) => void;
+  onEditPlaylist?: () => void;
   onDeletePlaylist?: (id: string) => void;
 }
 
@@ -87,17 +86,14 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
   onTogglePinArtist,
   onOpenAddArtist,
   playlist = null,
-  onRenamePlaylist,
+  onEditPlaylist,
   onDeletePlaylist,
 }) => {
   const [isFollowing, setIsFollowing] = useState(false);
-  const [isRenaming, setIsRenaming] = useState(false);
-  const [renameDraft, setRenameDraft] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const isPlaylist = Boolean(playlist);
 
   useEffect(() => {
-    setIsRenaming(false);
     setConfirmDelete(false);
   }, [playlist?.id]);
 
@@ -356,8 +352,8 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
       )}
 
       <div
-        className={`max-w-[1180px] mx-auto px-4 sm:px-8 pb-36 md:pb-28 space-y-6 sm:space-y-7 ${
-          isArtistView ? 'pt-6 sm:pt-7' : 'pt-4 sm:pt-8'
+        className={`max-w-[1180px] mx-auto px-4 sm:px-8 pb-28 md:pb-28 space-y-5 sm:space-y-7 ${
+          isArtistView ? 'pt-4 sm:pt-7' : 'pt-5 sm:pt-8'
         }`}
       >
         {/* Friend Live Sync Card ONLY when viewing Friend mode */}
@@ -365,209 +361,169 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
           <div className="pt-1">{friendHeaderSlot}</div>
         )}
 
-        {/* 1b. Non-Artist Stage Header (Favorites / Album / Live Sync) */}
-        {/* 1a. User playlist header */}
-        {isPlaylist && playlist && (
-          <div className="flex flex-row items-center sm:items-end gap-5 sm:gap-7 pt-2">
-            <PlaylistCover playlist={playlist} className="w-24 h-24 sm:w-36 sm:h-36 rounded-2xl flex-shrink-0 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.7)]" />
-            <div className="flex flex-col gap-1 text-left min-w-0 flex-1">
-              <span className="text-xs font-medium text-[#FF6B35]">Playlist</span>
-              {isRenaming && onRenamePlaylist ? (
-                <form
-                  className="flex items-center gap-2"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (renameDraft.trim()) onRenamePlaylist(playlist.id, renameDraft);
-                    setIsRenaming(false);
-                  }}
-                >
-                  <input
-                    autoFocus
-                    value={renameDraft}
-                    onChange={(e) => setRenameDraft(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Escape' && setIsRenaming(false)}
-                    maxLength={80}
-                    aria-label="Nama playlist"
-                    className="min-w-0 flex-1 max-w-lg h-12 px-3 rounded-xl bg-white/[0.04] border border-white/[0.08] focus:border-[#FF6B35] outline-none text-xl sm:text-3xl font-bold text-[#FAFAFA] tracking-tight"
-                  />
-                  <button
-                    type="submit"
-                    className="k-press w-11 h-11 rounded-full bg-[#FF6B35] text-[#050507] flex items-center justify-center flex-shrink-0"
-                    aria-label="Simpan nama playlist"
-                  >
-                    <Check className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
-                  </button>
-                </form>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRenameDraft(playlist.name);
-                    setIsRenaming(true);
-                  }}
-                  className="group/title flex items-center gap-2.5 text-left min-w-0"
-                  title="Ganti nama playlist"
-                >
-                  <h1 className="text-2xl sm:text-4xl font-bold text-[#FAFAFA] tracking-tight leading-tight break-words">
-                    {playlist.name}
-                  </h1>
-                  <Pencil
-                    className="w-4 h-4 text-[#8E8E93] opacity-0 -translate-x-1 group-hover/title:opacity-100 group-hover/title:translate-x-0 group-focus-visible/title:opacity-100 transition-all duration-200 flex-shrink-0"
-                    aria-hidden="true"
-                  />
-                </button>
-              )}
-              <p className="text-xs sm:text-sm text-[#8E8E93] tabular-nums">{playlist.tracks.length} lagu</p>
-            </div>
-          </div>
-        )}
-
-        {!isArtistView && !isPlaylist && (isFavorites ? (
-          <div className="flex flex-row items-center sm:items-end gap-5 sm:gap-7 pt-2">
-            <div className="group w-24 h-24 sm:w-36 sm:h-36 rounded-2xl overflow-hidden bg-[#101015] flex-shrink-0">
-              <img
-                src={
-                  customPlaylist?.coverUrl ||
-                  'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop&q=80'
-                }
-                alt={customPlaylist?.name || 'Favorit'}
-                width={144}
-                height={144}
-                className="w-full h-full object-cover kasatune-photo"
-              />
-            </div>
-
-            <div className="flex flex-col gap-1 text-left min-w-0 flex-1">
-              <span className="text-xs font-medium text-[#FF6B35]">Koleksi</span>
-              <h1 className="text-2xl sm:text-4xl font-bold text-[#FAFAFA] tracking-tight leading-tight break-words">
-                {customPlaylist?.name || 'Favorit Saya'}
-              </h1>
-              <p className="text-xs sm:text-sm text-[#8E8E93] break-words">
-                {customPlaylist?.description || 'Daftar lagu favorit'} &middot; {tracks.length} lagu
-              </p>
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-row items-center sm:items-end gap-5 sm:gap-7 pt-2">
-            {activeAlbum === 'friend' && friendStandbyInfo?.isStandby && (
-              <div className="mb-3 px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/[0.07] text-xs text-[#FAFAFA]">
+        {/* 1. Collection header (playlist / favorites / album / live sync).
+            Phones: large centered artwork, text below. Desktop: artwork beside text. */}
+        {!isArtistView && (
+          <div className="flex flex-col sm:flex-row sm:items-end gap-4 sm:gap-7 pt-1 sm:pt-2">
+            {isFriend && friendStandbyInfo?.isStandby && (
+              <div className="px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/[0.07] text-xs text-[#FAFAFA]">
                 {friendStandbyInfo.friendName} sedang standby
               </div>
             )}
 
-            <div className="group w-24 h-24 sm:w-36 sm:h-36 rounded-2xl overflow-hidden bg-[#101015] flex-shrink-0">
-              <img
-                src={coverImage}
-                alt={albumTitle}
-                width={144}
-                height={144}
-                onError={(e) => {
-                  (e.currentTarget as HTMLElement).style.display = 'none';
-                }}
-                className="w-full h-full object-cover kasatune-photo"
-              />
-            </div>
+            {(() => {
+              const artCls =
+                'w-[56vw] max-w-[224px] sm:w-40 sm:max-w-none aspect-square rounded-[20px] sm:rounded-2xl overflow-hidden mx-auto sm:mx-0 flex-shrink-0 shadow-[0_24px_48px_-22px_rgba(0,0,0,0.75)]';
+              const editable = (isPlaylist && onEditPlaylist) || (isFavorites && onOpenEditModal);
+              const art = isPlaylist && playlist ? (
+                <PlaylistCover playlist={playlist} className="w-full h-full" />
+              ) : isFavorites ? (
+                <FavoritesCover coverUrl={customPlaylist?.coverUrl} className="w-full h-full" />
+              ) : (
+                <img
+                  src={coverImage}
+                  alt=""
+                  width={224}
+                  height={224}
+                  onError={(e) => {
+                    (e.currentTarget as HTMLElement).style.display = 'none';
+                  }}
+                  className="w-full h-full object-cover kasatune-photo bg-[#101015]"
+                />
+              );
+              return editable ? (
+                <button
+                  type="button"
+                  onClick={() => (isPlaylist ? onEditPlaylist?.() : onOpenEditModal?.())}
+                  className={`group relative ${artCls}`}
+                  aria-label="Ganti foto dan nama"
+                  title="Ganti foto dan nama"
+                >
+                  {art}
+                  <span className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-200">
+                    <Pencil className="w-6 h-6 text-white" aria-hidden="true" />
+                  </span>
+                </button>
+              ) : (
+                <div className={artCls}>{art}</div>
+              );
+            })()}
 
             <div className="flex flex-col gap-1 min-w-0 flex-1 text-left">
-              <span className="text-xs font-medium text-[#FF6B35]">
-                {isFriend ? 'Live Sync' : 'Album'}
+              <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.14em] text-[#FF6B35]">
+                {isPlaylist ? 'Playlist' : isFavorites ? 'Koleksi' : isFriend ? 'Live Sync' : 'Album'}
               </span>
-              <h1 className="text-2xl sm:text-4xl font-bold text-[#FAFAFA] tracking-tight leading-tight break-words">
-                {albumTitle}
+              <h1 className="text-[26px] sm:text-4xl font-bold text-[#FAFAFA] tracking-tight leading-[1.1] break-words">
+                {isPlaylist && playlist
+                  ? playlist.name
+                  : isFavorites
+                    ? !customPlaylist?.name || customPlaylist.name === 'Lagu Favorit Saya'
+                      ? 'Lagu Favorit'
+                      : customPlaylist.name
+                    : albumTitle}
               </h1>
-              <p className="text-xs sm:text-sm text-[#8E8E93] break-words">
-                {artistName} &middot; {releaseYear} &middot; {tracks.length} lagu
+              {isPlaylist && playlist?.description && (
+                <p className="text-[13px] sm:text-sm text-[#8E8E93] leading-snug break-words">{playlist.description}</p>
+              )}
+              {isFavorites && customPlaylist?.description && customPlaylist.description !== 'Daftar lagu favorit pilihan saya di Kasatune.' && (
+                <p className="text-[13px] sm:text-sm text-[#8E8E93] leading-snug break-words">{customPlaylist.description}</p>
+              )}
+              <p className="text-xs sm:text-sm text-[#8E8E93] tabular-nums">
+                {isPlaylist || isFavorites ? `${tracks.length} lagu` : `${artistName} · ${releaseYear} · ${tracks.length} lagu`}
               </p>
             </div>
           </div>
-        ))}
+        )}
 
-        {/* 2. Clean Action Row */}
-        <div className="flex items-center gap-3">
+        {/* 2. Action row: secondary actions left, big play button right */}
+        <div className="flex items-center gap-2 min-h-[56px]">
+          {confirmDelete && isPlaylist && playlist && onDeletePlaylist ? (
+            <div className="k-page-in flex items-center gap-2 flex-1 min-w-0">
+              <span className="text-[13px] text-[#FAFAFA] mr-1 truncate">Hapus playlist ini?</span>
+              <button
+                type="button"
+                onClick={() => onDeletePlaylist(playlist.id)}
+                className="k-press h-10 px-4 rounded-full bg-[#E5484D] hover:bg-[#F2555A] text-white text-[13px] font-semibold flex-shrink-0"
+              >
+                Hapus
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                className="k-press h-10 px-4 rounded-full border border-white/[0.08] text-[13px] font-medium text-[#8E8E93] hover:text-[#FAFAFA] flex-shrink-0"
+              >
+                Batal
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1 flex-1 min-w-0">
+              {isArtistView && (
+                <button
+                  type="button"
+                  onClick={() => setIsFollowing((v) => !v)}
+                  className={`k-press h-9 px-4 mr-1 rounded-full border text-[13px] font-medium ${
+                    isFollowing ? 'border-[#FF6B35]/60 text-[#FF6B35]' : 'border-white/[0.08] text-[#FAFAFA] hover:border-white/25'
+                  }`}
+                >
+                  {isFollowing ? 'Mengikuti' : 'Ikuti'}
+                </button>
+              )}
+
+              {onToggleShuffle && (
+                <button
+                  type="button"
+                  onClick={onToggleShuffle}
+                  aria-pressed={isShuffle}
+                  className={`k-press k-icon-btn w-11 h-11 rounded-full flex items-center justify-center ${
+                    isShuffle ? 'text-[#FF6B35]' : 'text-[#8E8E93] hover:text-[#FAFAFA]'
+                  }`}
+                  title="Acak"
+                  aria-label="Acak"
+                >
+                  <Shuffle className="w-5 h-5" aria-hidden="true" />
+                </button>
+              )}
+
+              {((isPlaylist && onEditPlaylist) || (isFavorites && onOpenEditModal)) && (
+                <button
+                  type="button"
+                  onClick={() => (isPlaylist ? onEditPlaylist?.() : onOpenEditModal?.())}
+                  className="k-press k-icon-btn w-11 h-11 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-[#FAFAFA]"
+                  title="Edit"
+                  aria-label="Edit nama dan foto"
+                >
+                  <Pencil className="w-[18px] h-[18px]" aria-hidden="true" />
+                </button>
+              )}
+
+              {isPlaylist && playlist && onDeletePlaylist && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(true)}
+                  className="k-press k-icon-btn w-11 h-11 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-[#E5484D]"
+                  title="Hapus playlist"
+                  aria-label={`Hapus playlist ${playlist.name}`}
+                >
+                  <Trash2 className="w-[18px] h-[18px]" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          )}
+
           <button
             type="button"
             onClick={handleMasterPlayToggle}
-            className="k-press h-11 px-6 rounded-full bg-[#FF6B35] hover:bg-[#FF8352] hover:shadow-[0_10px_28px_-10px_rgba(255,107,53,0.9)] text-[#050507] text-[13px] font-semibold flex items-center gap-2"
-            title={isStagePlaying ? 'Jeda' : 'Putar semua'}
+            disabled={tracks.length === 0}
+            className="k-press w-14 h-14 rounded-full bg-[#FF6B35] hover:bg-[#FF8352] hover:shadow-[0_12px_28px_-10px_rgba(255,107,53,0.9)] text-[#050507] flex items-center justify-center flex-shrink-0 disabled:opacity-40"
+            title={isStagePlaying ? 'Jeda' : 'Putar'}
+            aria-label={isStagePlaying ? 'Jeda' : 'Putar semua'}
           >
             {isStagePlaying ? (
-              <Pause className="w-3.5 h-3.5 fill-current stroke-current" aria-hidden="true" />
+              <Pause className="w-5 h-5 fill-current stroke-current" aria-hidden="true" />
             ) : (
-              <Play className="w-3.5 h-3.5 fill-current stroke-current translate-x-0.5" aria-hidden="true" />
+              <Play className="w-5 h-5 fill-current stroke-current translate-x-[1px]" aria-hidden="true" />
             )}
-            <span>{isStagePlaying ? 'Jeda' : 'Putar'}</span>
           </button>
-
-          {onToggleShuffle && (
-            <button
-              type="button"
-              onClick={onToggleShuffle}
-              className={`k-press h-11 px-4 rounded-full border text-xs font-medium flex items-center gap-1.5 ${
-                isShuffle
-                  ? 'border-[#FF6B35]/60 text-[#FF6B35] bg-[#FF6B35]/10'
-                  : 'border-white/[0.08] text-[#8E8E93] hover:text-[#FAFAFA]'
-              }`}
-            >
-              <Shuffle className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Acak</span>
-            </button>
-          )}
-
-          {isArtistView && (
-            <button
-              type="button"
-              onClick={() => setIsFollowing((v) => !v)}
-              className={`k-press h-11 px-4 rounded-full border text-xs font-medium ${
-                isFollowing
-                  ? 'border-[#FF6B35]/60 text-[#FF6B35]'
-                  : 'border-white/[0.08] text-[#FAFAFA] hover:border-white/25'
-              }`}
-            >
-              {isFollowing ? 'Mengikuti' : 'Ikuti'}
-            </button>
-          )}
-
-          {isPlaylist && playlist && onDeletePlaylist && (
-            confirmDelete ? (
-              <div className="k-page-in flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onDeletePlaylist(playlist.id)}
-                  className="k-press h-11 px-4 rounded-full bg-[#E5484D] hover:bg-[#F2555A] text-white text-xs font-semibold"
-                >
-                  Hapus playlist
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(false)}
-                  className="k-press h-11 px-4 rounded-full border border-white/[0.08] text-xs font-medium text-[#8E8E93] hover:text-[#FAFAFA]"
-                >
-                  Batal
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(true)}
-                className="k-press k-icon-btn w-11 h-11 rounded-full border border-white/[0.08] flex items-center justify-center text-[#8E8E93] hover:text-[#E5484D]"
-                title="Hapus playlist"
-                aria-label={`Hapus playlist ${playlist.name}`}
-              >
-                <Trash2 className="w-4 h-4" aria-hidden="true" />
-              </button>
-            )
-          )}
-
-          {isFavorites && onOpenEditModal && (
-            <button
-              type="button"
-              onClick={onOpenEditModal}
-              className="k-press h-11 px-4 rounded-full border border-white/[0.08] text-[#FAFAFA] hover:border-white/25 flex items-center gap-1.5 text-xs font-medium"
-            >
-              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Edit</span>
-            </button>
-          )}
         </div>
 
         {/* 3. Borderless Track Table */}
@@ -667,8 +623,8 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                       <button
                         type="button"
                         onClick={() => onToggleLikeTrack?.(t)}
-                        className={`k-press k-icon-btn w-9 h-9 rounded-full flex items-center justify-center ${
-                          isLiked ? 'text-[#FF6B35]' : 'k-reveal text-[#8E8E93] hover:text-[#FAFAFA]'
+                        className={`k-press k-icon-btn w-9 h-9 rounded-full items-center justify-center ${
+                          isLiked ? 'flex text-[#FF6B35]' : 'hidden sm:flex k-reveal text-[#8E8E93] hover:text-[#FAFAFA]'
                         }`}
                         aria-label={isLiked ? `Hapus ${t.title} dari favorit` : `Simpan ${t.title} ke favorit`}
                         aria-pressed={isLiked}
