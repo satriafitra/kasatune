@@ -54,7 +54,7 @@
   input:focus-visible,
   textarea:focus-visible,
   [tabindex]:focus-visible {
-    outline: 2px solid #FF6B35;
+    outline: 2px solid #FF5E2B;
     outline-offset: 2px;
   }
 
@@ -92,8 +92,8 @@
 }
 
 :root {
-  --k-accent: #FF6B35;
-  --k-accent-hover: #FF8352;
+  --k-accent: #FF5E2B;
+  --k-accent-hover: #FF7A4F;
   --k-ink: #FAFAFA;
   --k-muted: #8E8E93;
   --k-canvas: #050507;
@@ -122,7 +122,7 @@ html.theme-light {
   .kasatune-unified-canvas {
     background-color: #050507;
     background-image:
-      radial-gradient(ellipse 60% 42% at 85% -10%, rgba(255, 107, 53, 0.13) 0%, transparent 70%),
+      radial-gradient(ellipse 60% 42% at 85% -10%, rgba(255, 94, 43, 0.13) 0%, transparent 70%),
       linear-gradient(180deg, #050507 0%, #08080B 60%, #0A0A0D 100%);
   }
 
@@ -457,7 +457,7 @@ html.theme-light {
   }
 
   .kasatune-hero-accent {
-    background-image: linear-gradient(90deg, #FFFFFF 0%, #FFD8C4 48%, #FF7A30 100%);
+    background-image: linear-gradient(90deg, #FFFFFF 0%, #FFD8C4 48%, #FF7A4F 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
@@ -518,7 +518,7 @@ html.theme-light {
 
 /* ============================================================================
  * WARM EDITORIAL LIGHT MODE (html.theme-light)
- * Cohesive warm alabaster canvas (#F6F4EF) + frosted white glassmorphism + #FF6B35
+ * Cohesive warm alabaster canvas (#F6F4EF) + frosted white glassmorphism + #FF5E2B
  * Preserves crisp white text inside .kasatune-on-photo dark-gradient image overlays
  * ============================================================================ */
 html.theme-light,
@@ -549,7 +549,7 @@ html.theme-light .custom-scrollbar::-webkit-scrollbar-thumb:hover {
 html.theme-light .kasatune-unified-canvas {
   background-color: #F6F4EF;
   background-image:
-    radial-gradient(ellipse 68% 52% at 78% -6%, rgba(255, 107, 53, 0.16) 0%, rgba(255, 138, 76, 0.07) 44%, transparent 74%),
+    radial-gradient(ellipse 68% 52% at 78% -6%, rgba(255, 94, 43, 0.16) 0%, rgba(255, 138, 76, 0.07) 44%, transparent 74%),
     radial-gradient(ellipse 54% 48% at 14% 20%, rgba(255, 154, 98, 0.10) 0%, transparent 66%),
     linear-gradient(180deg, #F8F6F2 0%, #F4F1EA 55%, #EFECE4 100%);
 }
@@ -611,7 +611,7 @@ html.theme-light .kasatune-auth-glass {
 }
 
 html.theme-light .kasatune-hero-accent {
-  background-image: linear-gradient(90deg, #151519 0%, #B84218 48%, #FF6B35 100%);
+  background-image: linear-gradient(90deg, #151519 0%, #B84218 48%, #FF5E2B 100%);
 }
 
 /* Light Mode semantic utility remapping (excludes .kasatune-on-photo dark photo captions) */
@@ -873,7 +873,7 @@ html.theme-light .border-white\/\[0\.09\] {
   transform: scale(0.92);
 }
 .k-tab[aria-current='page'] .k-tab-icon {
-  background: rgba(255, 107, 53, 0.14);
+  background: rgba(255, 94, 43, 0.14);
   color: var(--k-accent);
 }
 

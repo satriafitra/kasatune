@@ -88,10 +88,10 @@ export const matchesAlbumFilter = (
 
 const getCategoryTitle = (album: AlbumFilterType, customTitle?: string): string => {
   switch (album) {
-    case 'favorites': return customTitle || "Playlist Favorit Saya";
+    case 'favorites': return customTitle || "Liked Songs";
     case 'sheilaon7': return "Sheila On 7 (Hits & Discography)";
-    case 'friend': return "Teman (Spotify Live)";
-    case 'all': return "Semua Koleksi (All Music)";
+    case 'friend': return "Friend (Spotify Live)";
+    case 'all': return "All Music";
     case 'radiohead': return "Radiohead (Discography)";
     case 'jkt48': return "JKT48 Official";
     case 'leserafim': return "LE SSERAFIM";
@@ -175,7 +175,7 @@ export const TrackListSidebar: React.FC<TrackListSidebarProps> = ({
       {/* Top Discord Server Title Header */}
       <div 
         className="h-12 px-4 flex items-center justify-between border-b border-[#282B32] bg-[#141619] hover:bg-[#1C1E22] transition-colors cursor-pointer shadow-sm"
-        title={`Album / Kategori: ${getCategoryTitle(activeAlbum, customPlaylistTitle)}`}
+        title={`Album / Category: ${getCategoryTitle(activeAlbum, customPlaylistTitle)}`}
       >
         <div className="flex items-center gap-1.5 min-w-0">
           <span className="font-extrabold text-sm text-white tracking-tight truncate">
@@ -205,7 +205,7 @@ export const TrackListSidebar: React.FC<TrackListSidebarProps> = ({
             <div
               key={track.id}
               onClick={() => onSelectTrack(track)}
-              title={`Judul: ${track.title} • Album: ${track.album}${track.year ? ` (${track.year})` : ''} • Artis: ${track.artist}`}
+              title={`Title: ${track.title} • Album: ${track.album}${track.year ? ` (${track.year})` : ''} • Artist: ${track.artist}`}
               className={`group flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-md cursor-pointer transition-all ${
                 isActive
                   ? 'bg-[#1C1E22] text-white shadow-sm'
@@ -251,7 +251,7 @@ export const TrackListSidebar: React.FC<TrackListSidebarProps> = ({
                         ? 'text-[#FF4B72]'
                         : 'text-[#656A74] opacity-0 group-hover:opacity-100 hover:text-white'
                     }`}
-                    title={isLiked ? 'Hapus dari favorit' : 'Simpan ke favorit'}
+                    title={isLiked ? 'Remove from Liked Songs' : 'Save to Liked Songs'}
                   >
                     <Heart
                       className={`w-3.5 h-3.5 ${

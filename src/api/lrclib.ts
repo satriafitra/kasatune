@@ -1,3 +1,4 @@
+import { DEMO } from '../demo/demoMode';
 /**
  * LRCLIB API Client for Synced and Plain Lyrics
  * LRCLIB provides public, free, CORS-enabled synced lyrics (.lrc format)
@@ -107,6 +108,7 @@ export async function fetchLyrics(
   artistName: string,
   durationMs?: number
 ): Promise<{ syncedLyrics: string | null; plainLyrics: string | null; instrumental: boolean }> {
+  if (DEMO) return { syncedLyrics: null, plainLyrics: null, instrumental: false };
   const sanitizedTrack = cleanTitle(trackName);
   const sanitizedArtist = cleanArtist(artistName);
 

@@ -1,6 +1,6 @@
 /**
  * DynamicLyrics Component (Expandable Focus Lyrics View / Slide-Over Glass Stage)
- * - Pure deep black background (#050507) with textured ambient #FF6B35 + terracotta + twilight bloom & SVG film grain
+ * - Pure deep black background (#050507) with textured ambient #FF5E2B + terracotta + twilight bloom & SVG film grain
  * - Tall readable typography (#FAFAFA active, #8E8E93 / dimmed inactive), zero Auto button, zero clunky highlight boxes
  * - Clean header with Back to Now Playing, Focus Expand toggle, and Close button
  */
@@ -80,7 +80,7 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
 
   return (
     <section
-      aria-label="Lirik Lagu"
+      aria-label="Lyrics"
       className={`kasatune-on-photo w-full h-full flex flex-col overflow-hidden select-none relative ${
         isBare
           ? ''
@@ -104,7 +104,7 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
                 type="button"
                 onClick={() => onSelectArtist(artistName)}
                 className="text-[11px] text-white/65 hover:text-white hover:underline truncate block max-w-full text-left transition-colors"
-                title={`Lihat halaman album ${artistName}`}
+                title={`Go to ${artistName}`}
               >
                 {artistName}
               </button>
@@ -122,8 +122,8 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
               type="button"
               onClick={onBackToNowPlaying || onToggleExpand}
               className="hidden lg:flex w-8 h-8 rounded-lg bg-white/[0.10] hover:bg-white/[0.20] text-white items-center justify-center transition-colors"
-              title={onBackToNowPlaying || isExpanded ? 'Perkecil ke Now Playing' : 'Perbesar lirik'}
-              aria-label={onBackToNowPlaying || isExpanded ? 'Perkecil lirik' : 'Perbesar tampilan lirik'}
+              title={onBackToNowPlaying || isExpanded ? 'Back to Now Playing' : 'Expand lyrics'}
+              aria-label={onBackToNowPlaying || isExpanded ? 'Collapse lyrics' : 'Expand lyrics view'}
             >
               {onBackToNowPlaying || isExpanded ? (
                 <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -138,7 +138,7 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
               type="button"
               onClick={onClose}
               className="hidden lg:flex w-8 h-8 rounded-lg text-white/65 hover:text-white items-center justify-center transition-colors"
-              aria-label="Tutup lirik"
+              aria-label="Close lyrics"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -166,7 +166,7 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
             <>
               {isIntro && (
                 <p className="text-xs text-white/75 font-medium pb-2">
-                  Vokal masuk di {formatTime(lyrics[0].timeMs)}
+                  Vocals start at {formatTime(lyrics[0].timeMs)}
                 </p>
               )}
 
@@ -220,7 +220,7 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
             </div>
           ) : (
             <div className="py-24 text-center">
-              <p className="text-sm font-medium text-white/80">Lirik belum tersedia</p>
+              <p className="text-sm font-medium text-white/80">Lyrics aren’t available yet</p>
             </div>
           )}
         </div>

@@ -1,3 +1,4 @@
+import { DEMO } from '../demo/demoMode';
 /**
  * Kasatune Account & Per-User Data Persistence Store
  * - Stores registered accounts (email+salted SHA-256 hash & Google OAuth accounts) persistently
@@ -194,6 +195,7 @@ export function getSavedSessionUser(): AuthUser | null {
 }
 
 export function saveSessionUser(user: AuthUser | null) {
+  if (DEMO) return;
   if (user) {
     const serialized = JSON.stringify(user);
     safeLocalSet(ACTIVE_SESSION_KEY, serialized);
@@ -262,18 +264,18 @@ export async function registerWithEmail(params: {
 }): Promise<{ user?: AuthUser; error?: string }> {
   const email = normalizeEmail(params.email);
   const password = params.password || '';
-  const name = (params.name || '').trim() || email.split('@')[0] || 'Pengguna';
+  const name = (params.name || '').trim() || email.split('@')[0] || 'User';
 
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return { error: 'Masukkan alamat email yang valid.' };
+    return { error: 'Enter a valid email address.' };
   }
   if (password.length < 6) {
-    return { error: 'Password minimal 6 karakter.' };
+    return { error: 'Password must be at least 6 characters.' };
   }
 
   const accounts = readLocalAccounts();
   if (accounts[email]) {
-    return { error: 'Email ini sudah terdaftar. Silakan masuk.' };
+    return { error: 'This email is already registered. Please log in.' };
   }
 
   const salt = generateSalt();
@@ -298,7 +300,7 @@ export async function registerWithEmail(params: {
     });
     const data = await res.json().catch(() => null);
     if (res.status === 409) {
-      return { error: data?.error || 'Email sudah terdaftar. Silakan masuk.' };
+      return { error: data?.error || 'This email is already registered. Please log in.' };
     }
     if (res.ok && data?.user) {
       user = data.user;
@@ -318,7 +320,7 @@ export async function loginWithEmail(params: {
   const password = params.password || '';
 
   if (!email || !password) {
-    return { error: 'Email dan password wajib diisi.' };
+    return { error: 'Email and password are required.' };
   }
 
   const accounts = readLocalAccounts();
@@ -326,11 +328,11 @@ export async function loginWithEmail(params: {
 
   if (localAcc) {
     if (localAcc.provider === 'google' && !localAcc.passwordHash) {
-      return { error: 'Akun ini terdaftar dengan Google. Silakan klik Lanjutkan dengan Google.' };
+      return { error: 'This account uses Google sign-in. Click Continue with Google.' };
     }
     const computed = await sha256Hex(`${localAcc.salt || ''}:${password}`);
     if (computed !== localAcc.passwordHash) {
-      return { error: 'Password salah. Periksa kembali password kamu.' };
+      return { error: 'Incorrect password. Please check it and try again.' };
     }
 
     const user: AuthUser = {
@@ -378,13 +380,13 @@ export async function loginWithEmail(params: {
     }
   } catch {}
 
-  return { error: 'Email belum terdaftar. Silakan daftar terlebih dahulu.' };
+  return { error: 'No account found for this email. Please sign up first.' };
 }
 
 export async function loginWithGoogleAccessToken(
   accessToken: string
 ): Promise<{ user?: AuthUser; error?: string }> {
-  if (!accessToken) return { error: 'Token Google kosong.' };
+  if (!accessToken) return { error: 'Missing Google token.' };
 
   // 1. Prefer server-side verification (/api/auth?action=google-token)
   try {
@@ -411,11 +413,11 @@ export async function loginWithGoogleAccessToken(
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     if (!profileRes.ok) {
-      return { error: 'Gagal memverifikasi akun Google.' };
+      return { error: 'Couldn’t verify your Google account.' };
     }
     const profile = await profileRes.json();
     const email = normalizeEmail(profile.email);
-    if (!email) return { error: 'Email Google tidak ditemukan.' };
+    if (!email) return { error: 'No email found on this Google account.' };
     const user: AuthUser = {
       id: `goog_${profile.sub || (await sha256Hex(email)).slice(0, 16)}`,
       email,
@@ -428,7 +430,7 @@ export async function loginWithGoogleAccessToken(
     saveSessionUser(user);
     return { user };
   } catch {
-    return { error: 'Gagal terhubung ke Google. Periksa koneksi internet kamu.' };
+    return { error: 'Couldn’t connect to Google. Check your internet connection.' };
   }
 }
 
@@ -511,12 +513,12 @@ export function consumeGoogleOAuthCallback(): Promise<{ user?: AuthUser; error?:
       return {
         error:
           error === 'access_denied'
-            ? 'Login Google dibatalkan.'
-            : `Login Google gagal (${error}).`,
+            ? 'Google sign-in was cancelled.'
+            : `Google sign-in failed (${error}).`,
       };
     }
     if (!accessToken) {
-      return { error: 'Token akses Google tidak ditemukan.' };
+      return { error: 'Google access token not found.' };
     }
     return await loginWithGoogleAccessToken(accessToken);
   })().finally(() => {
@@ -633,6 +635,7 @@ export function loadAccountDataSnapshot(email: string): UserAccountDataSnapshot 
 }
 
 export function saveAccountDataSnapshot(email: string, snapshot: UserAccountDataSnapshot) {
+  if (DEMO) return;
   const norm = normalizeEmail(email);
   if (!norm) return;
   const normalized: UserAccountDataSnapshot = {
@@ -666,6 +669,7 @@ export function saveAccountDataSnapshot(email: string, snapshot: UserAccountData
 export async function hydrateAccountDataSnapshot(
   email: string
 ): Promise<UserAccountDataSnapshot | null> {
+  if (DEMO) return null;
   const norm = normalizeEmail(email);
   if (!norm) return null;
 

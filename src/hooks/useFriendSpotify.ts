@@ -11,6 +11,8 @@ import friendTracksData from '../data/friend_tracks.json';
 import musicLibraryData from '../data/music_library.json';
 import { fetchLyrics } from '../api/lrclib';
 import { GO_BACKEND_URL } from '../api/backend';
+import { DEMO } from '../demo/demoMode';
+import { DEMO_FRIENDS, DEMO_FRIEND_TRACK } from '../demo/demoData';
 
 const ALL_LOCAL_LIBRARY: any[] = [
   ...(friendTracksData as any[]),
@@ -84,26 +86,26 @@ export interface DiscordFriendPreset {
   avatarUrl: string;
 }
 
-export const KNOWN_FRIENDS: DiscordFriendPreset[] = [
+const REAL_FRIENDS: DiscordFriendPreset[] = [
   {
     id: '519781597155950602',
     name: 'Len',
     username: 'funja',
-    tag: 'Teman B (Aktif)',
+    tag: 'Friend B (Active)',
     avatarUrl: 'https://cdn.discordapp.com/avatars/519781597155950602/80e5c9286fadd38829ddb29d97cccf57.png',
   },
   {
     id: '759609270974414848',
     name: 'JuraganBengkel',
     username: 'deriana_',
-    tag: 'Teman A',
+    tag: 'Friend A',
     avatarUrl: 'https://cdn.discordapp.com/avatars/759609270974414848/a_684063b40cb4d9f4d546b0d17220b8d6.png',
   },
   {
     id: '852533226252664852',
     name: 'NeoNekooo',
     username: 'syrelg',
-    tag: 'Teman C',
+    tag: 'Friend C',
     avatarUrl: 'https://cdn.discordapp.com/avatars/852533226252664852/ccd7e944a2e26c2f42ad76153ab06877.png',
   },
 ];
@@ -166,7 +168,7 @@ async function getSyncedLyrics(artist: string, title: string, durationMs?: numbe
   return result;
 }
 
-export function useFriendSpotify() {
+function useRealFriendSpotify() {
   const [playbackState, setPlaybackState] = useState<FriendPlaybackState | null>(null);
   const [liveProgressMs, setLiveProgressMs] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -386,7 +388,7 @@ export function useFriendSpotify() {
       } else {
         // Condition 2: Friend Paused / Idle on Spotify (preserve current track & progress if paused)
         isUsingLanyardRef.current = true;
-        const friendName = d?.discord_user?.global_name || d?.discord_user?.username || 'Teman';
+        const friendName = d?.discord_user?.global_name || d?.discord_user?.username || 'Friend';
         const avatarHash = d?.discord_user?.avatar;
         const userId = d?.discord_user?.id;
         const avatarUrl = avatarHash && userId
@@ -683,3 +685,85 @@ export function useFriendSpotify() {
     seekFriendPlayback,
   };
 }
+
+export const KNOWN_FRIENDS: DiscordFriendPreset[] = DEMO ? DEMO_FRIENDS : REAL_FRIENDS;
+
+/** Showcase mode: a fictional friend who is always mid-song. */
+function useDemoFriendSpotify(): ReturnType<typeof useRealFriendSpotify> {
+  const t = DEMO_FRIEND_TRACK;
+  const startedAtRef = useRef(Date.now() - 52_000);
+  const [isPlaying, setIsPlaying] = useState(true);
+  const pausedAtRef = useRef<number | null>(null);
+  const [liveProgressMs, setLiveProgressMs] = useState(52_000);
+  const [discordUserId, setDiscordUserIdState] = useState(DEMO_FRIENDS[0].id);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (pausedAtRef.current !== null) return;
+      const ms = (Date.now() - startedAtRef.current) % t.durationMs;
+      setLiveProgressMs(ms);
+    }, 200);
+    return () => clearInterval(timer);
+  }, [t.durationMs]);
+
+  const friend = DEMO_FRIENDS.find((x) => x.id === discordUserId) || DEMO_FRIENDS[0];
+  const playbackState: FriendPlaybackState = {
+    isConnected: true,
+    isPlaying,
+    progressMs: liveProgressMs,
+    timestamp: Date.now(),
+    deviceName: 'MacBook Pro',
+    deviceType: 'Computer',
+    track: {
+      id: t.id,
+      title: t.title,
+      artist: t.artist,
+      album: t.album,
+      coverUrl: t.coverUrl,
+      durationMs: t.durationMs,
+      spotifyUrl: '',
+      syncedLyrics: t.syncedLyrics,
+    },
+    simulated: true,
+    friendName: friend.name,
+    friendUsername: friend.username,
+    avatarUrl: friend.avatarUrl,
+    playlistName: 'Night Drive',
+    clientId: 'demo',
+  };
+
+  const toggle = async () => {
+    if (pausedAtRef.current === null) {
+      pausedAtRef.current = Date.now();
+      setIsPlaying(false);
+    } else {
+      startedAtRef.current += Date.now() - pausedAtRef.current;
+      pausedAtRef.current = null;
+      setIsPlaying(true);
+    }
+  };
+  const noop = async () => {};
+
+  return {
+    playbackState,
+    liveProgressMs,
+    isLoading: false,
+    isConnecting: false,
+    error: null,
+    discordUserId,
+    setDiscordUserId: (id: string) => setDiscordUserIdState(id),
+    friendsLiveMap: {
+      [DEMO_FRIENDS[0].id]: { isListening: true, song: t.title, artist: t.artist, album: t.album },
+      [DEMO_FRIENDS[1].id]: { isListening: false },
+      [DEMO_FRIENDS[2].id]: { isListening: false },
+    },
+    fetchNowPlaying: noop,
+    connectSpotify: noop,
+    toggleFriendPlayback: toggle,
+    pauseFriendPlayback: noop,
+    playFriendPlayback: noop,
+    seekFriendPlayback: noop,
+  } as unknown as ReturnType<typeof useRealFriendSpotify>;
+}
+
+export const useFriendSpotify = DEMO ? useDemoFriendSpotify : useRealFriendSpotify;

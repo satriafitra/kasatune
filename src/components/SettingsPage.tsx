@@ -38,22 +38,22 @@ interface SettingsPageProps {
   onBack: () => void;
 }
 
-const MONTHS_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 const SECTIONS: Array<{ id: SectionId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: 'recap', label: 'Rekap Musik', icon: BarChart3 },
-  { id: 'appearance', label: 'Tampilan', icon: Palette },
-  { id: 'playback', label: 'Pemutaran & Cache', icon: HardDrive },
-  { id: 'account', label: 'Akun', icon: UserIcon },
+  { id: 'recap', label: 'Music recap', icon: BarChart3 },
+  { id: 'appearance', label: 'Appearance', icon: Palette },
+  { id: 'playback', label: 'Playback & cache', icon: HardDrive },
+  { id: 'account', label: 'Account', icon: UserIcon },
 ];
 
 function formatMinutes(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds));
-  if (safe < 60) return `${safe} dtk`;
+  if (safe < 60) return `${safe} sec`;
   const mins = Math.floor(safe / 60);
-  if (mins < 60) return `${mins} mnt`;
+  if (mins < 60) return `${mins} min`;
   const hours = Math.floor(mins / 60);
-  return `${hours} j ${mins % 60} mnt`;
+  return `${hours} hr ${mins % 60} min`;
 }
 
 function formatBytes(bytes: number | null): string {
@@ -126,7 +126,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   }, []);
 
   const now = new Date();
-  const monthLabel = `${MONTHS_ID[now.getMonth()]} ${now.getFullYear()}`;
+  const monthLabel = `${MONTHS[now.getMonth()]} ${now.getFullYear()}`;
 
   const topArtists = useMemo(
     () =>
@@ -147,23 +147,23 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       case 'recap':
         return (
           <section aria-labelledby="settings-recap">
-            <SectionHeader title="Rekap Musik" description={`Statistik dengarmu di ${monthLabel}. Dihitung hanya saat lagu benar-benar diputar.`} />
+            <SectionHeader title="Music recap" description={`Your listening stats for ${monthLabel}. Only time spent actually playing songs counts.`} />
             <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-6">
               <Card className="p-3.5 sm:p-5">
-                <p className="text-[11px] sm:text-xs text-[#8E8E93] leading-snug">Total didengar</p>
+                <p className="text-[11px] sm:text-xs text-[#8E8E93] leading-snug">Total listened</p>
                 <p className="text-[22px] sm:text-3xl font-bold text-[#FAFAFA] tracking-tight tabular-nums leading-tight mt-1">{formatMinutes(listenedSeconds)}</p>
               </Card>
               <Card className="p-3.5 sm:p-5">
-                <p className="text-[11px] sm:text-xs text-[#8E8E93] leading-snug">Artis tersimpan</p>
+                <p className="text-[11px] sm:text-xs text-[#8E8E93] leading-snug">Saved artists</p>
                 <p className="text-[22px] sm:text-3xl font-bold text-[#FAFAFA] tracking-tight tabular-nums leading-tight mt-1">{pinnedCount}</p>
               </Card>
               <Card className="p-3.5 sm:p-5">
-                <p className="text-[11px] sm:text-xs text-[#8E8E93] leading-snug">Lagu favorit</p>
+                <p className="text-[11px] sm:text-xs text-[#8E8E93] leading-snug">Liked songs</p>
                 <p className="text-[22px] sm:text-3xl font-bold text-[#FAFAFA] tracking-tight tabular-nums leading-tight mt-1">{likedCount}</p>
               </Card>
             </div>
 
-            <h3 id="settings-recap" className="text-sm font-semibold text-[#FAFAFA] mb-3">Artis paling sering didengar</h3>
+            <h3 id="settings-recap" className="text-sm font-semibold text-[#FAFAFA] mb-3">Top artists</h3>
             {topArtists.length > 0 ? (
               <ol className="space-y-1">
                 {topArtists.map((a, idx) => (
@@ -176,7 +176,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       </div>
                       <div className="mt-2 h-1 rounded-full bg-[var(--k-track)] overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-[#FF6B35] transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                          className="h-full rounded-full bg-[#FF5E2B] transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
                           style={{ width: `${Math.max(4, (a.seconds / maxArtistSec) * 100)}%` }}
                         />
                       </div>
@@ -185,7 +185,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 ))}
               </ol>
             ) : (
-              <Card className="p-5 text-[13px] text-[#8E8E93]">Belum ada data. Putar beberapa lagu dan rekapmu akan muncul di sini.</Card>
+              <Card className="p-5 text-[13px] text-[#8E8E93]">No data yet. Play a few songs and your recap will show up here.</Card>
             )}
           </section>
         );
@@ -193,11 +193,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       case 'appearance':
         return (
           <section>
-            <SectionHeader title="Tampilan" description="Pilih tema yang paling nyaman di matamu. Pilihan disimpan di perangkat ini." />
+            <SectionHeader title="Appearance" description="Pick the theme that’s easiest on your eyes. Your choice is saved on this device." />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl">
               {([
-                { id: 'dark', label: 'Gelap', icon: Moon, canvas: '#07070A', bar: 'bg-white/80', block: 'bg-white/15', border: 'border-white/10' },
-                { id: 'light', label: 'Terang', icon: Sun, canvas: '#F6F4EF', bar: 'bg-[#151519]/80', block: 'bg-black/10', border: 'border-black/10' },
+                { id: 'dark', label: 'Dark', icon: Moon, canvas: '#07070A', bar: 'bg-white/80', block: 'bg-white/15', border: 'border-white/10' },
+                { id: 'light', label: 'Light', icon: Sun, canvas: '#F6F4EF', bar: 'bg-[#151519]/80', block: 'bg-black/10', border: 'border-black/10' },
               ] as const).map((opt) => {
                 const selected = theme === opt.id;
                 const Icon = opt.icon;
@@ -208,7 +208,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     onClick={() => onChangeTheme(opt.id)}
                     aria-pressed={selected}
                     className={`k-card k-press group text-left rounded-2xl border p-3 ${
-                      selected ? 'border-[#FF6B35] bg-[#FF6B35]/[0.06]' : 'border-white/[0.08] hover:border-white/[0.16]'
+                      selected ? 'border-[#FF5E2B] bg-[#FF5E2B]/[0.06]' : 'border-white/[0.08] hover:border-white/[0.16]'
                     }`}
                   >
                     <div
@@ -217,7 +217,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     >
                       <div className="flex items-center justify-between">
                         <span className={`w-14 h-1.5 rounded-full ${opt.bar}`} />
-                        <span className="w-2.5 h-2.5 rounded-full bg-[#FF6B35]" />
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#FF5E2B]" />
                       </div>
                       <div className="flex gap-2">
                         <span className={`w-10 h-10 rounded-lg ${opt.block}`} />
@@ -232,7 +232,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       </span>
                       <span
                         className={`w-5 h-5 rounded-full flex items-center justify-center transition-all duration-300 ${
-                          selected ? 'bg-[#FF6B35] text-[#050507] scale-100' : 'border border-white/[0.16] scale-90'
+                          selected ? 'bg-[#FF5E2B] text-[#050507] scale-100' : 'border border-white/[0.16] scale-90'
                         }`}
                       >
                         {selected && <Check className="w-3 h-3 stroke-[3]" aria-hidden="true" />}
@@ -252,15 +252,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         return (
           <section>
             <SectionHeader
-              title="Pemutaran & Cache"
-              description="Lagu yang sudah diputar disimpan di perangkatmu, jadi memutar ulang atau pindah lagu tidak perlu mengunduh lagi."
+              title="Playback & cache"
+              description="Songs you’ve played are stored on your device, so replaying or switching songs doesn’t need another download."
             />
             <Card className="p-5 space-y-4 max-w-2xl">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <p className="text-sm font-medium text-[#FAFAFA]">Lagu tersimpan offline</p>
+                  <p className="text-sm font-medium text-[#FAFAFA]">Songs saved offline</p>
                   <p className="text-[13px] text-[#8E8E93] mt-0.5">
-                    {cacheStats ? `${cacheStats.tracks} lagu · ${formatBytes(usage)} dipakai` : 'Menghitung…'}
+                    {cacheStats ? `${cacheStats.tracks} ${cacheStats.tracks === 1 ? 'song' : 'songs'} · ${formatBytes(usage)} used` : 'Calculating…'}
                   </p>
                 </div>
                 <button
@@ -275,24 +275,24 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       setIsClearing(false);
                     }
                   }}
-                  className="k-press h-9 px-3.5 rounded-full border border-white/[0.08] hover:border-[#FF6B35]/60 text-xs font-medium text-[#FAFAFA] flex items-center gap-1.5 flex-shrink-0 disabled:opacity-40"
+                  className="k-press h-9 px-3.5 rounded-full border border-white/[0.08] hover:border-[#FF5E2B]/60 text-xs font-medium text-[#FAFAFA] flex items-center gap-1.5 flex-shrink-0 disabled:opacity-40"
                 >
                   <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  {isClearing ? 'Menghapus…' : 'Hapus cache'}
+                  {isClearing ? 'Clearing…' : 'Clear cache'}
                 </button>
               </div>
               {quota ? (
                 <div className="space-y-1.5">
                   <div className="h-1.5 rounded-full bg-[var(--k-track)] overflow-hidden">
-                    <div className="h-full rounded-full bg-[#FF6B35]" style={{ width: `${Math.max(1, usagePct)}%` }} />
+                    <div className="h-full rounded-full bg-[#FF5E2B]" style={{ width: `${Math.max(1, usagePct)}%` }} />
                   </div>
-                  <p className="text-[11px] text-[#8E8E93]">Kuota browser: {formatBytes(quota)}</p>
+                  <p className="text-[11px] text-[#8E8E93]">Browser quota: {formatBytes(quota)}</p>
                 </div>
               ) : null}
             </Card>
             <ul className="mt-5 space-y-2 text-[13px] text-[#8E8E93] max-w-2xl leading-relaxed">
-              <li>Lagu berikutnya di antrian disiapkan otomatis di latar belakang saat lagu sekarang diputar.</li>
-              <li>Hanya 24 lagu terakhir yang disimpan; yang paling lama otomatis terhapus.</li>
+              <li>The next song in your queue is prepared in the background while the current one plays.</li>
+              <li>Only the last 24 songs are kept; the oldest ones are removed automatically.</li>
             </ul>
           </section>
         );
@@ -301,7 +301,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       case 'account':
         return (
           <section>
-            <SectionHeader title="Akun" description="Kelola akun Kasatune dan integrasi Spotify." />
+            <SectionHeader title="Account" description="Manage your Kasatune account and Spotify integration." />
             <div className="space-y-3 max-w-2xl">
               <Card className="p-4 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
@@ -320,10 +320,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <button
                   type="button"
                   onClick={onLogout}
-                  className="k-press h-9 px-3.5 rounded-full border border-white/[0.08] hover:border-[#FF6B35]/60 text-xs font-medium text-[#FAFAFA] flex items-center gap-1.5 flex-shrink-0"
+                  className="k-press h-9 px-3.5 rounded-full border border-white/[0.08] hover:border-[#FF5E2B]/60 text-xs font-medium text-[#FAFAFA] flex items-center gap-1.5 flex-shrink-0"
                 >
-                  <LogOut className="w-3.5 h-3.5 text-[#FF6B35]" aria-hidden="true" />
-                  Keluar
+                  <LogOut className="w-3.5 h-3.5 text-[#FF5E2B]" aria-hidden="true" />
+                  Log out
                 </button>
               </Card>
 
@@ -331,14 +331,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <Card className="p-4 flex items-center justify-between gap-3">
                   <div>
                     <p className="text-sm font-medium text-[#FAFAFA]">Spotify</p>
-                    <p className="text-xs text-[#8E8E93]">Terhubung</p>
+                    <p className="text-xs text-[#8E8E93]">Connected</p>
                   </div>
                   <button
                     type="button"
                     onClick={onDisconnectSpotify}
                     className="k-press h-9 px-3.5 rounded-full border border-white/[0.08] text-xs text-[#8E8E93] hover:text-[#FAFAFA]"
                   >
-                    Putuskan
+                    Disconnect
                   </button>
                 </Card>
               )}
@@ -354,7 +354,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   }}
                 >
                   <label htmlFor="spotify-cid" className="block text-sm font-medium text-[#FAFAFA]">
-                    Spotify Client ID <span className="text-[#8E8E93] font-normal">(opsional)</span>
+                    Spotify Client ID <span className="text-[#8E8E93] font-normal">(optional)</span>
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -362,15 +362,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       type="text"
                       value={clientIdDraft}
                       onChange={(e) => setClientIdDraft(e.target.value)}
-                      placeholder="Tempel Client ID dari Spotify Dashboard"
-                      className="flex-1 min-w-0 h-10 px-3.5 rounded-xl bg-white/[0.04] border border-white/[0.08] text-sm text-[#FAFAFA] placeholder-[#8E8E93] focus:outline-none focus:border-[#FF6B35] transition-colors"
+                      placeholder="Paste the Client ID from your Spotify Dashboard"
+                      className="flex-1 min-w-0 h-10 px-3.5 rounded-xl bg-white/[0.04] border border-white/[0.08] text-sm text-[#FAFAFA] placeholder-[#8E8E93] focus:outline-none focus:border-[#FF5E2B] transition-colors"
                     />
-                    <button type="submit" className="k-press h-10 px-4 rounded-xl bg-[#FF6B35] hover:bg-[#FF8352] text-[#050507] text-xs font-semibold flex-shrink-0">
-                      {clientIdSaved ? 'Tersimpan' : 'Simpan'}
+                    <button type="submit" className="k-press h-10 px-4 rounded-xl bg-[#FF5E2B] hover:bg-[#FF7A4F] text-[#050507] text-xs font-semibold flex-shrink-0">
+                      {clientIdSaved ? 'Saved' : 'Save'}
                     </button>
                   </div>
                   <p className="text-[11px] text-[#8E8E93]">
-                    Redirect URI: <code className="text-[#FF6B35] select-all break-all">{window.location.origin + '/'}</code>
+                    Redirect URI: <code className="text-[#FF5E2B] select-all break-all">{window.location.origin + '/'}</code>
                   </p>
                 </form>
               </Card>
@@ -388,15 +388,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             type="button"
             onClick={onBack}
             className="k-press k-icon-btn w-9 h-9 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-[#FAFAFA]"
-            aria-label="Kembali"
+            aria-label="Back"
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           </button>
-          <h1 className="text-[28px] sm:text-[34px] font-bold text-[#FAFAFA] tracking-[-0.03em] leading-none">Pengaturan</h1>
+          <h1 className="text-[28px] sm:text-[34px] font-bold text-[#FAFAFA] tracking-[-0.03em] leading-none">Settings</h1>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-6 md:gap-12">
-          <nav aria-label="Bagian pengaturan" className="flex md:flex-col gap-1 overflow-x-auto -mx-1 px-1 md:mx-0 md:px-0">
+          <nav aria-label="Settings sections" className="flex md:flex-col gap-1 overflow-x-auto -mx-1 px-1 md:mx-0 md:px-0">
             {SECTIONS.map(({ id, label, icon: Icon }) => {
               const selected = active === id;
               return (
@@ -411,11 +411,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 >
                   <span
                     aria-hidden="true"
-                    className={`hidden md:block absolute left-0 top-2.5 bottom-2.5 w-[2px] rounded-full bg-[#FF6B35] origin-center transition-transform duration-300 ${
+                    className={`hidden md:block absolute left-0 top-2.5 bottom-2.5 w-[2px] rounded-full bg-[#FF5E2B] origin-center transition-transform duration-300 ${
                       selected ? 'scale-y-100' : 'scale-y-0'
                     }`}
                   />
-                  <Icon className={`w-4 h-4 ${selected ? 'text-[#FF6B35]' : ''}`} />
+                  <Icon className={`w-4 h-4 ${selected ? 'text-[#FF5E2B]' : ''}`} />
                   {label}
                 </button>
               );

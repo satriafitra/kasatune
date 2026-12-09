@@ -28,10 +28,24 @@ const STORAGE_KEY = 'kasatune_user_custom_playlist';
 export const DEFAULT_FAVORITES_COVER =
   'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop&q=80';
 
+export const DEFAULT_FAVORITES_NAME = 'Liked Songs';
+export const DEFAULT_FAVORITES_DESCRIPTION = 'Your favorite songs on Kasatune.';
+
+// Earlier builds stored Indonesian defaults; swap them for the current ones on load.
+const LEGACY_DEFAULT_NAME = 'Lagu Favorit Saya';
+const LEGACY_DEFAULT_DESCRIPTION = 'Daftar lagu favorit pilihan saya di Kasatune.';
+function withCurrentDefaults<T extends Partial<CustomPlaylistData>>(data: T): T {
+  return {
+    ...data,
+    ...(data.name === LEGACY_DEFAULT_NAME ? { name: DEFAULT_FAVORITES_NAME } : {}),
+    ...(data.description === LEGACY_DEFAULT_DESCRIPTION ? { description: DEFAULT_FAVORITES_DESCRIPTION } : {}),
+  };
+}
+
 const DEFAULT_PLAYLIST: CustomPlaylistData = {
   id: 'my-playlist',
-  name: 'Lagu Favorit Saya',
-  description: 'Daftar lagu favorit pilihan saya di Kasatune.',
+  name: DEFAULT_FAVORITES_NAME,
+  description: DEFAULT_FAVORITES_DESCRIPTION,
   coverUrl: DEFAULT_FAVORITES_COVER,
   likedTrackIds: [],
   savedOnlineTracks: {},
@@ -48,7 +62,7 @@ export function useCustomPlaylist(allLibraryTracks: BackendRadioheadTrack[], acc
       // Strictly isolated per account: NEVER inherit legacy/other-account global playlist!
       const saved = localStorage.getItem(key);
       if (saved) {
-        const parsed = JSON.parse(saved);
+        const parsed = withCurrentDefaults(JSON.parse(saved));
         return {
           ...DEFAULT_PLAYLIST,
           ...parsed,
@@ -72,6 +86,7 @@ export function useCustomPlaylist(allLibraryTracks: BackendRadioheadTrack[], acc
   const hydratePlaylist = useCallback(
     (incoming: Partial<CustomPlaylistData> | null | undefined) => {
       if (!incoming || typeof incoming !== 'object') return;
+      incoming = withCurrentDefaults(incoming);
       const merged: CustomPlaylistData = {
         ...DEFAULT_PLAYLIST,
         ...incoming,

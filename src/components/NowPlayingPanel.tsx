@@ -65,7 +65,7 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
 
   return (
     <aside
-      aria-label="Sedang Diputar"
+      aria-label="Now playing"
       className="w-full h-full kasatune-glass-drawer rounded-2xl flex flex-col overflow-hidden select-none"
     >
       {/* Minimal Header */}
@@ -79,12 +79,12 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
             type="button"
             onClick={onOpenQueue}
             className="relative w-8 h-8 rounded-lg flex items-center justify-center text-[#8E8E93] hover:text-[#FAFAFA] transition-colors"
-            title="Lihat antrian"
-            aria-label="Lihat antrian"
+            title="Show queue"
+            aria-label="Show queue"
           >
             <ListMusic className="w-4 h-4" aria-hidden="true" />
             {queueCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#FF6B35]" />
+              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#FF5E2B]" />
             )}
           </button>
 
@@ -93,8 +93,8 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
               type="button"
               onClick={onClose}
               className="w-8 h-8 rounded-lg flex items-center justify-center text-[#8E8E93] hover:text-[#FAFAFA] transition-colors"
-              title="Tutup panel"
-              aria-label="Tutup panel Now Playing"
+              title="Close panel"
+              aria-label="Close Now Playing panel"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -128,8 +128,8 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
               <button
                 type="button"
                 onClick={() => onSelectArtist(activeTrack.artist, activeTrack)}
-                className="text-xs text-[#8E8E93] hover:text-[#FF6B35] hover:underline mt-0.5 block max-w-full text-left leading-snug break-words transition-colors"
-                title={`Lihat halaman album ${activeTrack.artist}`}
+                className="text-xs text-[#8E8E93] hover:text-[#FF5E2B] hover:underline mt-0.5 block max-w-full text-left leading-snug break-words transition-colors"
+                title={`Go to ${activeTrack.artist}`}
               >
                 {activeTrack.artist}
               </button>
@@ -144,11 +144,11 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
             type="button"
             onClick={onToggleLike}
             className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors ${
-              isLiked ? 'text-[#FF6B35]' : 'text-[#8E8E93] hover:text-[#FAFAFA]'
+              isLiked ? 'text-[#FF5E2B]' : 'text-[#8E8E93] hover:text-[#FAFAFA]'
             }`}
-            aria-label={isLiked ? 'Hapus dari favorit' : 'Simpan ke favorit'}
+            aria-label={isLiked ? 'Remove from Liked Songs' : 'Save to Liked Songs'}
           >
-            <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#FF6B35]' : ''}`} aria-hidden="true" />
+            <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#FF5E2B]' : ''}`} aria-hidden="true" />
           </button>
         </div>
 
@@ -161,8 +161,8 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
             type="button"
             onClick={onExpandLyrics}
             className="absolute top-3 right-3 w-7 h-7 rounded-lg bg-white/[0.12] hover:bg-white/[0.22] text-white flex items-center justify-center transition-colors z-20"
-            title="Perbesar lirik"
-            aria-label="Perbesar jendela lirik"
+            title="Expand lyrics"
+            aria-label="Expand lyrics window"
           >
             <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -206,7 +206,7 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
             </button>
           ) : (
             <p className="relative z-10 text-xs text-white/65 pt-2 pr-8">
-              Lirik belum tersedia untuk lagu ini.
+              Lyrics aren’t available for this song yet.
             </p>
           )}
         </div>

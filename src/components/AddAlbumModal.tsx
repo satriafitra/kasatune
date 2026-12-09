@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { X, Search, Plus, Check, Loader2 } from 'lucide-react';
 import { searchLiveArtists, isValidImageUrl, type LiveAlbumItem } from '../api/liveSearch';
+import { DEMO } from '../demo/demoMode';
+import { DEMO_ARTISTS, demoPinnedItem } from '../demo/demoData';
 
 export interface PinnedServerItem {
   id: string; // e.g. 'richbrian', 'playboicarti', 'sheilaon7', 'radiohead', 'online-artist-13874291'
@@ -16,7 +18,7 @@ export interface PinnedServerItem {
   categoryTag?: string;
 }
 
-export const CATALOG_ALBUMS: PinnedServerItem[] = [
+const REAL_CATALOG_ALBUMS: PinnedServerItem[] = [
   {
     id: 'richbrian',
     name: 'Rich Brian',
@@ -43,10 +45,10 @@ export const CATALOG_ALBUMS: PinnedServerItem[] = [
     id: 'sheilaon7',
     name: 'Sheila On 7',
     artist: 'Sheila On 7',
-    albumTitle: 'Diskografi Lengkap & Hits Populer',
+    albumTitle: 'Complete Discography & Popular Hits',
     year: 1999,
     imageUrl: 'https://cdn-images.dzcdn.net/images/artist/9e6cc50e80a7dcb4dacc7eb15427335b/1000x1000-000000-80-0-0.jpg',
-    description: '4.8M monthly listeners • Band pop rock legendaris (Dan..., Sephia, Kita, Melompat Lebih Tinggi)',
+    description: '4.8M monthly listeners • Legendary pop rock band (Dan..., Sephia, Kita, Melompat Lebih Tinggi)',
     categoryTag: 'Indo Pop Rock',
     type: 'artist',
   },
@@ -134,7 +136,7 @@ export const CATALOG_ALBUMS: PinnedServerItem[] = [
     albumTitle: '悪魔の子 (Akuma no Ko) & Hits',
     year: 2022,
     imageUrl: 'https://cdn-images.dzcdn.net/images/artist/43c22597a41ce14133086bcc1bc76853/1000x1000-000000-80-0-0.jpg',
-    description: '3.7M monthly listeners • Lagu original Attack on Titan Final Season Part 2 Ending Theme',
+    description: '3.7M monthly listeners • Original song, Attack on Titan Final Season Part 2 ending theme',
     categoryTag: 'J-Pop / Anime',
     type: 'artist',
   },
@@ -150,6 +152,9 @@ export const CATALOG_ALBUMS: PinnedServerItem[] = [
     type: 'artist',
   },
 ];
+
+/** Built-in artists (showcase mode uses the fictional demo roster). */
+export const CATALOG_ALBUMS: PinnedServerItem[] = DEMO ? DEMO_ARTISTS.map(demoPinnedItem) : REAL_CATALOG_ALBUMS;
 
 interface AddAlbumModalProps {
   isOpen: boolean;
@@ -200,8 +205,8 @@ export const AddAlbumModal: React.FC<AddAlbumModalProps> = ({
       albumTitle: c.albumTitle,
       imageUrl: c.imageUrl,
       type: 'artist' as const,
-      genre: c.categoryTag || 'Artis Terverifikasi',
-      description: c.description || 'Artis Terverifikasi Kasatune',
+      genre: c.categoryTag || 'Verified Artist',
+      description: c.description || 'Verified Kasatune artist',
     }));
 
     if (localMatches.length > 0) {
@@ -279,13 +284,13 @@ export const AddAlbumModal: React.FC<AddAlbumModalProps> = ({
         {/* Header */}
         <div className="px-5 pt-3 sm:pt-5 pb-2 flex items-center justify-between">
           <h2 id="add-artist-title" className="text-[17px] font-semibold tracking-tight">
-            Tambah artis
+            Add artist
           </h2>
           <button
             type="button"
             onClick={onClose}
             className="k-press k-icon-btn w-10 h-10 -mr-2 rounded-full flex items-center justify-center text-[var(--k-muted)] hover:text-[var(--k-ink)]"
-            aria-label="Tutup"
+            aria-label="Close"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -301,19 +306,19 @@ export const AddAlbumModal: React.FC<AddAlbumModalProps> = ({
               enterKeyHint="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari nama artis"
-              aria-label="Cari nama artis"
-              className="w-full h-11 pl-10 pr-10 rounded-xl bg-[var(--k-hover)] border border-[var(--k-line)] text-[15px] sm:text-sm text-[var(--k-ink)] placeholder:text-[var(--k-muted)] focus:outline-none focus:border-[#FF6B35]/70 [&::-webkit-search-cancel-button]:hidden"
+              placeholder="Search for an artist"
+              aria-label="Search for an artist"
+              className="w-full h-11 pl-10 pr-10 rounded-xl bg-[var(--k-hover)] border border-[var(--k-line)] text-[15px] sm:text-sm text-[var(--k-ink)] placeholder:text-[var(--k-muted)] focus:outline-none focus:border-[#FF5E2B]/70 [&::-webkit-search-cancel-button]:hidden"
               autoFocus
             />
             {isSearchingOnline ? (
-              <Loader2 className="w-4 h-4 absolute right-3.5 text-[#FF6B35] animate-spin" aria-hidden="true" />
+              <Loader2 className="w-4 h-4 absolute right-3.5 text-[#FF5E2B] animate-spin" aria-hidden="true" />
             ) : searchQuery ? (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 className="absolute right-1 w-9 h-9 rounded-full flex items-center justify-center text-[var(--k-muted)]"
-                aria-label="Hapus teks pencarian"
+                aria-label="Clear search"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -328,10 +333,10 @@ export const AddAlbumModal: React.FC<AddAlbumModalProps> = ({
               {onlineArtists.map((item) => {
                 const isPinned = pinnedIds.has(item.id);
                 const subtitle = item.nb_fan
-                  ? `${(item.nb_fan * 45).toLocaleString('id-ID')} pendengar`
-                  : item.genre && item.genre !== 'Artis Terverifikasi'
+                  ? `${(item.nb_fan * 45).toLocaleString('en-US')} listeners`
+                  : item.genre && item.genre !== 'Artis Terverifikasi' && item.genre !== 'Verified Artist'
                   ? item.genre
-                  : 'Artis';
+                  : 'Artist';
 
                 const serverItem: PinnedServerItem = {
                   id: item.id,
@@ -342,7 +347,7 @@ export const AddAlbumModal: React.FC<AddAlbumModalProps> = ({
                   imageUrl: item.imageUrl,
                   type: 'artist',
                   description: item.description || subtitle,
-                  categoryTag: item.genre || 'Artis',
+                  categoryTag: item.genre || 'Artist',
                 };
 
                 return (
@@ -370,18 +375,18 @@ export const AddAlbumModal: React.FC<AddAlbumModalProps> = ({
                       </span>
                       <span
                         className={`h-8 px-3 rounded-full text-[12px] font-semibold flex items-center gap-1 flex-shrink-0 ${
-                          isPinned ? 'bg-[var(--k-hover)] text-[var(--k-ink)]' : 'bg-[#FF6B35] text-[#050507]'
+                          isPinned ? 'bg-[var(--k-hover)] text-[var(--k-ink)]' : 'bg-[#FF5E2B] text-[#050507]'
                         }`}
                       >
                         {isPinned ? (
                           <>
                             <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                            Buka
+                            Open
                           </>
                         ) : (
                           <>
                             <Plus className="w-3.5 h-3.5" strokeWidth={2.5} aria-hidden="true" />
-                            Simpan
+                            Save
                           </>
                         )}
                       </span>
@@ -392,12 +397,12 @@ export const AddAlbumModal: React.FC<AddAlbumModalProps> = ({
             </ul>
           ) : isSearchActive ? (
             <div className="py-14 text-center text-[13px] text-[var(--k-muted)]">
-              {isSearchingOnline ? 'Mencari artis…' : 'Artis tidak ditemukan. Coba ejaan lain.'}
+              {isSearchingOnline ? 'Searching artists…' : 'No artists found. Try a different spelling.'}
             </div>
           ) : (
             <div className="py-14 px-6 text-center">
-              <p className="text-[15px] font-semibold">Siapa yang ingin kamu simpan?</p>
-              <p className="text-[13px] text-[var(--k-muted)] mt-1">Ketik minimal 2 huruf nama artis.</p>
+              <p className="text-[15px] font-semibold">Who do you want to save?</p>
+              <p className="text-[13px] text-[var(--k-muted)] mt-1">Type at least 2 letters of an artist's name.</p>
             </div>
           )}
         </div>

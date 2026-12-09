@@ -72,7 +72,7 @@ export const EditPlaylistModal: React.FC<EditPlaylistModalProps> = ({
     try {
       setCoverUrl(await fileToSquareCover(file));
     } catch {
-      setError('Gambar tidak bisa dibaca. Coba foto lain (JPG, PNG, atau WebP).');
+      setError('Couldn’t read that image. Try another photo (JPG, PNG, or WebP).');
     } finally {
       setIsProcessing(false);
     }
@@ -81,7 +81,7 @@ export const EditPlaylistModal: React.FC<EditPlaylistModalProps> = ({
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError('Nama playlist belum diisi.');
+      setError('Give your playlist a name.');
       nameRef.current?.focus();
       return;
     }
@@ -113,7 +113,7 @@ export const EditPlaylistModal: React.FC<EditPlaylistModalProps> = ({
             type="button"
             onClick={onClose}
             className="k-press k-icon-btn w-10 h-10 -mr-2 rounded-full flex items-center justify-center text-[var(--k-muted)] hover:text-[var(--k-ink)]"
-            aria-label="Tutup"
+            aria-label="Close"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -126,7 +126,7 @@ export const EditPlaylistModal: React.FC<EditPlaylistModalProps> = ({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               className="group relative w-32 h-32 sm:w-36 sm:h-36 rounded-2xl overflow-hidden bg-[var(--k-hover)] flex-shrink-0 shadow-[0_14px_30px_-14px_rgba(0,0,0,0.6)]"
-              aria-label="Ganti foto playlist"
+              aria-label="Change playlist photo"
             >
               {coverUrl ? (
                 <img src={coverUrl} alt="" className="w-full h-full object-cover" />
@@ -136,14 +136,14 @@ export const EditPlaylistModal: React.FC<EditPlaylistModalProps> = ({
               {isProcessing ? (
                 <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-black/55 text-white text-xs font-medium">
                   <Loader2 className="w-6 h-6 animate-spin" aria-hidden="true" />
-                  Memproses…
+                  Processing…
                 </span>
               ) : coverUrl || fallbackCover ? (
                 <>
                   {/* desktop: reveal on hover; phones: a small camera badge so the photo stays visible */}
                   <span className="hidden sm:flex absolute inset-0 flex-col items-center justify-center gap-1.5 bg-black/45 text-white text-xs font-medium opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-200">
                     <Camera className="w-6 h-6" aria-hidden="true" />
-                    Ganti foto
+                    Change photo
                   </span>
                   <span className="sm:hidden absolute bottom-2 right-2 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center backdrop-blur-sm">
                     <Camera className="w-4 h-4" aria-hidden="true" />
@@ -152,7 +152,7 @@ export const EditPlaylistModal: React.FC<EditPlaylistModalProps> = ({
               ) : (
                 <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-[var(--k-muted)] text-xs font-medium border border-dashed border-[var(--k-track)] rounded-2xl">
                   <Camera className="w-6 h-6" aria-hidden="true" />
-                  Tambah foto
+                  Add photo
                 </span>
               )}
             </button>
@@ -164,7 +164,7 @@ export const EditPlaylistModal: React.FC<EditPlaylistModalProps> = ({
                 disabled={isProcessing}
                 className="k-press h-10 px-4 rounded-full bg-[var(--k-ink)] text-[var(--k-canvas)] text-[13px] font-semibold disabled:opacity-50"
               >
-                Pilih dari galeri
+                Choose from gallery
               </button>
               {coverUrl && (
                 <button
@@ -173,35 +173,35 @@ export const EditPlaylistModal: React.FC<EditPlaylistModalProps> = ({
                   className="k-press h-10 px-4 rounded-full border border-[var(--k-line)] text-[13px] font-medium text-[var(--k-muted)] hover:text-[var(--k-ink)] flex items-center justify-center gap-1.5"
                 >
                   <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  Hapus foto
+                  Remove photo
                 </button>
               )}
-              <p className="text-[11px] leading-snug text-[var(--k-muted)]">Foto dipotong persegi otomatis.</p>
+              <p className="text-[11px] leading-snug text-[var(--k-muted)]">Photos are cropped to a square automatically.</p>
             </div>
             <input ref={fileInputRef} type="file" accept="image/*" onChange={pickFile} className="hidden" />
           </div>
 
           <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-[var(--k-muted)]">Nama</span>
+            <span className="text-xs font-medium text-[var(--k-muted)]">Name</span>
             <input
               ref={nameRef}
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={80}
-              placeholder="Nama playlist"
-              className="w-full h-12 px-4 rounded-xl bg-[var(--k-hover)] border border-[var(--k-line)] text-[15px] font-medium text-[var(--k-ink)] placeholder:text-[var(--k-muted)] outline-none focus:border-[#FF6B35] transition-colors"
+              placeholder="Playlist name"
+              className="w-full h-12 px-4 rounded-xl bg-[var(--k-hover)] border border-[var(--k-line)] text-[15px] font-medium text-[var(--k-ink)] placeholder:text-[var(--k-muted)] outline-none focus:border-[#FF5E2B] transition-colors"
             />
           </label>
 
           <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-[var(--k-muted)]">Deskripsi (opsional)</span>
+            <span className="text-xs font-medium text-[var(--k-muted)]">Description (optional)</span>
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={2}
               maxLength={200}
-              placeholder="Ceritakan sedikit tentang playlist ini"
-              className="w-full px-4 py-3 rounded-xl bg-[var(--k-hover)] border border-[var(--k-line)] text-sm text-[var(--k-ink)] placeholder:text-[var(--k-muted)] outline-none focus:border-[#FF6B35] resize-none transition-colors"
+              placeholder="Tell people a little about this playlist"
+              className="w-full px-4 py-3 rounded-xl bg-[var(--k-hover)] border border-[var(--k-line)] text-sm text-[var(--k-ink)] placeholder:text-[var(--k-muted)] outline-none focus:border-[#FF5E2B] resize-none transition-colors"
             />
           </label>
 
@@ -217,14 +217,14 @@ export const EditPlaylistModal: React.FC<EditPlaylistModalProps> = ({
               onClick={onClose}
               className="k-press flex-1 h-12 rounded-full border border-[var(--k-line)] text-sm font-medium text-[var(--k-ink)]"
             >
-              Batal
+              Cancel
             </button>
             <button
               type="submit"
               disabled={isProcessing}
-              className="k-press flex-1 h-12 rounded-full bg-[#FF6B35] hover:bg-[#FF8352] text-[#050507] text-sm font-semibold disabled:opacity-50"
+              className="k-press flex-1 h-12 rounded-full bg-[#FF5E2B] hover:bg-[#FF7A4F] text-[#050507] text-sm font-semibold disabled:opacity-50"
             >
-              Simpan
+              Save
             </button>
           </div>
         </form>

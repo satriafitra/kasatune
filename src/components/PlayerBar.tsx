@@ -64,6 +64,8 @@ interface PlayerBarProps {
   /** Mobile sheet tabs (rendered inside the full-screen player). */
   lyricsSlot?: React.ReactNode;
   queueSlot?: React.ReactNode;
+  /** Open the phone player sheet on load (?player=open|lyrics|queue). */
+  initialSheet?: 'song' | 'lyrics' | 'queue' | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -143,7 +145,7 @@ const Scrubber: React.FC<{
           <div className="absolute inset-y-0 left-0 bg-white/[0.12]" style={{ width: `${hoverRatio * 100}%` }} />
         )}
         <div
-          className={`absolute inset-y-0 left-0 rounded-full transition-colors duration-200 ${light ? 'bg-white' : 'bg-[var(--k-ink)] group-hover/scrub:bg-[#FF6B35]'}`}
+          className={`absolute inset-y-0 left-0 rounded-full transition-colors duration-200 ${light ? 'bg-white' : 'bg-[var(--k-ink)] group-hover/scrub:bg-[#FF5E2B]'}`}
           style={{ width: `${shown * 100}%` }}
         />
       </div>
@@ -186,12 +188,12 @@ const PlayButton: React.FC<{
       className={`k-press relative ${dims} rounded-full hover:scale-[1.06] flex items-center justify-center flex-shrink-0 ${
         tone === 'light' ? 'bg-white text-[#111114]' : 'bg-[var(--k-ink)] text-[var(--k-canvas)]'
       }`}
-      aria-label={isPlaying ? 'Jeda' : 'Putar'}
+      aria-label={isPlaying ? 'Pause' : 'Play'}
       aria-busy={isBuffering}
     >
       {isBuffering && (
         <svg aria-hidden="true" viewBox="0 0 40 40" className="k-buffer-ring absolute -inset-[3px] w-[calc(100%+6px)] h-[calc(100%+6px)]">
-          <circle cx="20" cy="20" r="18.5" fill="none" stroke="#FF6B35" strokeWidth="2" strokeLinecap="round" strokeDasharray="30 90" />
+          <circle cx="20" cy="20" r="18.5" fill="none" stroke="#FF5E2B" strokeWidth="2" strokeLinecap="round" strokeDasharray="30 90" />
         </svg>
       )}
       {isPlaying ? (
@@ -218,12 +220,12 @@ const ToggleIcon: React.FC<{
     aria-pressed={active}
     title={label}
     className={`k-press k-icon-btn relative ${size} rounded-full flex items-center justify-center ${
-      active ? 'text-[#FF6B35]' : 'text-[#8E8E93] hover:text-[#FAFAFA]'
+      active ? 'text-[#FF5E2B]' : 'text-[#8E8E93] hover:text-[#FAFAFA]'
     }`}
   >
     {children}
     {(active || dot) && (
-      <span aria-hidden="true" className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-[#FF6B35]" />
+      <span aria-hidden="true" className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-[#FF5E2B]" />
     )}
   </button>
 );
@@ -259,6 +261,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
   track,
   lyricsSlot,
   queueSlot,
+  initialSheet = null,
 }) => {
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
   const [isSheetClosing, setIsSheetClosing] = useState(false);
@@ -339,6 +342,9 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
       const { kasatuneSheet: _drop, ...rest } = window.history.state;
       window.history.replaceState(Object.keys(rest).length ? rest : null, '');
     }
+    if (initialSheet && window.innerWidth < 768) {
+      openSheet(initialSheet === 'song' ? 'now' : initialSheet);
+    }
     return () => {
       if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
     };
@@ -404,9 +410,9 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
     ) : null;
 
   const tabs: Array<{ id: SheetTab; label: string }> = [
-    { id: 'now', label: 'Lagu' },
-    ...(lyricsSlot ? [{ id: 'lyrics' as SheetTab, label: 'Lirik' }] : []),
-    ...(queueSlot ? [{ id: 'queue' as SheetTab, label: 'Antrian' }] : []),
+    { id: 'now', label: 'Song' },
+    ...(lyricsSlot ? [{ id: 'lyrics' as SheetTab, label: 'Lyrics' }] : []),
+    ...(queueSlot ? [{ id: 'queue' as SheetTab, label: 'Queue' }] : []),
   ];
   const activeTab: SheetTab = tabs.some((t) => t.id === sheetTab) ? sheetTab : 'now';
 
@@ -424,7 +430,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
           <button
             type="button"
             onClick={() => openSheet('now')}
-            aria-label={`Buka pemutar: ${trackTitle}`}
+            aria-label={`Open player: ${trackTitle}`}
             className="flex items-center gap-3 min-w-0 flex-1 h-full text-left pl-0.5"
           >
             <div className="w-11 h-11 rounded-[9px] overflow-hidden flex-shrink-0 bg-black/30">
@@ -439,7 +445,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             type="button"
             onClick={onTogglePlay}
             className="k-press relative w-11 h-11 rounded-full flex items-center justify-center text-white flex-shrink-0"
-            aria-label={isPlaying ? 'Jeda' : 'Putar'}
+            aria-label={isPlaying ? 'Pause' : 'Play'}
             aria-busy={isBuffering}
           >
             {isBuffering && (
@@ -457,7 +463,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             type="button"
             onClick={onNextTrack}
             className="k-press w-11 h-11 rounded-full flex items-center justify-center text-white flex-shrink-0"
-            aria-label="Lagu selanjutnya"
+            aria-label="Next song"
           >
             <SkipForward className="w-5 h-5 fill-current" aria-hidden="true" />
           </button>
@@ -473,7 +479,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Pemutar"
+            aria-label="Player"
             className={`kasatune-on-photo md:hidden fixed inset-0 z-[80] flex flex-col text-white select-none ${
               isSheetClosing ? '' : 'k-sheet'
             }`}
@@ -499,11 +505,11 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                   type="button"
                   onClick={() => closeSheet()}
                   className="k-press w-11 h-11 rounded-full flex items-center justify-center text-white/85"
-                  aria-label="Tutup pemutar"
+                  aria-label="Close player"
                 >
                   <ChevronDown className="w-6 h-6" aria-hidden="true" />
                 </button>
-                <div role="tablist" aria-label="Tampilan pemutar" className="justify-self-center flex items-center gap-0.5 p-[3px] rounded-full bg-white/[0.1]">
+                <div role="tablist" aria-label="Player view" className="justify-self-center flex items-center gap-0.5 p-[3px] rounded-full bg-white/[0.1]">
                   {tabs.map((t) => (
                     <button
                       key={t.id}
@@ -558,9 +564,9 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                     type="button"
                     onClick={onToggleLike}
                     aria-pressed={isLiked}
-                    aria-label={isLiked ? 'Hapus dari favorit' : 'Simpan ke favorit'}
+                    aria-label={isLiked ? 'Remove from Liked Songs' : 'Save to Liked Songs'}
                     className={`k-press w-11 h-11 -mr-2 rounded-full flex items-center justify-center flex-shrink-0 ${
-                      isLiked ? 'text-[#FF6B35]' : 'text-white/75'
+                      isLiked ? 'text-[#FF5E2B]' : 'text-white/75'
                     }`}
                   >
                     <Heart className={`w-6 h-6 ${isLiked ? 'fill-current' : ''}`} aria-hidden="true" />
@@ -569,7 +575,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
 
                 {/* Scrubber */}
                 <div className="mt-5">
-                  <Scrubber currentSec={currentTimeSec} durationSec={safeDuration} onSeek={onSeek} label="Posisi pemutaran" thick tone="light" />
+                  <Scrubber currentSec={currentTimeSec} durationSec={safeDuration} onSeek={onSeek} label="Playback position" thick tone="light" />
                   <div className="flex items-center justify-between text-[11px] tabular-nums text-white/55 mt-0.5">
                     <span>{formatTime(currentTimeSec * 1000)}</span>
                     <span>{safeDuration > 0 ? formatTime(safeDuration * 1000) : '--:--'}</span>
@@ -582,28 +588,28 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                     type="button"
                     onClick={onToggleShuffle}
                     aria-pressed={isShuffle}
-                    aria-label="Acak"
-                    className={`k-press relative w-11 h-11 rounded-full flex items-center justify-center ${isShuffle ? 'text-[#FF6B35]' : 'text-white/70'}`}
+                    aria-label="Shuffle"
+                    className={`k-press relative w-11 h-11 rounded-full flex items-center justify-center ${isShuffle ? 'text-[#FF5E2B]' : 'text-white/70'}`}
                   >
                     <Shuffle className="w-[22px] h-[22px]" aria-hidden="true" />
-                    {isShuffle && <span aria-hidden="true" className="absolute bottom-1 w-1 h-1 rounded-full bg-[#FF6B35]" />}
+                    {isShuffle && <span aria-hidden="true" className="absolute bottom-1 w-1 h-1 rounded-full bg-[#FF5E2B]" />}
                   </button>
-                  <button type="button" onClick={onPrevTrack} className="k-press w-14 h-14 rounded-full flex items-center justify-center text-white" aria-label="Sebelumnya">
+                  <button type="button" onClick={onPrevTrack} className="k-press w-14 h-14 rounded-full flex items-center justify-center text-white" aria-label="Previous">
                     <SkipBack className="w-8 h-8 fill-current" aria-hidden="true" />
                   </button>
                   <PlayButton isPlaying={isPlaying} isBuffering={isBuffering} onClick={onTogglePlay} size="lg" tone="light" />
-                  <button type="button" onClick={onNextTrack} className="k-press w-14 h-14 rounded-full flex items-center justify-center text-white" aria-label="Selanjutnya">
+                  <button type="button" onClick={onNextTrack} className="k-press w-14 h-14 rounded-full flex items-center justify-center text-white" aria-label="Next">
                     <SkipForward className="w-8 h-8 fill-current" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     onClick={onToggleRepeat}
                     aria-pressed={isRepeat}
-                    aria-label="Ulangi"
-                    className={`k-press relative w-11 h-11 rounded-full flex items-center justify-center ${isRepeat ? 'text-[#FF6B35]' : 'text-white/70'}`}
+                    aria-label="Repeat"
+                    className={`k-press relative w-11 h-11 rounded-full flex items-center justify-center ${isRepeat ? 'text-[#FF5E2B]' : 'text-white/70'}`}
                   >
                     <Repeat className="w-[22px] h-[22px]" aria-hidden="true" />
-                    {isRepeat && <span aria-hidden="true" className="absolute bottom-1 w-1 h-1 rounded-full bg-[#FF6B35]" />}
+                    {isRepeat && <span aria-hidden="true" className="absolute bottom-1 w-1 h-1 rounded-full bg-[#FF5E2B]" />}
                   </button>
                 </div>
               </div>
@@ -615,7 +621,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
 
                 {/* Compact transport so lyrics/queue never lose the controls */}
                 <div className="flex-shrink-0 px-5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-white/[0.08] bg-black/20">
-                  <Scrubber currentSec={currentTimeSec} durationSec={safeDuration} onSeek={onSeek} label="Posisi pemutaran" tone="light" showTime={false} />
+                  <Scrubber currentSec={currentTimeSec} durationSec={safeDuration} onSeek={onSeek} label="Playback position" tone="light" showTime={false} />
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 bg-black/30">{cover('w-full h-full object-cover', 40)}</div>
                     <div className="min-w-0 flex-1">
@@ -624,11 +630,11 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                         {formatTime(currentTimeSec * 1000)} / {safeDuration > 0 ? formatTime(safeDuration * 1000) : '--:--'}
                       </p>
                     </div>
-                    <button type="button" onClick={onPrevTrack} className="k-press w-10 h-10 rounded-full flex items-center justify-center text-white" aria-label="Sebelumnya">
+                    <button type="button" onClick={onPrevTrack} className="k-press w-10 h-10 rounded-full flex items-center justify-center text-white" aria-label="Previous">
                       <SkipBack className="w-5 h-5 fill-current" aria-hidden="true" />
                     </button>
                     <PlayButton isPlaying={isPlaying} isBuffering={isBuffering} onClick={onTogglePlay} size="md" tone="light" />
-                    <button type="button" onClick={onNextTrack} className="k-press w-10 h-10 rounded-full flex items-center justify-center text-white" aria-label="Selanjutnya">
+                    <button type="button" onClick={onNextTrack} className="k-press w-10 h-10 rounded-full flex items-center justify-center text-white" aria-label="Next">
                       <SkipForward className="w-5 h-5 fill-current" aria-hidden="true" />
                     </button>
                   </div>
@@ -648,8 +654,8 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
               type="button"
               onClick={onOpenPlayer}
               className="group relative w-11 h-11 rounded-xl overflow-hidden flex-shrink-0 bg-[#101015]"
-              title="Buka Now Playing"
-              aria-label="Buka Now Playing"
+              title="Open Now Playing"
+              aria-label="Open Now Playing"
             >
               {cover('w-full h-full object-cover kasatune-photo', 44)}
               <span className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors duration-200 flex items-center justify-center">
@@ -669,12 +675,12 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                 type="button"
                 onClick={() => onSelectArtist?.(artistName)}
                 className="k-link-underline block max-w-full truncate text-[11px] text-[#8E8E93] hover:text-[#FAFAFA] leading-tight mt-1 text-left"
-                title={`Buka halaman ${artistName}`}
+                title={`Go to ${artistName}`}
               >
                 {artistName}
               </button>
             </div>
-            <ToggleIcon label={isLiked ? 'Hapus dari favorit' : 'Simpan ke favorit'} active={isLiked} onClick={onToggleLike}>
+            <ToggleIcon label={isLiked ? 'Remove from Liked Songs' : 'Save to Liked Songs'} active={isLiked} onClick={onToggleLike}>
               <Heart className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} aria-hidden="true" />
             </ToggleIcon>
           </div>
@@ -682,16 +688,16 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
           {/* Transport + scrubber */}
           <div className="flex items-center gap-3 min-w-0">
             <div className="flex items-center gap-1 flex-shrink-0">
-              <button type="button" onClick={onPrevTrack} className="k-press k-icon-btn w-8 h-8 rounded-full flex items-center justify-center text-[#FAFAFA]" aria-label="Lagu sebelumnya">
+              <button type="button" onClick={onPrevTrack} className="k-press k-icon-btn w-8 h-8 rounded-full flex items-center justify-center text-[#FAFAFA]" aria-label="Previous song">
                 <SkipBack className="w-4 h-4 fill-current" aria-hidden="true" />
               </button>
               <PlayButton isPlaying={isPlaying} isBuffering={isBuffering} onClick={onTogglePlay} size="sm" />
-              <button type="button" onClick={onNextTrack} className="k-press k-icon-btn w-8 h-8 rounded-full flex items-center justify-center text-[#FAFAFA]" aria-label="Lagu selanjutnya">
+              <button type="button" onClick={onNextTrack} className="k-press k-icon-btn w-8 h-8 rounded-full flex items-center justify-center text-[#FAFAFA]" aria-label="Next song">
                 <SkipForward className="w-4 h-4 fill-current" aria-hidden="true" />
               </button>
             </div>
             <span className="text-[11px] tabular-nums text-[#8E8E93] w-9 text-right flex-shrink-0">{formatTime(currentTimeSec * 1000)}</span>
-            <Scrubber currentSec={currentTimeSec} durationSec={safeDuration} onSeek={onSeek} label="Posisi lagu" />
+            <Scrubber currentSec={currentTimeSec} durationSec={safeDuration} onSeek={onSeek} label="Song position" />
             <span className="text-[11px] tabular-nums text-[#8E8E93] w-9 flex-shrink-0">
               {safeDuration > 0 ? formatTime(safeDuration * 1000) : '--:--'}
             </span>
@@ -699,22 +705,22 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
 
           {/* Secondary controls */}
           <div className="flex items-center justify-end gap-0.5">
-            <ToggleIcon label="Acak" active={isShuffle} onClick={onToggleShuffle}>
+            <ToggleIcon label="Shuffle" active={isShuffle} onClick={onToggleShuffle}>
               <Shuffle className="w-[15px] h-[15px]" aria-hidden="true" />
             </ToggleIcon>
-            <ToggleIcon label="Ulangi" active={isRepeat} onClick={onToggleRepeat}>
+            <ToggleIcon label="Repeat" active={isRepeat} onClick={onToggleRepeat}>
               <Repeat className="w-[15px] h-[15px]" aria-hidden="true" />
             </ToggleIcon>
-            <ToggleIcon label="Lirik" active={showLyrics} onClick={onToggleLyrics}>
+            <ToggleIcon label="Lyrics" active={showLyrics} onClick={onToggleLyrics}>
               <Mic2 className="w-[15px] h-[15px]" aria-hidden="true" />
             </ToggleIcon>
             {onToggleQueue && (
-              <ToggleIcon label="Antrian" active={showQueue} onClick={onToggleQueue} dot={queueCount > 0}>
+              <ToggleIcon label="Queue" active={showQueue} onClick={onToggleQueue} dot={queueCount > 0}>
                 <ListMusic className="w-[15px] h-[15px]" aria-hidden="true" />
               </ToggleIcon>
             )}
             <div className="hidden lg:flex items-center gap-1.5 pl-1">
-              <ToggleIcon label={volume === 0 ? 'Aktifkan suara' : 'Bisukan'} onClick={toggleMute}>
+              <ToggleIcon label={volume === 0 ? 'Unmute' : 'Mute'} onClick={toggleMute}>
                 <VolumeIcon className="w-[15px] h-[15px]" aria-hidden="true" />
               </ToggleIcon>
               <div className="w-[84px] flex">

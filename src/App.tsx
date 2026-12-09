@@ -48,7 +48,22 @@ import { TrackActionsContext, type TrackActions } from './components/TrackMenu';
 import { PlaylistsHub, PlaylistCover, FavoritesCover, isCustomFavoritesCover } from './components/PlaylistsHub';
 import { EditPlaylistModal } from './components/EditPlaylistModal';
 import type { BackendRadioheadTrack } from './api/backend';
-import { searchLiveMusic, fetchAlbumTracks, fetchArtistTracks, buildStreamUrl, searchLiveArtists, isValidImageUrl, isSameTrack, fetchHomeDiscovery } from './api/liveSearch';
+import { searchLiveMusic, fetchAlbumTracks, fetchArtistTracks, buildStreamUrl, searchLiveArtists, isValidImageUrl, isSameTrack, fetchHomeDiscovery, type LiveAlbumItem } from './api/liveSearch';
+import { ExplorePage } from './components/ExplorePage';
+import { Ui8KitPage } from './components/Ui8KitPage';
+import { DEMO, DEMO_USER, demoThemeOverride, getSilentAudioUrl } from './demo/demoMode';
+import {
+  DEMO_ARTISTS,
+  DEMO_ALBUMS,
+  DEMO_PLAYLISTS,
+  DEMO_FRIEND_TRACK,
+  demoArtistById,
+  demoArtistByName,
+  demoPinnedItem,
+  demoAlbumById,
+  demoAlbumPinnedItem,
+} from './demo/demoData';
+import { parseRoute, sectionPath, getAuthRoute, isUi8KitRoute, isSettingsPath, type AuthRoute } from './utils/routes';
 import { AddAlbumModal, CATALOG_ALBUMS, type PinnedServerItem } from './components/AddAlbumModal';
 import {
   isAudioInRamCache,
@@ -66,6 +81,7 @@ function trackDurationSec(track: BackendRadioheadTrack): number {
 function isCollectionSection(section: string): boolean {
   return (
     section === 'home' ||
+    section === 'explore' ||
     section === 'friend' ||
     section === 'favorites' ||
     section === 'artists' ||
@@ -75,6 +91,7 @@ function isCollectionSection(section: string): boolean {
 }
 
 function resolvePlayableUrl(track: BackendRadioheadTrack): string {
+  if (DEMO) return getSilentAudioUrl();
   const url = (track.previewUrl || '').trim();
   if (
     !url ||
@@ -113,6 +130,10 @@ const AuthenticatedApp: React.FC<{
   const showQueue = rightPanelMode === 'queue';
   const isDesktopDrawerOpen = Boolean(rightPanelMode && !(showLyrics && isLyricsExpanded));
   const [searchFilter, setSearchFilter] = useState('');
+  const [exploreQuery, setExploreQuery] = useState('');
+  const [exploreGenre, setExploreGenre] = useState('');
+  const [exploreList, setExploreList] = useState<BackendRadioheadTrack[]>([]);
+  const initialRouteRef = useRef(parseRoute());
   const [liveTracks, setLiveTracks] = useState<BackendRadioheadTrack[]>([]);
   const [isLoadingLive, setIsLoadingLive] = useState<boolean>(false);
   const [homeDiscovery, setHomeDiscovery] = useState<HomeDiscoveryData | null>(null);
@@ -347,15 +368,15 @@ const AuthenticatedApp: React.FC<{
 
   // Lightweight routing: /settings is a real page (deep-linkable, Back button works)
   const [page, setPage] = useState<'app' | 'settings'>(() =>
-    window.location.pathname.startsWith('/settings') ? 'settings' : 'app'
+    isSettingsPath() ? 'settings' : 'app'
   );
   useEffect(() => {
-    const onPop = () => setPage(window.location.pathname.startsWith('/settings') ? 'settings' : 'app');
+    const onPop = () => setPage(isSettingsPath() ? 'settings' : 'app');
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
   const openSettings = useCallback(() => {
-    if (!window.location.pathname.startsWith('/settings')) {
+    if (!isSettingsPath()) {
       window.history.pushState({ kasatuneSettings: true }, '', '/settings');
     }
     setMobileView('player');
@@ -372,7 +393,7 @@ const AuthenticatedApp: React.FC<{
     }
   }, []);
   const leaveSettings = useCallback(() => {
-    if (!window.location.pathname.startsWith('/settings')) return;
+    if (!isSettingsPath()) return;
     window.history.replaceState(null, '', '/');
     setPage('app');
   }, []);
@@ -563,6 +584,7 @@ const AuthenticatedApp: React.FC<{
     },
     onAudioError: () => {
       // A bundled/local file failed: retry once through the stream resolver
+      if (DEMO) return;
       const cur = activeTrackRef.current;
       if (!cur || audioErrorFallbackIdRef.current === cur.id) return;
       audioErrorFallbackIdRef.current = cur.id;
@@ -813,7 +835,7 @@ const AuthenticatedApp: React.FC<{
         loadTrackAudio(topSong, false);
       }
     } catch {
-      setHomeError('Koneksi ke sumber chart sementara terganggu. Tekan Coba Lagi.');
+      setHomeError("Couldn't reach the charts right now. Tap Try again.");
     } finally {
       setIsLoadingHome(false);
     }
@@ -829,6 +851,11 @@ const AuthenticatedApp: React.FC<{
       if (homePlaybackList.length > 0) return homePlaybackList;
       return homeDiscovery?.topGlobal || [];
     }
+    if (activeAlbum === 'explore') return exploreList;
+    if (DEMO && activeAlbum === 'friend') {
+      // The demo friend's playlist, their current song first
+      return [DEMO_FRIEND_TRACK, ...DEMO_PLAYLISTS[0].tracks.filter((t) => t.id !== DEMO_FRIEND_TRACK.id)];
+    }
     if (activeAlbum === 'favorites') {
       return likedTracks;
     }
@@ -842,7 +869,7 @@ const AuthenticatedApp: React.FC<{
     }
 
     return tracks.filter((t) => matchesAlbumFilter(t, activeAlbum, likedTrackIds));
-  }, [tracks, activeAlbum, likedTracks, likedTrackIds, onlineAlbumTracks, homePlaybackList, homeDiscovery, playlists]);
+  }, [tracks, activeAlbum, likedTracks, likedTrackIds, onlineAlbumTracks, homePlaybackList, homeDiscovery, playlists, exploreList]);
 
   // Auto-fetch artist / album popular tracks on refresh or category load
   useEffect(() => {
@@ -1236,19 +1263,22 @@ const AuthenticatedApp: React.FC<{
       const matchedCatalog = CATALOG_ALBUMS.find(
         (c) => c.artist.trim().toLowerCase() === normalized || c.name.trim().toLowerCase() === normalized
       );
+      const demoArtist = DEMO ? demoArtistByName(cleanName) : null;
 
       const targetAlbumId =
         matchedPinned?.id ||
+        demoArtist?.id ||
         matchedCatalog?.id ||
         `online-artist-${encodeURIComponent(cleanName)}`;
 
       const resolvedEntity: PinnedServerItem =
         matchedPinned ||
+        (demoArtist ? demoPinnedItem(demoArtist) : null) ||
         matchedCatalog || {
           id: targetAlbumId,
           name: cleanName,
           artist: cleanName,
-          albumTitle: fallbackTrack?.album || 'Diskografi Artis',
+          albumTitle: fallbackTrack?.album || 'Discography',
           year: fallbackTrack?.year || new Date().getFullYear(),
           imageUrl: fallbackTrack?.coverUrl || '',
           type: 'artist',
@@ -1258,6 +1288,7 @@ const AuthenticatedApp: React.FC<{
       setCurrentAlbumEntity(resolvedEntity);
       setMobileView('player');
       setIsLyricsExpanded(false);
+      leaveSettingsRef.current();
       try {
         safeLocalSet(kActiveAlbum, targetAlbumId);
         safeLocalSet(kActiveEntity, JSON.stringify(resolvedEntity));
@@ -1324,7 +1355,7 @@ const AuthenticatedApp: React.FC<{
   const handleAddToQueue = useCallback(
     (track: BackendRadioheadTrack) => {
       updateManualQueue((prev) => [...prev, track]);
-      showQueueFeedback(`Ditambahkan ke antrian: ${track.title}`);
+      showQueueFeedback(`Added to queue: ${track.title}`);
       // Pre-warm audio + lyrics immediately in background
       resolvePlaybackSource(resolvePlayableUrl(track)).catch(() => {});
       if (!track.syncedLyrics) {
@@ -1536,23 +1567,23 @@ const AuthenticatedApp: React.FC<{
       addToPlaylist: (playlistId, track) => {
         addTrackToPlaylist(playlistId, track);
         const name = playlists.find((p) => p.id === playlistId)?.name || 'playlist';
-        showQueueFeedback(`Ditambahkan ke ${name}`);
+        showQueueFeedback(`Added to ${name}`);
       },
       removeFromPlaylist: (playlistId, track) => {
         removeTrackFromPlaylist(playlistId, track.id);
         const name = playlists.find((p) => p.id === playlistId)?.name || 'playlist';
-        showQueueFeedback(`Dihapus dari ${name}`);
+        showQueueFeedback(`Removed from ${name}`);
       },
       createPlaylist: (name, firstTrack) => {
         const id = createPlaylist(name, firstTrack);
-        showQueueFeedback(firstTrack ? `Playlist "${name.trim()}" dibuat dengan 1 lagu` : `Playlist "${name.trim()}" dibuat`);
+        showQueueFeedback(firstTrack ? `Created "${name.trim()}" with 1 song` : `Created "${name.trim()}"`);
         return id;
       },
       isLiked,
       toggleLike: (track) => {
         const wasLiked = isLiked(track.id);
         toggleLike(track);
-        showQueueFeedback(wasLiked ? 'Dihapus dari Favorit' : 'Disimpan ke Favorit');
+        showQueueFeedback(wasLiked ? 'Removed from Liked Songs' : 'Added to Liked Songs');
       },
       addToQueue: handleAddToQueue,
       openArtist: (artistName, track) => {
@@ -1566,7 +1597,7 @@ const AuthenticatedApp: React.FC<{
   const openPlaylistId = playlistIdFromSection(activeAlbum);
   const openPlaylistData = openPlaylistId ? playlists.find((p) => p.id === openPlaylistId) || null : null;
   const favoritesDisplayName =
-    !customPlaylist.name || customPlaylist.name === 'Lagu Favorit Saya' ? 'Lagu Favorit' : customPlaylist.name;
+    !customPlaylist.name || customPlaylist.name === 'Lagu Favorit Saya' || customPlaylist.name === 'Lagu Favorit' ? 'Liked Songs' : customPlaylist.name;
   const editingPlaylist =
     playlistEditor?.kind === 'playlist' ? playlists.find((p) => p.id === playlistEditor.id) || null : null;
 
@@ -1591,11 +1622,164 @@ const AuthenticatedApp: React.FC<{
     ? friendPlayback.track.durationMs
     : (activeTrack.durationMs > 0 ? activeTrack.durationMs : (audioDurationSec > 0 ? audioDurationSec * 1000 : 238000));
 
+  // ---- URL routes ---------------------------------------------------------
+  const openExplore = useCallback(
+    (q?: string, genre?: string) => {
+      if (q !== undefined) setExploreQuery(q);
+      if (genre !== undefined) setExploreGenre(genre);
+      leaveSettingsRef.current();
+      handleSelectAlbum('explore' as AlbumFilterType);
+    },
+    [handleSelectAlbum]
+  );
+
+  const openArtistItem = useCallback(
+    (item: LiveAlbumItem | PinnedServerItem) => {
+      const demoArtist = DEMO ? demoArtistById(item.id) || demoArtistByName(item.artist) : null;
+      if (demoArtist) {
+        handleSelectAlbum(demoArtist.id as AlbumFilterType, demoPinnedItem(demoArtist));
+      } else {
+        handleOpenArtistPage(item.artist || item.name);
+      }
+      setMobileView('player');
+    },
+    [handleSelectAlbum, handleOpenArtistPage]
+  );
+
+  const openAlbumItem = useCallback(
+    (item: LiveAlbumItem | PinnedServerItem) => {
+      const demoAlbum = DEMO ? demoAlbumById(item.collectionId ?? item.id) : null;
+      const entity: PinnedServerItem = demoAlbum
+        ? demoAlbumPinnedItem(demoAlbum)
+        : {
+            id: item.id.startsWith('online-') ? item.id : `online-album-${item.collectionId || item.id}`,
+            name: item.name,
+            artist: item.artist,
+            albumTitle: item.albumTitle || item.name,
+            year: item.year,
+            imageUrl: item.imageUrl,
+            collectionId: item.collectionId,
+            trackCount: item.trackCount,
+            type: 'album',
+          };
+      leaveSettingsRef.current();
+      handleSelectAlbum(entity.id as AlbumFilterType, entity);
+      setMobileView('player');
+    },
+    [handleSelectAlbum]
+  );
+
+  const [initialPlayerSheet] = useState(() => initialRouteRef.current.player || null);
+  const routeAppliedRef = useRef(false);
+  useEffect(() => {
+    const r = initialRouteRef.current;
+    const nth = <T,>(list: T[], id?: string): T | undefined => {
+      const n = Number(id);
+      return Number.isInteger(n) && n >= 1 && n <= list.length ? list[n - 1] : undefined;
+    };
+    (async () => {
+      switch (r.kind) {
+        case 'explore':
+          openExplore(r.q || '', r.genre || '');
+          break;
+        case 'favorites':
+        case 'playlists':
+        case 'artists':
+          handleSelectAlbum(r.kind as AlbumFilterType);
+          break;
+        case 'live':
+          handleConnectFriendSpotify();
+          break;
+        case 'playlist': {
+          const pl = DEMO ? nth(DEMO_PLAYLISTS, r.id) : undefined;
+          openPlaylist(pl?.id || r.id || '');
+          break;
+        }
+        case 'artist': {
+          const id = r.id || '';
+          const demoArtist = DEMO ? nth(DEMO_ARTISTS, id) || demoArtistById(id) || demoArtistByName(id) : null;
+          const pinned = pinnedServers.find((p) => p.id === id);
+          if (demoArtist) handleSelectAlbum(demoArtist.id as AlbumFilterType, demoPinnedItem(demoArtist));
+          else if (pinned) handleSelectAlbum(pinned.id as AlbumFilterType, pinned);
+          else if (CATALOG_ALBUMS.some((c) => c.id === id)) handleSelectAlbum(id as AlbumFilterType);
+          else handleOpenArtistPage(id.replace(/^online-artist-/, ''));
+          break;
+        }
+        case 'album': {
+          const id = r.id || '';
+          const demoAlbum = DEMO ? nth(DEMO_ALBUMS, id) || demoAlbumById(id) : null;
+          if (demoAlbum) {
+            openAlbumItem(demoAlbumPinnedItem(demoAlbum));
+          } else if (/^\d+$/.test(id)) {
+            const songs = await fetchAlbumTracks(id).catch(() => []);
+            const first = songs[0];
+            if (first) {
+              openAlbumItem({
+                id: `online-album-${id}`,
+                name: first.album,
+                artist: first.artist,
+                albumTitle: first.album,
+                year: first.year,
+                imageUrl: first.coverUrl,
+                collectionId: Number(id),
+                trackCount: songs.length,
+                type: 'album',
+              });
+            }
+          }
+          break;
+        }
+        case 'lyrics':
+          setRightPanelMode('lyrics');
+          setIsLyricsExpanded(true);
+          break;
+        case 'settings':
+          setPage('settings');
+          break;
+        default:
+          break;
+      }
+      if (r.panel && r.kind !== 'lyrics') {
+        setRightPanelMode(r.panel);
+        setIsLyricsExpanded(false);
+      }
+      if (r.modal === 'add-artist') setIsAddArtistModalOpen(true);
+      else if (r.modal === 'new-playlist') setPlaylistEditor({ kind: 'new' });
+      else if (r.modal === 'edit-playlist') {
+        if (r.kind === 'playlist') {
+          const pl = DEMO ? nth(DEMO_PLAYLISTS, r.id) : undefined;
+          setPlaylistEditor({ kind: 'playlist', id: pl?.id || r.id || '' });
+        } else {
+          setPlaylistEditor({ kind: 'favorites' });
+        }
+      }
+      setTimeout(() => {
+        routeAppliedRef.current = true;
+      }, 0);
+    })();
+    // Runs once: the URL the app was opened with
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Keep the address bar on the open screen (replaceState: Back keeps working as before)
+  useEffect(() => {
+    if (!routeAppliedRef.current || page !== 'app') return;
+    const path = sectionPath(
+      activeAlbum,
+      currentAlbumEntity,
+      { q: exploreQuery, genre: exploreGenre },
+      showLyrics && isLyricsExpanded
+    );
+    if (window.location.pathname + window.location.search !== path) {
+      window.history.replaceState(window.history.state, '', path);
+    }
+  }, [activeAlbum, currentAlbumEntity, page, exploreQuery, exploreGenre, showLyrics, isLyricsExpanded]);
+
   // Mobile bottom nav
   type MobileTab = 'home' | 'search' | 'library' | 'live';
   const isLibrarySection =
     activeAlbum === 'favorites' || activeAlbum === 'playlists' || activeAlbum.startsWith(PLAYLIST_SECTION_PREFIX);
-  const mobileTab: MobileTab | null = isMobileSearchOpen
+  const mobileTab: MobileTab | null = isMobileSearchOpen || (activeAlbum === 'explore' && mobileView !== 'sidebar' && page !== 'settings')
     ? 'search'
     : mobileView === 'sidebar'
       ? 'library'
@@ -1609,7 +1793,10 @@ const AuthenticatedApp: React.FC<{
 
   const handleMobileTab = (tab: MobileTab) => {
     if (tab === 'search') {
-      setIsMobileSearchOpen(true);
+      setIsMobileSearchOpen(false);
+      leaveSettings();
+      openExplore();
+      setMobileView('player');
       return;
     }
     setIsMobileSearchOpen(false);
@@ -1676,13 +1863,13 @@ const AuthenticatedApp: React.FC<{
         {mobileView === 'sidebar' && (
           <div className="flex-1 md:hidden h-full overflow-y-auto overflow-x-hidden px-3 pt-4 pb-28 custom-scrollbar k-page-in">
             <div className="flex items-center justify-between gap-2 px-1">
-              <h1 className="text-[26px] font-bold text-[var(--k-ink)] tracking-[-0.02em]">Koleksi</h1>
+              <h1 className="text-[26px] font-bold text-[var(--k-ink)] tracking-[-0.02em]">Library</h1>
               <button
                 type="button"
                 onClick={() => setPlaylistEditor({ kind: 'new' })}
                 className="k-press w-10 h-10 rounded-full flex items-center justify-center text-[var(--k-ink)] bg-[var(--k-hover)]"
-                aria-label="Buat playlist"
-                title="Buat playlist"
+                aria-label="Create playlist"
+                title="Create playlist"
               >
                 <Plus className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -1701,10 +1888,10 @@ const AuthenticatedApp: React.FC<{
                 >
                   <FavoritesCover coverUrl={customPlaylist.coverUrl} className="w-14 h-14 rounded-[10px] flex-shrink-0" />
                   <span className="min-w-0 flex-1">
-                    <span className={`block text-[15px] font-semibold truncate ${activeAlbum === 'favorites' ? 'text-[#FF6B35]' : 'text-[var(--k-ink)]'}`}>
+                    <span className={`block text-[15px] font-semibold truncate ${activeAlbum === 'favorites' ? 'text-[#FF5E2B]' : 'text-[var(--k-ink)]'}`}>
                       {favoritesDisplayName}
                     </span>
-                    <span className="block text-[13px] text-[var(--k-muted)] truncate mt-0.5">Playlist · {likedTrackIds.length} lagu</span>
+                    <span className="block text-[13px] text-[var(--k-muted)] truncate mt-0.5">Playlist · {likedTrackIds.length} {likedTrackIds.length === 1 ? 'song' : 'songs'}</span>
                   </span>
                 </button>
               </li>
@@ -1715,12 +1902,12 @@ const AuthenticatedApp: React.FC<{
                     <span className="min-w-0 flex-1">
                       <span
                         className={`block text-[15px] font-semibold truncate ${
-                          activeAlbum === `${PLAYLIST_SECTION_PREFIX}${p.id}` ? 'text-[#FF6B35]' : 'text-[var(--k-ink)]'
+                          activeAlbum === `${PLAYLIST_SECTION_PREFIX}${p.id}` ? 'text-[#FF5E2B]' : 'text-[var(--k-ink)]'
                         }`}
                       >
                         {p.name}
                       </span>
-                      <span className="block text-[13px] text-[var(--k-muted)] truncate mt-0.5">Playlist · {p.tracks.length} lagu</span>
+                      <span className="block text-[13px] text-[var(--k-muted)] truncate mt-0.5">Playlist · {p.tracks.length} {p.tracks.length === 1 ? 'song' : 'songs'}</span>
                     </span>
                   </button>
                 </li>
@@ -1738,10 +1925,10 @@ const AuthenticatedApp: React.FC<{
             {/* Artists */}
             <div className="mt-6 flex items-center justify-between px-1">
               <h2 className="text-[17px] font-bold text-[var(--k-ink)] tracking-tight">
-                Artis <span className="text-[var(--k-muted)] font-medium tabular-nums">{pinnedServers.length || ''}</span>
+                Artists <span className="text-[var(--k-muted)] font-medium tabular-nums">{pinnedServers.length || ''}</span>
               </h2>
             </div>
-            <ul className="mt-1.5 space-y-0.5" aria-label="Artis tersimpan">
+            <ul className="mt-1.5 space-y-0.5" aria-label="Saved artists">
               {pinnedServers.map((srv) => (
                 <li key={srv.id} className="flex items-center gap-1">
                   <button
@@ -1770,17 +1957,17 @@ const AuthenticatedApp: React.FC<{
                       )}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className={`block text-[15px] font-semibold truncate ${activeAlbum === srv.id ? 'text-[#FF6B35]' : 'text-[var(--k-ink)]'}`}>
+                      <span className={`block text-[15px] font-semibold truncate ${activeAlbum === srv.id ? 'text-[#FF5E2B]' : 'text-[var(--k-ink)]'}`}>
                         {srv.name}
                       </span>
-                      <span className="block text-[13px] text-[var(--k-muted)] mt-0.5">Artis</span>
+                      <span className="block text-[13px] text-[var(--k-muted)] mt-0.5">Artist</span>
                     </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleTogglePinServer(srv)}
                     className="k-press w-10 h-10 rounded-full flex items-center justify-center text-[var(--k-muted)] flex-shrink-0"
-                    aria-label={`Hapus ${srv.name} dari koleksi`}
+                    aria-label={`Remove ${srv.name} from your library`}
                   >
                     <X className="w-[18px] h-[18px]" aria-hidden="true" />
                   </button>
@@ -1791,7 +1978,7 @@ const AuthenticatedApp: React.FC<{
                   <span className="w-14 h-14 rounded-full flex-shrink-0 border border-dashed border-[var(--k-track)] flex items-center justify-center text-[var(--k-muted)]">
                     <Plus className="w-5 h-5" aria-hidden="true" />
                   </span>
-                  <span className="text-[15px] font-medium text-[var(--k-ink)]">Tambah artis</span>
+                  <span className="text-[15px] font-medium text-[var(--k-ink)]">Add artist</span>
                 </button>
               </li>
             </ul>
@@ -1886,6 +2073,24 @@ const AuthenticatedApp: React.FC<{
               favoritesName={favoritesDisplayName}
               onCreatePlaylist={() => setPlaylistEditor({ kind: 'new' })}
             />
+          ) : activeAlbum === 'explore' ? (
+            <ExplorePage
+              query={exploreQuery}
+              genre={exploreGenre}
+              onQueryChange={setExploreQuery}
+              onGenreChange={setExploreGenre}
+              activeTrack={activeTrack}
+              isPlaying={isPlaying}
+              onSelectTrack={(trk, list) => {
+                setExploreList(list);
+                handleSelectTrack(trk);
+              }}
+              onTogglePlay={togglePlay}
+              onOpenArtist={openArtistItem}
+              onOpenAlbum={openAlbumItem}
+              isLikedTrack={isLiked}
+              onToggleLikeTrack={toggleLike}
+            />
           ) : activeAlbum === 'home' ? (
             <HomeFeed
               data={homeDiscovery}
@@ -1936,7 +2141,7 @@ const AuthenticatedApp: React.FC<{
               onTogglePlay={togglePlay}
               onSelectTrack={handleSelectTrack}
               friendStandbyInfo={{
-                friendName: friendPlayback?.friendName || 'Teman',
+                friendName: friendPlayback?.friendName || 'Friend',
                 avatarUrl: friendPlayback?.avatarUrl,
                 isStandby: Boolean(
                   isFriendSyncConnected &&
@@ -1977,11 +2182,12 @@ const AuthenticatedApp: React.FC<{
               onOpenAddArtist={() => setIsAddArtistModalOpen(true)}
               playlist={openPlaylistData}
               onEditPlaylist={() => openPlaylistId && setPlaylistEditor({ kind: 'playlist', id: openPlaylistId })}
+              onOpenAlbum={openAlbumItem}
               onDeletePlaylist={(id) => {
                 const name = playlists.find((p) => p.id === id)?.name;
                 deletePlaylist(id);
                 handleSelectAlbum('playlists');
-                if (name) showQueueFeedback(`Playlist "${name}" dihapus`);
+                if (name) showQueueFeedback(`Deleted "${name}"`);
               }}
             />
           )}
@@ -2139,6 +2345,7 @@ const AuthenticatedApp: React.FC<{
             artistName={activeTrack.artist}
           />
         }
+        initialSheet={initialPlayerSheet}
         queueSlot={
           <QueuePanel
             variant="bare"
@@ -2159,14 +2366,14 @@ const AuthenticatedApp: React.FC<{
 
       {/* 3.5 Mobile bottom navigation */}
       <nav
-        aria-label="Navigasi bawah"
+        aria-label="Bottom navigation"
         className="md:hidden relative z-50 flex-shrink-0 grid grid-cols-4 h-[calc(58px+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] bg-[var(--k-canvas)] border-t border-[var(--k-line)]"
       >
         {(
           [
-            { id: 'home', label: 'Beranda', Icon: Home },
-            { id: 'search', label: 'Cari', Icon: Search },
-            { id: 'library', label: 'Koleksi', Icon: Library },
+            { id: 'home', label: 'Home', Icon: Home },
+            { id: 'search', label: 'Search', Icon: Search },
+            { id: 'library', label: 'Library', Icon: Library },
             { id: 'live', label: 'Live', Icon: Radio },
           ] as const
         ).map(({ id, label, Icon }) => (
@@ -2182,7 +2389,7 @@ const AuthenticatedApp: React.FC<{
             <span className="k-tab-icon relative w-14 h-8 rounded-full flex items-center justify-center">
               <Icon className="w-[21px] h-[21px]" strokeWidth={mobileTab === id ? 2.3 : 1.9} aria-hidden="true" />
               {id === 'live' && isFriendSyncConnected && (
-                <span aria-hidden="true" className="absolute top-1 right-3.5 w-1.5 h-1.5 rounded-full bg-[#FF6B35]" />
+                <span aria-hidden="true" className="absolute top-1 right-3.5 w-1.5 h-1.5 rounded-full bg-[#FF5E2B]" />
               )}
             </span>
             <span className="text-[11px] font-medium leading-none">{label}</span>
@@ -2209,7 +2416,7 @@ const AuthenticatedApp: React.FC<{
         <EditPlaylistModal
           isOpen
           onClose={() => setPlaylistEditor(null)}
-          title="Edit Favorit"
+          title="Edit Liked Songs"
           initialName={customPlaylist.name}
           initialDescription={customPlaylist.description}
           initialCoverUrl={isCustomFavoritesCover(customPlaylist.coverUrl) ? customPlaylist.coverUrl : ''}
@@ -2241,10 +2448,10 @@ const AuthenticatedApp: React.FC<{
         <EditPlaylistModal
           isOpen
           onClose={() => setPlaylistEditor(null)}
-          title="Playlist baru"
+          title="New playlist"
           initialName=""
           onSave={(data) => {
-            const id = createPlaylist(data.name || 'Playlist baru');
+            const id = createPlaylist(data.name || 'New playlist');
             if (data.description || data.coverUrl) {
               updatePlaylistDetails(id, { description: data.description, coverUrl: data.coverUrl });
             }
@@ -2269,14 +2476,14 @@ const AuthenticatedApp: React.FC<{
             className="bg-[#0C0C0F]/95 border border-white/[0.08] rounded-3xl max-w-sm w-full p-6 space-y-5 shadow-2xl"
           >
             <div className="space-y-2">
-              <div className="w-10 h-10 rounded-2xl bg-[#FF6B35]/15 border border-[#FF6B35]/30 flex items-center justify-center text-[#FF6B35]">
+              <div className="w-10 h-10 rounded-2xl bg-[#FF5E2B]/15 border border-[#FF5E2B]/30 flex items-center justify-center text-[#FF5E2B]">
                 <LogOut className="w-5 h-5" aria-hidden="true" />
               </div>
               <h3 id="logout-confirm-title" className="text-base font-bold text-[#FAFAFA] tracking-tight pt-1">
-                Keluar dari akun?
+                Log out of Kasatune?
               </h3>
               <p id="logout-confirm-desc" className="text-xs text-[#8E8E93] leading-relaxed">
-                Kamu sedang masuk sebagai <strong className="text-[#FAFAFA] font-semibold">{authUser.name}</strong> ({authUser.email}). Semua koleksi artis, favorit, dan rekap musikmu tetap tersimpan aman saat masuk kembali.
+                You're logged in as <strong className="text-[#FAFAFA] font-semibold">{authUser.name}</strong> ({authUser.email}). Your artists, liked songs and listening stats stay saved for next time.
               </p>
             </div>
 
@@ -2286,7 +2493,7 @@ const AuthenticatedApp: React.FC<{
                 onClick={() => setIsLogoutConfirmOpen(false)}
                 className="h-10 px-4 rounded-xl bg-white/[0.05] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-semibold text-[#FAFAFA] transition-colors"
               >
-                Batal
+                Cancel
               </button>
               <button
                 type="button"
@@ -2295,10 +2502,10 @@ const AuthenticatedApp: React.FC<{
                   pause();
                   flushAndLogout();
                 }}
-                aria-label="Konfirmasi keluar akun"
-                className="h-10 px-4 rounded-xl bg-[#FF6B35] hover:bg-[#FF7A30] text-[#050507] text-xs font-semibold transition-colors"
+                aria-label="Confirm log out"
+                className="h-10 px-4 rounded-xl bg-[#FF5E2B] hover:bg-[#FF7A4F] text-[#050507] text-xs font-semibold transition-colors"
               >
-                Ya, Keluar
+                Log out
               </button>
             </div>
           </div>
@@ -2312,6 +2519,8 @@ const AuthenticatedApp: React.FC<{
 export const App: React.FC = () => {
   const [theme, setTheme] = useState<KasatuneTheme>(() => {
     try {
+      const forced = demoThemeOverride();
+      if (forced) return forced;
       const saved = localStorage.getItem('kasatune_theme_v1');
       if (saved === 'light' || saved === 'dark') return saved;
     } catch {}
@@ -2328,17 +2537,21 @@ export const App: React.FC = () => {
       html.classList.add('dark');
     }
     try {
-      localStorage.setItem('kasatune_theme_v1', theme);
+      if (!demoThemeOverride()) localStorage.setItem('kasatune_theme_v1', theme);
     } catch {}
   }, [theme]);
 
-  const [authUser, setAuthUser] = useState<AuthUser | null>(() => getSavedSessionUser());
+  const [authUser, setAuthUser] = useState<AuthUser | null>(() => (DEMO ? DEMO_USER : getSavedSessionUser()));
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authRoute, setAuthRoute] = useState<AuthRoute>(() => getAuthRoute());
+  const [isUi8Kit] = useState(() => isUi8KitRoute());
   const [isCheckingSession, setIsCheckingSession] = useState<boolean>(() => {
+    if (DEMO) return false;
     return hasPendingGoogleCallback() || !getSavedSessionUser();
   });
 
   useEffect(() => {
+    if (DEMO) return;
     let active = true;
     (async () => {
       // 1. Process Google OAuth redirect callback via module-level singleton (safe under React StrictMode!)
@@ -2395,26 +2608,41 @@ export const App: React.FC = () => {
   }, [authUser]);
 
   const handleAccountLogout = useCallback(async () => {
+    if (DEMO) {
+      window.history.replaceState(null, '', '/login');
+      setAuthRoute('login');
+      return;
+    }
     await logoutAccount();
     setAuthUser(null);
   }, []);
 
+  if (isUi8Kit) {
+    return <Ui8KitPage theme={theme} onChangeTheme={setTheme} />;
+  }
+
   if (isCheckingSession) {
     return (
       <div className="h-[100dvh] w-full bg-[#0B0B0C] text-[#9A9288] flex items-center justify-center text-xs">
-        Memuat sesi...
+        Loading…
       </div>
     );
   }
 
-  if (!authUser) {
+  if (!authUser || authRoute) {
     return (
       <AuthScreen
         initialError={authError}
+        initialMode={authRoute === 'signup' ? 'signup' : 'login'}
+        demo={DEMO}
         onAuthenticated={(u) => {
           saveSessionUser(u);
           setAuthError(null);
-          setAuthUser(u);
+          setAuthUser(DEMO ? DEMO_USER : u);
+          if (authRoute) {
+            window.history.replaceState(null, '', '/');
+            setAuthRoute(null);
+          }
         }}
       />
     );

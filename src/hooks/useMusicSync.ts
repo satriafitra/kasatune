@@ -6,6 +6,8 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { DEMO } from '../demo/demoMode';
+import { DEMO_TRACKS, DEMO_NOW_PLAYING } from '../demo/demoData';
 import { parseLrc, type LyricLine } from '../utils/lrcParser';
 import { getCachedLyrics, prefetchTrackLyrics } from '../utils/mediaCache';
 import { scopedStorageKey } from '../utils/authStore';
@@ -473,7 +475,7 @@ const seenIds = new Set<string>();
   }
 });
 
-export const DEFAULT_RADIOHEAD_TRACKS: BackendRadioheadTrack[] = mergedList;
+export const DEFAULT_RADIOHEAD_TRACKS: BackendRadioheadTrack[] = DEMO ? DEMO_TRACKS : mergedList;
 
 export interface SyncedMusicState {
   tracks: BackendRadioheadTrack[];
@@ -503,6 +505,7 @@ export function useMusicSync(accountEmail?: string | null): SyncedMusicState {
   const [tracks, setTracks] = useState<BackendRadioheadTrack[]>(DEFAULT_RADIOHEAD_TRACKS);
   const [currentTrackIndex, setCurrentTrackIndex] = useState<number>(0);
   const [activeTrack, setActiveTrack] = useState<BackendRadioheadTrack>(() => {
+    if (DEMO) return DEMO_NOW_PLAYING;
     try {
       const savedStr = localStorage.getItem(savedTrackKey);
       if (savedStr) {
@@ -553,6 +556,7 @@ export function useMusicSync(accountEmail?: string | null): SyncedMusicState {
 
   // Sync with Go backend
   const syncWithBackend = useCallback(async () => {
+    if (DEMO) return;
     const health = await checkBackendHealth();
     setIsBackendOnline(health.isOnline);
 

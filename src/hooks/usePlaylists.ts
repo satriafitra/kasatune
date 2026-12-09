@@ -102,7 +102,7 @@ export function usePlaylists(accountKey?: string | null, onMutate?: () => void) 
     (name: string, firstTrack?: BackendRadioheadTrack): string => {
       const id = newId();
       const now = Date.now();
-      const clean = name.trim().slice(0, 80) || 'Playlist baru';
+      const clean = name.trim().slice(0, 80) || 'New playlist';
       commit((prev) => [
         { id, name: clean, tracks: firstTrack ? [firstTrack] : [], createdAt: now, updatedAt: now },
         ...prev,

@@ -141,13 +141,13 @@ export const DiscordServerRail: React.FC<DiscordServerRailProps> = ({
 
   const playlistName =
     !customPlaylist?.name || customPlaylist.name === 'Lagu Favorit Saya'
-      ? 'Favorit Saya'
+      ? 'Liked Songs'
       : customPlaylist.name;
 
   return (
     <>
       <nav
-        aria-label="Navigasi Koleksi"
+        aria-label="Library navigation"
         className="w-[222px] xl:w-[238px] h-full bg-[#0D0D0F] border border-white/[0.08] rounded-2xl flex flex-col overflow-hidden select-none z-30"
       >
         {/* Section 1: Menu Utama */}
@@ -172,7 +172,7 @@ export const DiscordServerRail: React.FC<DiscordServerRailProps> = ({
                 }`}
                 aria-hidden="true"
               />
-              <span className="text-xs truncate">Beranda</span>
+              <span className="text-xs truncate">Home</span>
             </div>
             {activeAlbum === 'home' && (
               <span className="w-1.5 h-1.5 rounded-full bg-[#CE7F20] flex-shrink-0" />
@@ -225,7 +225,7 @@ export const DiscordServerRail: React.FC<DiscordServerRailProps> = ({
               <div className="min-w-0">
                 <p className="text-xs truncate leading-tight">Live Sync</p>
                 <p className="text-[10px] text-[#847A70] truncate">
-                  {isFriendConnected ? 'Terhubung' : 'Mode Mandiri'}
+                  {isFriendConnected ? 'Connected' : 'Solo mode'}
                 </p>
               </div>
             </div>
@@ -235,14 +235,14 @@ export const DiscordServerRail: React.FC<DiscordServerRailProps> = ({
         {/* Section 2: Artis Tersimpan Header */}
         <div className="px-3.5 pt-3 pb-2 flex items-center justify-between flex-shrink-0">
           <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#847A70]">
-            Artis ({pinnedServers.length})
+            Artists ({pinnedServers.length})
           </span>
           <button
             type="button"
             onClick={() => setIsAddModalOpen(true)}
             className="w-7 h-7 rounded-lg bg-[#17171B] hover:bg-[#CE7F20] text-[#A69B8F] hover:text-[#060607] border border-white/[0.08] hover:border-[#CE7F20] flex items-center justify-center transition-colors"
-            title="Tambah artis ke koleksi"
-            aria-label="Tambah artis ke koleksi"
+            title="Add artist to library"
+            aria-label="Add artist to library"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.25]" aria-hidden="true" />
           </button>
@@ -253,14 +253,14 @@ export const DiscordServerRail: React.FC<DiscordServerRailProps> = ({
           {pinnedServers.length === 0 ? (
             <div className="mx-1 mt-1 p-4 rounded-xl bg-[#141418] border border-white/[0.07] text-center space-y-2.5">
               <p className="text-[11px] text-[#A69B8F] leading-relaxed">
-                Belum ada artis tersimpan.
+                No saved artists yet.
               </p>
               <button
                 type="button"
                 onClick={() => setIsAddModalOpen(true)}
                 className="w-full h-8 rounded-lg bg-[#CE7F20] hover:bg-[#E08E2B] text-[#060607] text-xs font-semibold transition-colors"
               >
-                Cari Artis
+                Find artists
               </button>
             </div>
           ) : (
@@ -305,7 +305,7 @@ export const DiscordServerRail: React.FC<DiscordServerRailProps> = ({
                       >
                         {server.name}
                       </p>
-                      <p className="text-[10px] text-[#847A70] truncate mt-0.5">Artis</p>
+                      <p className="text-[10px] text-[#847A70] truncate mt-0.5">Artist</p>
                     </div>
                   </button>
 
@@ -313,8 +313,8 @@ export const DiscordServerRail: React.FC<DiscordServerRailProps> = ({
                     type="button"
                     onClick={() => handleTogglePin(server)}
                     className="p-1.5 rounded-lg text-[#847A70] hover:text-[#F5EBDD] flex-shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
-                    title="Hapus dari koleksi"
-                    aria-label={`Hapus ${server.name} dari koleksi`}
+                    title="Remove from library"
+                    aria-label={`Remove ${server.name} from library`}
                   >
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>

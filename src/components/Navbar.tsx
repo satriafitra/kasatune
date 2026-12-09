@@ -160,30 +160,33 @@ export const Navbar: React.FC<NavbarProps> = ({
     !isSettingsActive &&
     !isPlaylistsActive &&
     (activeSection === 'artists' ||
-      (activeSection !== 'home' && activeSection !== 'favorites' && activeSection !== 'friend'));
+      (activeSection !== 'home' && activeSection !== 'explore' && activeSection !== 'favorites' && activeSection !== 'friend'));
 
-  const navItems: Array<{ label: string; count?: number; current: boolean; onClick: () => void; accent?: boolean }> = [
-    { label: 'Beranda', current: !isSettingsActive && activeSection === 'home', onClick: () => onSelectSection('home') },
+  const navItems: Array<{ label: string; short?: string; count?: number; current: boolean; onClick: () => void; accent?: boolean }> = [
+    { label: 'Home', current: !isSettingsActive && activeSection === 'home', onClick: () => onSelectSection('home') },
+    { label: 'Explore', current: !isSettingsActive && activeSection === 'explore', onClick: () => onSelectSection('explore') },
     {
-      label: 'Favorit',
+      label: 'Liked Songs',
+      short: 'Liked',
       count: likedCount,
       current: !isSettingsActive && activeSection === 'favorites',
       onClick: () => onSelectSection('favorites'),
     },
     {
-      label: 'Playlist',
+      label: 'Playlists',
       count: playlistCount,
       current: isPlaylistsActive,
       onClick: () => onSelectSection('playlists'),
     },
     {
-      label: 'Artis',
+      label: 'Artists',
       count: pinnedCount,
       current: isArtistsActive,
       onClick: () => onSelectSection('artists'),
     },
     {
       label: 'Live Sync',
+      short: 'Live',
       current: !isSettingsActive && activeSection === 'friend',
       onClick: onConnectFriendSpotify,
       accent: isFriendConnected,
@@ -193,12 +196,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header className="relative w-full h-14 md:h-[64px] kasatune-glass border-x-0 border-t-0 rounded-none flex-shrink-0 z-40 select-none pt-[env(safe-area-inset-top)] box-content md:box-border md:pt-0">
       <div className="max-w-[1380px] mx-auto h-full px-4 sm:px-8 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-4 lg:gap-9 flex-shrink-0">
+        <div className="flex items-center gap-4 lg:gap-7 xl:gap-9 flex-shrink-0">
           <button
             type="button"
             onClick={onGoHome}
             className="k-press group flex items-center gap-2.5 flex-shrink-0 rounded-full py-1 text-left"
-            title="Beranda"
+            title="Home"
           >
             <span className="transition-transform duration-500 ease-[cubic-bezier(0.34,1.4,0.64,1)] group-hover:-rotate-6 group-hover:scale-110">
               <KasatuneLogoIcon size={26} />
@@ -206,7 +209,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span className="font-bold text-[17px] md:text-[15px] text-[#FAFAFA] tracking-tight whitespace-nowrap">Kasatune</span>
           </button>
 
-          <nav aria-label="Navigasi utama" className="hidden md:flex items-center gap-4 lg:gap-7 text-[13px] font-medium">
+          <nav aria-label="Main navigation" className="hidden md:flex items-center gap-3.5 lg:gap-5 xl:gap-7 text-[13px] font-medium">
             {navItems.map((item) => (
               <button
                 key={item.label}
@@ -218,10 +221,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                 }`}
               >
                 {item.accent && (
-                  <span aria-hidden="true" className="inline-block w-1.5 h-1.5 rounded-full bg-[#FF6B35] mr-1.5 align-middle animate-pulse" />
+                  <span aria-hidden="true" className="inline-block w-1.5 h-1.5 rounded-full bg-[#FF5E2B] mr-1.5 align-middle animate-pulse" />
                 )}
-                {item.label}
-                {item.count ? <span className="hidden lg:inline"> {item.count}</span> : null}
+                {item.short ? (
+                  <>
+                    <span className="lg:hidden">{item.short}</span>
+                    <span className="hidden lg:inline">{item.label}</span>
+                  </>
+                ) : (
+                  item.label
+                )}
+                {item.count ? <span className="hidden xl:inline"> {item.count}</span> : null}
               </button>
             ))}
           </nav>
@@ -231,7 +241,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="flex items-center justify-end gap-2.5 sm:gap-3.5 flex-1 min-w-0">
           {/* Desktop Full-Pill Enlarged Search Field Positioned on Right */}
           <div
-            className="hidden md:flex flex-1 max-w-[380px] min-w-[132px] lg:min-w-[190px] relative z-50"
+            className="hidden md:flex flex-1 max-w-[380px] min-w-[120px] lg:min-w-[150px] xl:min-w-[190px] relative z-50"
             ref={searchContainerRef}
           >
             <div className="w-full relative flex items-center">
@@ -252,9 +262,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                     setIsDropdownOpen(true);
                   }
                 }}
-                placeholder="Cari lagu, artis, atau album..."
-                aria-label="Cari lagu atau artis"
-                className="w-full h-10 pl-10 pr-9 rounded-full bg-white/[0.05] border border-white/[0.08] hover:border-white/[0.16] hover:bg-white/[0.07] focus:bg-white/[0.07] focus:border-[#FF6B35]/70 focus:ring-4 focus:ring-[#FF6B35]/10 text-[13px] text-[#FAFAFA] placeholder-[#8E8E93] focus:outline-none transition-all"
+                placeholder="Search songs, artists, or albums..."
+                aria-label="Search songs or artists"
+                className="w-full h-10 pl-10 pr-9 rounded-full bg-white/[0.05] border border-white/[0.08] hover:border-white/[0.16] hover:bg-white/[0.07] focus:bg-white/[0.07] focus:border-[#FF5E2B]/70 focus:ring-4 focus:ring-[#FF5E2B]/10 text-[13px] text-[#FAFAFA] placeholder-[#8E8E93] focus:outline-none transition-all"
               />
 
               {searchQuery && (
@@ -265,7 +275,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     setIsDropdownOpen(false);
                   }}
                   className="absolute right-3 text-[#8E8E93] hover:text-[#FAFAFA] p-1 rounded-full"
-                  aria-label="Hapus pencarian"
+                  aria-label="Clear search"
                 >
                   <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
@@ -277,9 +287,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               <div className="k-page-in absolute top-full left-0 right-0 mt-2.5 bg-[#0C0C0F]/95 backdrop-blur-2xl border border-white/[0.08] rounded-2xl shadow-2xl z-50 overflow-hidden max-h-[440px] flex flex-col">
                 <div className="px-4 py-2.5 border-b border-white/[0.06] flex items-center justify-between text-xs text-[#8E8E93]">
                   <span className="truncate">
-                    {totalMatches} hasil untuk <strong className="text-[#FAFAFA] font-medium">"{searchQuery}"</strong>
+                    {totalMatches} {totalMatches === 1 ? 'result' : 'results'} for <strong className="text-[#FAFAFA] font-medium">"{searchQuery}"</strong>
                   </span>
-                  {isLoadingLive && <Loader2 className="w-3.5 h-3.5 text-[#FF6B35] animate-spin flex-shrink-0" aria-hidden="true" />}
+                  {isLoadingLive && <Loader2 className="w-3.5 h-3.5 text-[#FF5E2B] animate-spin flex-shrink-0" aria-hidden="true" />}
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-2 space-y-1 custom-scrollbar">
@@ -313,7 +323,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           </div>
 
                           <div className="min-w-0 flex-1">
-                            <p className={`text-xs font-semibold leading-snug break-words ${isActive ? 'text-[#FF6B35]' : 'text-[#FAFAFA]'}`}>
+                            <p className={`text-xs font-semibold leading-snug break-words ${isActive ? 'text-[#FF5E2B]' : 'text-[#FAFAFA]'}`}>
                               {t.title}
                             </p>
                             <p className="text-[11px] text-[#8E8E93] leading-snug break-words mt-0.5">
@@ -327,10 +337,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                             <button
                               type="button"
                               onClick={() => onToggleLikeTrack(t)}
-                              className={`k-press k-icon-btn w-7 h-7 rounded-full flex items-center justify-center ${isLiked ? 'text-[#FF6B35]' : 'text-[#8E8E93] hover:text-[#FAFAFA]'}`}
-                              aria-label="Favorit"
+                              className={`k-press k-icon-btn w-7 h-7 rounded-full flex items-center justify-center ${isLiked ? 'text-[#FF5E2B]' : 'text-[#8E8E93] hover:text-[#FAFAFA]'}`}
+                              aria-label={isLiked ? 'Remove from Liked Songs' : 'Save to Liked Songs'}
                             >
-                              <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-[#FF6B35]' : ''}`} aria-hidden="true" />
+                              <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-[#FF5E2B]' : ''}`} aria-hidden="true" />
                             </button>
                           )}
                           <TrackMenu track={t} size="sm" alwaysVisible />
@@ -344,8 +354,8 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                   {totalMatches === 0 && !isLoadingLive && (
                     <div className="py-10 px-4 text-center">
-                      <p className="text-xs font-medium text-[#FAFAFA]">Tidak ada hasil</p>
-                      <p className="text-[11px] text-[#8E8E93] mt-1">Coba judul lagu atau nama penyanyi lain.</p>
+                      <p className="text-xs font-medium text-[#FAFAFA]">No results</p>
+                      <p className="text-[11px] text-[#8E8E93] mt-1">Try a different song title or artist name.</p>
                     </div>
                   )}
                 </div>
@@ -379,9 +389,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <button
                   type="button"
                   onClick={onAccountLogout}
-                  className="k-press k-icon-btn w-8 h-8 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-[#FF6B35] flex-shrink-0"
-                  title={`Keluar (${authUser.email})`}
-                  aria-label="Keluar akun"
+                  className="k-press k-icon-btn w-8 h-8 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-[#FF5E2B] flex-shrink-0"
+                  title={`Log out (${authUser.email})`}
+                  aria-label="Log out"
                 >
                   <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
@@ -395,9 +405,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               onClick={onOpenSettings}
               aria-current={isSettingsActive ? 'page' : undefined}
-              aria-label="Akun & pengaturan"
+              aria-label="Account & settings"
               className={`md:hidden k-press w-9 h-9 rounded-full overflow-hidden flex items-center justify-center flex-shrink-0 bg-[#1D1D22] ring-2 ${
-                isSettingsActive ? 'ring-[#FF6B35]' : 'ring-transparent'
+                isSettingsActive ? 'ring-[#FF5E2B]' : 'ring-transparent'
               }`}
             >
               {authUser.avatarUrl ? (
@@ -414,10 +424,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             onClick={onOpenSettings}
             aria-current={isSettingsActive ? 'page' : undefined}
             className={`k-press k-icon-btn group w-9 h-9 md:w-8 md:h-8 rounded-full items-center justify-center flex-shrink-0 ${authUser ? 'hidden md:flex' : 'flex'} ${
-              isSettingsActive ? 'text-[#FF6B35]' : 'text-[#8E8E93] hover:text-[#FAFAFA]'
+              isSettingsActive ? 'text-[#FF5E2B]' : 'text-[#8E8E93] hover:text-[#FAFAFA]'
             }`}
-            title="Pengaturan"
-            aria-label="Pengaturan"
+            title="Settings"
+            aria-label="Settings"
           >
             <Settings className="w-4 h-4 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:rotate-90" aria-hidden="true" />
           </button>
@@ -446,9 +456,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
                   }}
-                  placeholder="Lagu, artis, atau album"
-                  aria-label="Cari lagu atau artis"
-                  className="w-full h-11 pl-10 pr-10 rounded-xl bg-[var(--k-hover)] border border-[var(--k-line)] text-[15px] text-[var(--k-ink)] placeholder:text-[var(--k-muted)] focus:outline-none focus:border-[#FF6B35]/70 [&::-webkit-search-cancel-button]:hidden"
+                  placeholder="Songs, artists, or albums"
+                  aria-label="Search songs or artists"
+                  className="w-full h-11 pl-10 pr-10 rounded-xl bg-[var(--k-hover)] border border-[var(--k-line)] text-[15px] text-[var(--k-ink)] placeholder:text-[var(--k-muted)] focus:outline-none focus:border-[#FF5E2B]/70 [&::-webkit-search-cancel-button]:hidden"
                 />
                 {searchQuery && (
                   <button
@@ -458,7 +468,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       mobileInputRef.current?.focus();
                     }}
                     className="absolute right-1 w-9 h-9 rounded-full flex items-center justify-center text-[var(--k-muted)]"
-                    aria-label="Hapus teks pencarian"
+                    aria-label="Clear search"
                   >
                     <X className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -469,20 +479,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={() => setMobileSearchOpen(false)}
                 className="h-11 px-2 text-[15px] font-medium text-[var(--k-ink)] flex-shrink-0"
               >
-                Batal
+                Cancel
               </button>
             </div>
 
             <div className="flex-1 overflow-y-auto overscroll-contain px-1.5 pb-24">
               {searchQuery.trim().length === 0 ? (
                 <div className="px-4 pt-10 text-center">
-                  <p className="text-[15px] font-semibold">Mau dengar apa?</p>
-                  <p className="text-[13px] text-[var(--k-muted)] mt-1">Cari judul lagu, nama penyanyi, atau album.</p>
+                  <p className="text-[15px] font-semibold">What do you want to listen to?</p>
+                  <p className="text-[13px] text-[var(--k-muted)] mt-1">Search for songs, artists, or albums.</p>
                 </div>
               ) : (
                 <>
                   {totalMatches > 0 && (
-                    <p className="px-3 pt-1 pb-2 text-[13px] font-semibold text-[var(--k-muted)]">Lagu</p>
+                    <p className="px-3 pt-1 pb-2 text-[13px] font-semibold text-[var(--k-muted)]">Songs</p>
                   )}
                   <ul>
                     {[...localMatches, ...deduplicatedLiveMatches].map((t) => {
@@ -503,9 +513,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                               className="w-12 h-12 rounded-md object-cover flex-shrink-0 bg-[#141418]"
                             />
                             <span className="min-w-0 flex-1">
-                              <span className={`block text-[15px] font-medium truncate ${isActive ? 'text-[#FF6B35]' : ''}`}>{t.title}</span>
+                              <span className={`block text-[15px] font-medium truncate ${isActive ? 'text-[#FF5E2B]' : ''}`}>{t.title}</span>
                               <span className="block text-[13px] text-[var(--k-muted)] truncate mt-0.5">
-                                Lagu · {t.artist}
+                                Song · {t.artist}
                               </span>
                             </span>
                           </button>
@@ -516,14 +526,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </ul>
                   {isLoadingLive && (
                     <div className="flex items-center justify-center gap-2 py-5 text-[13px] text-[var(--k-muted)]">
-                      <Loader2 className="w-4 h-4 animate-spin text-[#FF6B35]" aria-hidden="true" />
-                      Mencari lebih banyak lagu…
+                      <Loader2 className="w-4 h-4 animate-spin text-[#FF5E2B]" aria-hidden="true" />
+                      Finding more songs…
                     </div>
                   )}
                   {totalMatches === 0 && !isLoadingLive && (
                     <div className="px-4 pt-10 text-center">
-                      <p className="text-[15px] font-semibold">Tidak ada hasil untuk “{searchQuery.trim()}”</p>
-                      <p className="text-[13px] text-[var(--k-muted)] mt-1">Periksa ejaan atau coba kata kunci lain.</p>
+                      <p className="text-[15px] font-semibold">No results for “{searchQuery.trim()}”</p>
+                      <p className="text-[13px] text-[var(--k-muted)] mt-1">Check the spelling or try different keywords.</p>
                     </div>
                   )}
                 </>

@@ -51,10 +51,10 @@ interface HomeFeedProps {
 }
 
 function getTimeGreeting(hour: number): string {
-  if (hour >= 4 && hour < 11) return 'Selamat pagi';
-  if (hour >= 11 && hour < 15) return 'Selamat siang';
-  if (hour >= 15 && hour < 19) return 'Selamat sore';
-  return 'Selamat malam';
+  if (hour >= 4 && hour < 11) return 'Good morning';
+  if (hour >= 11 && hour < 15) return 'Good afternoon';
+  if (hour >= 15 && hour < 19) return 'Good evening';
+  return 'Good evening';
 }
 
 /** Section heading with an optional trailing action. */
@@ -86,7 +86,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
   onToggleLikeTrack,
   playlists = [],
   likedCount = 0,
-  favoritesName = 'Lagu Favorit',
+  favoritesName = 'Liked Songs',
   favoritesCoverUrl,
   onOpenFavorites,
   onOpenPlaylist,
@@ -115,8 +115,8 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
   const getArtistTimeLabel = (track: BackendRadioheadTrack) => {
     const key = track.artist.trim().toLowerCase();
     const sec = artistListeningSec[key] || 0;
-    if (sec >= 60) return `${Math.floor(sec / 60)} mnt didengar`;
-    if (sec > 0) return `${sec} dtk didengar`;
+    if (sec >= 60) return `${Math.floor(sec / 60)} min listened`;
+    if (sec > 0) return `${sec} sec listened`;
     return formatDuration(track.durationMs);
   };
 
@@ -128,7 +128,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
     }
   };
 
-  const dateLabel = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
+  const dateLabel = now.toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' });
 
   const playGlyph = (active: boolean, size = 'w-4 h-4') =>
     active && isPlaying ? (
@@ -154,29 +154,29 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
             type="button"
             onClick={onRefresh}
             disabled={isLoading}
-            aria-label="Segarkan beranda"
-            title="Segarkan"
+            aria-label="Refresh home"
+            title="Refresh"
             className="k-press k-icon-btn w-10 h-10 sm:w-auto sm:h-9 sm:px-3.5 rounded-full border border-white/[0.08] text-xs font-medium text-[#8E8E93] hover:text-[#FAFAFA] flex items-center justify-center gap-1.5 flex-shrink-0 disabled:opacity-50"
           >
             <RotateCw className={`w-4 h-4 sm:w-3.5 sm:h-3.5 ${isLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
-            <span className="hidden sm:inline">{isLoading ? 'Memuat' : 'Segarkan'}</span>
+            <span className="hidden sm:inline">{isLoading ? 'Loading' : 'Refresh'}</span>
           </button>
         </header>
 
         {/* Saved artists */}
         {(pinnedServers.length > 0 || onOpenAddArtist) && (
-          <section aria-label="Koleksi artis" className="space-y-3 sm:space-y-4">
+          <section aria-label="Featured artists" className="space-y-3 sm:space-y-4">
             <SectionHead
-              title="Koleksi Artis"
+              title="Featured Artists"
               action={
                 onOpenAddArtist && pinnedServers.length > 0 ? (
                   <button
                     type="button"
                     onClick={onOpenAddArtist}
-                    className="k-press k-link-underline h-9 text-[13px] font-medium text-[#FF6B35] hover:text-[#FF8352] flex items-center gap-1"
+                    className="k-press k-link-underline h-9 text-[13px] font-medium text-[#FF5E2B] hover:text-[#FF7A4F] flex items-center gap-1"
                   >
                     <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                    Tambah
+                    Add
                   </button>
                 ) : null
               }
@@ -210,7 +210,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                       <span className="text-lg font-semibold text-[#8E8E93] uppercase">{srv.name.slice(0, 2)}</span>
                     )}
                   </div>
-                  <span className="text-[13px] font-medium text-[#FAFAFA] leading-snug line-clamp-2 w-full transition-colors duration-200 group-hover:text-[#FF6B35]">
+                  <span className="text-[13px] font-medium text-[#FAFAFA] leading-snug line-clamp-2 w-full transition-colors duration-200 group-hover:text-[#FF5E2B]">
                     {srv.name}
                   </span>
                 </button>
@@ -225,7 +225,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                     <Plus className="w-6 h-6" aria-hidden="true" />
                   </div>
                   <span className="text-[13px] font-medium text-[#8E8E93] leading-snug w-full">
-                    {pinnedServers.length > 0 ? 'Tambah artis' : 'Simpan artis pertamamu'}
+                    {pinnedServers.length > 0 ? 'Add artist' : 'Save your first artist'}
                   </span>
                 </button>
               )}
@@ -235,9 +235,9 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
 
         {/* Your playlists */}
         {showPlaylistShelf && (
-          <section aria-label="Playlist kamu" className="space-y-3 sm:space-y-4">
+          <section aria-label="Your playlists" className="space-y-3 sm:space-y-4">
             <SectionHead
-              title="Playlist Kamu"
+              title="Your Playlists"
               action={
                 onOpenPlaylists && playlists.length > 0 ? (
                   <button
@@ -245,7 +245,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                     onClick={onOpenPlaylists}
                     className="k-press h-9 text-[13px] font-medium text-[#8E8E93] hover:text-[#FAFAFA] flex items-center gap-0.5"
                   >
-                    Lihat semua
+                    See all
                     <ChevronRight className="w-4 h-4" aria-hidden="true" />
                   </button>
                 ) : null
@@ -257,7 +257,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                 <button type="button" onClick={onOpenFavorites} className="k-card group snap-start w-[136px] sm:w-[168px] flex-shrink-0 text-left">
                   <FavoritesCover coverUrl={favoritesCoverUrl} className="k-card-art aspect-square w-full rounded-xl sm:rounded-2xl" />
                   <span className="block mt-2.5 text-[14px] font-semibold text-[#FAFAFA] truncate">{favoritesName}</span>
-                  <span className="block text-[12px] text-[#8E8E93] mt-0.5">{likedCount} lagu</span>
+                  <span className="block text-[12px] text-[#8E8E93] mt-0.5">{likedCount} {likedCount === 1 ? 'song' : 'songs'}</span>
                 </button>
               )}
               {playlists.map((p) => (
@@ -269,7 +269,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                 >
                   <PlaylistCover playlist={p} className="k-card-art aspect-square w-full rounded-xl sm:rounded-2xl" />
                   <span className="block mt-2.5 text-[14px] font-semibold text-[#FAFAFA] truncate">{p.name}</span>
-                  <span className="block text-[12px] text-[#8E8E93] mt-0.5">{p.tracks.length} lagu</span>
+                  <span className="block text-[12px] text-[#8E8E93] mt-0.5">{p.tracks.length} {p.tracks.length === 1 ? 'song' : 'songs'}</span>
                 </button>
               ))}
               {onCreatePlaylist && (
@@ -277,8 +277,8 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                   <span className="k-card-art aspect-square w-full rounded-xl sm:rounded-2xl border border-dashed border-[var(--k-track)] flex items-center justify-center text-[#8E8E93] group-hover:text-[#FAFAFA] transition-colors">
                     <Plus className="w-7 h-7" aria-hidden="true" />
                   </span>
-                  <span className="block mt-2.5 text-[14px] font-semibold text-[#FAFAFA]">Buat playlist</span>
-                  <span className="block text-[12px] text-[#8E8E93] mt-0.5">Nama, foto &amp; lagu</span>
+                  <span className="block mt-2.5 text-[14px] font-semibold text-[#FAFAFA]">Create playlist</span>
+                  <span className="block text-[12px] text-[#8E8E93] mt-0.5">Name, photo &amp; songs</span>
                 </button>
               )}
             </div>
@@ -286,7 +286,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
         )}
 
         {isLoading && !data ? (
-          <div className="space-y-9 sm:space-y-12" aria-busy="true" aria-label="Memuat tangga lagu">
+          <div className="space-y-9 sm:space-y-12" aria-busy="true" aria-label="Loading charts">
             <div className="flex gap-3 overflow-hidden -mx-4 px-4 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-3 sm:gap-6">
               {[0, 1, 2].map((i) => (
                 <div key={i} className="w-[64vw] max-w-[260px] flex-shrink-0 sm:w-auto sm:max-w-none aspect-square sm:aspect-[4/5] rounded-[20px] k-skeleton" />
@@ -301,18 +301,18 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
         ) : errorMessage && !data ? (
           <div className="py-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t border-white/[0.06]">
             <div className="flex items-start gap-3">
-              <AlertCircle className="w-4 h-4 text-[#FF6B35] flex-shrink-0 mt-0.5" aria-hidden="true" />
+              <AlertCircle className="w-4 h-4 text-[#FF5E2B] flex-shrink-0 mt-0.5" aria-hidden="true" />
               <div>
-                <p className="text-sm font-medium text-[#FAFAFA]">Gagal memuat tangga lagu</p>
+                <p className="text-sm font-medium text-[#FAFAFA]">Couldn’t load the charts</p>
                 <p className="text-xs text-[#8E8E93] mt-0.5">{errorMessage}</p>
               </div>
             </div>
             <button
               type="button"
               onClick={onRefresh}
-              className="k-press h-10 px-4 rounded-full bg-[#FF6B35] hover:bg-[#FF8352] text-[#050507] text-xs font-semibold flex-shrink-0 w-fit"
+              className="k-press h-10 px-4 rounded-full bg-[#FF5E2B] hover:bg-[#FF7A4F] text-[#050507] text-xs font-semibold flex-shrink-0 w-fit"
             >
-              Coba lagi
+              Try again
             </button>
           </div>
         ) : (
@@ -320,7 +320,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
             {/* Spotlight: portrait cards (square on phones) */}
             {spotlightCards.length > 0 && (
               <section className="space-y-3 sm:space-y-5">
-                <SectionHead title={`Sorotan ${year}`} />
+                <SectionHead title={`Spotlight ${year}`} />
 
                 <div className="flex gap-3 overflow-x-auto k-shelf -mx-4 px-4 scroll-px-4 pb-1 snap-x snap-mandatory sm:mx-0 sm:px-0 sm:overflow-visible sm:grid sm:grid-cols-3 sm:gap-6">
                   {spotlightCards.map((t, idx) => {
@@ -331,7 +331,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                         type="button"
                         onClick={() => handlePlayItem(t, gtaTrending.length > 0 ? gtaTrending : topGlobal)}
                         className="k-card group relative flex-shrink-0 w-[64vw] max-w-[260px] sm:w-auto sm:max-w-none snap-start text-left"
-                        aria-label={`${isActive && isPlaying ? 'Jeda' : 'Putar'} ${t.title} oleh ${t.artist}`}
+                        aria-label={`${isActive && isPlaying ? 'Pause' : 'Play'} ${t.title} by ${t.artist}`}
                       >
                         <div className="k-card-art kasatune-on-photo relative w-full aspect-square sm:aspect-[4/5] rounded-[20px] sm:rounded-[22px] overflow-hidden bg-[#101015]">
                           <img
@@ -359,7 +359,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
 
                           <div className="absolute bottom-0 inset-x-0 p-4 sm:p-5 flex items-end justify-between gap-3">
                             <div className="min-w-0">
-                              <p className={`font-semibold text-[15px] sm:text-[17px] leading-snug line-clamp-2 ${isActive ? 'text-[#FF8352]' : 'text-white'}`}>
+                              <p className={`font-semibold text-[15px] sm:text-[17px] leading-snug line-clamp-2 ${isActive ? 'text-[#FF7A4F]' : 'text-white'}`}>
                                 {t.title}
                               </p>
                               <p className="text-[12px] sm:text-[13px] text-white/70 leading-snug truncate mt-0.5">
@@ -368,7 +368,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                             </div>
                             <span
                               data-active={isActive}
-                              className="k-card-play w-11 h-11 rounded-full bg-[#FF6B35] text-[#050507] flex items-center justify-center flex-shrink-0 shadow-[0_10px_24px_-8px_rgba(255,107,53,0.8)]"
+                              className="k-card-play w-11 h-11 rounded-full bg-[#FF5E2B] text-[#050507] flex items-center justify-center flex-shrink-0 shadow-[0_10px_24px_-8px_rgba(255,94,43,0.8)]"
                             >
                               {playGlyph(isActive)}
                             </span>
@@ -384,7 +384,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
             {/* Recommendations: shelf on phones, grid from tablet up */}
             {recommendations.length > 0 && (
               <section className="space-y-3 sm:space-y-5">
-                <SectionHead title="Rekomendasi untuk kamu" />
+                <SectionHead title="Recommended for you" />
 
                 <div className="flex gap-3 overflow-x-auto k-shelf -mx-4 px-4 scroll-px-4 pb-1 snap-x snap-proximity sm:mx-0 sm:px-0 sm:overflow-visible sm:grid sm:grid-cols-3 lg:grid-cols-5 sm:gap-x-5 sm:gap-y-7">
                   {recommendations.slice(0, 6).map((t, idx) => {
@@ -398,7 +398,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                           type="button"
                           onClick={() => handlePlayItem(t, recommendations)}
                           className="w-full text-left flex flex-col gap-2.5 sm:gap-3"
-                          aria-label={`${isActive && isPlaying ? 'Jeda' : 'Putar'} ${t.title} oleh ${t.artist}`}
+                          aria-label={`${isActive && isPlaying ? 'Pause' : 'Play'} ${t.title} by ${t.artist}`}
                         >
                           <div className="k-card-art relative aspect-square w-full rounded-xl sm:rounded-2xl overflow-hidden bg-[#101015]">
                             <img
@@ -415,14 +415,14 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                             <div aria-hidden="true" className="k-card-shade absolute inset-0 bg-gradient-to-t from-black/45 via-black/0 to-black/0" />
                             <span
                               data-active={isActive}
-                              className="k-card-play absolute bottom-2.5 right-2.5 sm:bottom-3 sm:right-3 w-10 h-10 rounded-full bg-[#FF6B35] text-[#050507] flex items-center justify-center shadow-[0_10px_24px_-8px_rgba(0,0,0,0.7)]"
+                              className="k-card-play absolute bottom-2.5 right-2.5 sm:bottom-3 sm:right-3 w-10 h-10 rounded-full bg-[#FF5E2B] text-[#050507] flex items-center justify-center shadow-[0_10px_24px_-8px_rgba(0,0,0,0.7)]"
                             >
                               {playGlyph(isActive, 'w-3.5 h-3.5')}
                             </span>
                           </div>
 
                           <div className="space-y-0.5 min-w-0 w-full">
-                            <p className={`text-[14px] sm:text-sm font-semibold leading-snug line-clamp-2 ${isActive ? 'text-[#FF6B35]' : 'text-[#FAFAFA]'}`}>
+                            <p className={`text-[14px] sm:text-sm font-semibold leading-snug line-clamp-2 ${isActive ? 'text-[#FF5E2B]' : 'text-[#FAFAFA]'}`}>
                               {t.title}
                             </p>
                             <p className="text-xs text-[#8E8E93] leading-snug truncate">{t.artist}</p>
@@ -443,7 +443,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
               <section className="space-y-2 sm:space-y-3">
                 <SectionHead
                   title={`Top Songs ${year}`}
-                  action={<span className="text-xs tabular-nums text-[#8E8E93]">{topGlobal.length} lagu</span>}
+                  action={<span className="text-xs tabular-nums text-[#8E8E93]">{topGlobal.length} songs</span>}
                 />
 
                 <ol className="space-y-0.5 -mx-2 sm:mx-0">
@@ -461,14 +461,14 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                           type="button"
                           onClick={() => handlePlayItem(t, topGlobal)}
                           className="relative w-5 sm:w-7 h-7 flex items-center justify-center flex-shrink-0"
-                          aria-label={`${isActive && isPlaying ? 'Jeda' : 'Putar'} ${t.title}`}
+                          aria-label={`${isActive && isPlaying ? 'Pause' : 'Play'} ${t.title}`}
                         >
                           {isActive && isPlaying ? (
                             <span className="flex items-end gap-[2px] h-3.5" aria-hidden="true">
                               {[0, 1, 2].map((b) => (
                                 <span
                                   key={b}
-                                  className="kasatune-eq-bar w-[3px] h-full rounded-full bg-[#FF6B35]"
+                                  className="kasatune-eq-bar w-[3px] h-full rounded-full bg-[#FF5E2B]"
                                   style={{ animationDelay: `${b * 0.18}s` }}
                                 />
                               ))}
@@ -476,7 +476,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                           ) : (
                             <>
                               <span
-                                className={`k-row-index absolute text-[13px] tabular-nums ${isActive ? 'text-[#FF6B35] font-semibold' : 'text-[#8E8E93]'}`}
+                                className={`k-row-index absolute text-[13px] tabular-nums ${isActive ? 'text-[#FF5E2B] font-semibold' : 'text-[#8E8E93]'}`}
                               >
                                 {index + 1}
                               </span>
@@ -511,7 +511,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                           <button
                             type="button"
                             onClick={() => handlePlayItem(t, topGlobal)}
-                            className={`text-[15px] sm:text-sm font-medium leading-snug line-clamp-2 sm:line-clamp-none sm:break-words block max-w-full text-left ${isActive ? 'text-[#FF6B35]' : 'text-[#FAFAFA]'}`}
+                            className={`text-[15px] sm:text-sm font-medium leading-snug line-clamp-2 sm:line-clamp-none sm:break-words block max-w-full text-left ${isActive ? 'text-[#FF5E2B]' : 'text-[#FAFAFA]'}`}
                           >
                             {t.title}
                           </button>
@@ -520,7 +520,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                               type="button"
                               onClick={() => onSelectArtistByName(t.artist, t)}
                               className="k-link-underline text-[13px] sm:text-xs text-[#8E8E93] hover:text-[#FAFAFA] leading-snug truncate sm:whitespace-normal sm:break-words mt-0.5 max-w-full text-left block"
-                              title={`Buka halaman ${t.artist}`}
+                              title={`Go to ${t.artist}`}
                             >
                               {t.artist}
                             </button>
@@ -534,13 +534,13 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                             type="button"
                             onClick={() => onToggleLikeTrack?.(t)}
                             className={`k-press k-icon-btn w-9 h-9 rounded-full items-center justify-center ${
-                              isLiked ? 'flex text-[#FF6B35]' : 'hidden sm:flex k-reveal text-[#8E8E93] hover:text-[#FAFAFA]'
+                              isLiked ? 'flex text-[#FF5E2B]' : 'hidden sm:flex k-reveal text-[#8E8E93] hover:text-[#FAFAFA]'
                             }`}
-                            title={isLiked ? 'Hapus dari favorit' : 'Simpan ke favorit'}
-                            aria-label={isLiked ? `Hapus ${t.title} dari favorit` : `Simpan ${t.title} ke favorit`}
+                            title={isLiked ? 'Remove from Liked Songs' : 'Save to Liked Songs'}
+                            aria-label={isLiked ? `Remove ${t.title} from Liked Songs` : `Save ${t.title} to Liked Songs`}
                             aria-pressed={isLiked}
                           >
-                            <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#FF6B35]' : ''}`} aria-hidden="true" />
+                            <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#FF5E2B]' : ''}`} aria-hidden="true" />
                           </button>
                           <span className="hidden sm:inline text-xs tabular-nums text-[#8E8E93] min-w-[40px] text-right pr-1">
                             {formatDuration(t.durationMs)}

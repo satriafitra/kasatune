@@ -170,8 +170,8 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ track, playlistId, alwaysV
         }`}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Opsi lainnya untuk ${track.title}`}
-        title="Opsi lainnya"
+        aria-label={`More options for ${track.title}`}
+        title="More options"
       >
         <MoreHorizontal className="w-[18px] h-[18px]" aria-hidden="true" />
       </button>
@@ -181,7 +181,7 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ track, playlistId, alwaysV
           <div
             ref={menuRef}
             role="menu"
-            aria-label={`Opsi untuk ${track.title}`}
+            aria-label={`Options for ${track.title}`}
             onKeyDown={onMenuKeyDown}
             onClick={(e) => e.stopPropagation()}
             className="k-menu fixed z-[120] p-1.5 rounded-2xl bg-[var(--k-surface)] text-[var(--k-ink)] select-none"
@@ -208,7 +208,7 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ track, playlistId, alwaysV
               <>
                 <button type="button" role="menuitem" className={itemCls} onClick={() => setView('playlists')}>
                   <ListMusic className={iconCls} aria-hidden="true" />
-                  <span className="flex-1">Tambah ke playlist</span>
+                  <span className="flex-1">Add to playlist</span>
                   {containing.length > 0 && (
                     <span className="text-[11px] tabular-nums text-[var(--k-muted)]">{containing.length}</span>
                   )}
@@ -223,20 +223,20 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ track, playlistId, alwaysV
                     onClick={run(() => actions.removeFromPlaylist(currentPlaylist.id, track))}
                   >
                     <Trash2 className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
-                    <span className="flex-1 truncate">Hapus dari playlist ini</span>
+                    <span className="flex-1 truncate">Remove from this playlist</span>
                   </button>
                 )}
 
                 {actions.addToQueue && (
                   <button type="button" role="menuitem" className={itemCls} onClick={run(() => actions.addToQueue!(track))}>
                     <ListPlus className={iconCls} aria-hidden="true" />
-                    <span className="flex-1">Tambah ke antrian</span>
+                    <span className="flex-1">Add to queue</span>
                   </button>
                 )}
 
                 <button type="button" role="menuitem" className={itemCls} onClick={run(() => actions.toggleLike(track))}>
-                  <Heart className={`w-4 h-4 flex-shrink-0 ${liked ? 'text-[#FF6B35] fill-[#FF6B35]' : 'text-[var(--k-muted)]'}`} aria-hidden="true" />
-                  <span className="flex-1">{liked ? 'Hapus dari Favorit' : 'Simpan ke Favorit'}</span>
+                  <Heart className={`w-4 h-4 flex-shrink-0 ${liked ? 'text-[#FF5E2B] fill-[#FF5E2B]' : 'text-[var(--k-muted)]'}`} aria-hidden="true" />
+                  <span className="flex-1">{liked ? 'Remove from Liked Songs' : 'Save to Liked Songs'}</span>
                 </button>
 
                 {actions.openArtist && (
@@ -247,7 +247,7 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ track, playlistId, alwaysV
                     onClick={run(() => actions.openArtist!(track.artist, track))}
                   >
                     <User className={iconCls} aria-hidden="true" />
-                    <span className="flex-1 truncate">Buka artis</span>
+                    <span className="flex-1 truncate">Go to artist</span>
                   </button>
                 )}
               </>
@@ -255,7 +255,7 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ track, playlistId, alwaysV
               <>
                 <button type="button" role="menuitem" className={`${itemCls} text-[var(--k-muted)]`} onClick={() => setView('main')}>
                   <ChevronLeft className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
-                  <span className="flex-1 font-medium text-[var(--k-ink)]">Tambah ke playlist</span>
+                  <span className="flex-1 font-medium text-[var(--k-ink)]">Add to playlist</span>
                 </button>
 
                 {isCreating ? (
@@ -264,24 +264,24 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ track, playlistId, alwaysV
                       value={newName}
                       onChange={(e) => setNewName(e.target.value)}
                       maxLength={80}
-                      placeholder="Nama playlist"
-                      aria-label="Nama playlist baru"
-                      className="flex-1 min-w-0 h-9 px-3 rounded-lg bg-[var(--k-hover)] border border-[var(--k-line)] text-[13px] text-[var(--k-ink)] placeholder:text-[var(--k-muted)] outline-none focus:border-[#FF6B35]"
+                      placeholder="Playlist name"
+                      aria-label="New playlist name"
+                      className="flex-1 min-w-0 h-9 px-3 rounded-lg bg-[var(--k-hover)] border border-[var(--k-line)] text-[13px] text-[var(--k-ink)] placeholder:text-[var(--k-muted)] outline-none focus:border-[#FF5E2B]"
                     />
                     <button
                       type="submit"
                       disabled={!newName.trim()}
-                      className="k-press h-9 px-3 rounded-lg bg-[#FF6B35] text-[#050507] text-xs font-semibold disabled:opacity-40"
+                      className="k-press h-9 px-3 rounded-lg bg-[#FF5E2B] text-[#050507] text-xs font-semibold disabled:opacity-40"
                     >
-                      Buat
+                      Create
                     </button>
                   </form>
                 ) : (
                   <button type="button" role="menuitem" className={itemCls} onClick={() => setIsCreating(true)}>
-                    <span className="w-4 h-4 flex items-center justify-center flex-shrink-0 text-[#FF6B35]">
+                    <span className="w-4 h-4 flex items-center justify-center flex-shrink-0 text-[#FF5E2B]">
                       <Plus className="w-4 h-4" aria-hidden="true" />
                     </span>
-                    <span className="flex-1 font-medium">Playlist baru</span>
+                    <span className="flex-1 font-medium">New playlist</span>
                   </button>
                 )}
 
@@ -289,7 +289,7 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ track, playlistId, alwaysV
 
                 <div className="max-h-[232px] overflow-y-auto custom-scrollbar">
                   {actions.playlists.length === 0 ? (
-                    <p className="px-3 py-3 text-xs text-[var(--k-muted)]">Belum ada playlist. Buat satu di atas.</p>
+                    <p className="px-3 py-3 text-xs text-[var(--k-muted)]">No playlists yet. Create one above.</p>
                   ) : (
                     actions.playlists.map((p) => {
                       const inIt = p.tracks.some((t) => t.id === track.id);
@@ -303,16 +303,16 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ track, playlistId, alwaysV
                           onClick={() =>
                             inIt ? actions.removeFromPlaylist(p.id, track) : actions.addToPlaylist(p.id, track)
                           }
-                          title={inIt ? `Hapus dari ${p.name}` : `Tambah ke ${p.name}`}
+                          title={inIt ? `Remove from ${p.name}` : `Add to ${p.name}`}
                         >
                           <PlaylistThumb playlist={p} />
                           <span className="flex-1 min-w-0">
                             <span className="block truncate">{p.name}</span>
-                            <span className="block text-[11px] text-[var(--k-muted)] tabular-nums">{p.tracks.length} lagu</span>
+                            <span className="block text-[11px] text-[var(--k-muted)] tabular-nums">{p.tracks.length} {p.tracks.length === 1 ? 'song' : 'songs'}</span>
                           </span>
                           <span
                             className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 transition-colors ${
-                              inIt ? 'bg-[#FF6B35] text-[#050507]' : 'border border-[var(--k-track)]'
+                              inIt ? 'bg-[#FF5E2B] text-[#050507]' : 'border border-[var(--k-track)]'
                             }`}
                             aria-hidden="true"
                           >

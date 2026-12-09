@@ -1,13 +1,15 @@
 /**
  * AuthScreen Component
  * Editorial Dark Minimalist Login & Register screen aligned with Kasatune Home canvas:
- * - Unified deep obsidian canvas (#050507) + warm #FF6B35 radial ambient glows + subtle 4% SVG film grain
+ * - Unified deep obsidian canvas (#050507) + warm #FF5E2B radial ambient glows + subtle 4% SVG film grain
  * - Asymmetric borderless 2-column split:
  *   - Left: Editorial gradient headline + live smooth infinite album/artist showcase marquee (static valid local covers)
  *   - Right: Refined glassmorphism card (blur 24px, inner top highlight, animated segmented tab pill, generous inputs)
  */
 
 import React, { useState, useEffect } from 'react';
+import { DEMO, DEMO_USER } from '../demo/demoMode';
+import { DEMO_ALBUMS } from '../demo/demoData';
 import { motion } from 'framer-motion';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { KasatuneLogoIcon } from './KasatuneLogo';
@@ -21,6 +23,10 @@ import {
 interface AuthScreenProps {
   onAuthenticated: (user: AuthUser) => void;
   initialError?: string | null;
+  /** Which tab opens first (/login or /signup). */
+  initialMode?: 'login' | 'signup';
+  /** Showcase mode: submitting signs in to the demo account, nothing is sent. */
+  demo?: boolean;
 }
 
 interface ShowcaseAlbumCard {
@@ -31,7 +37,7 @@ interface ShowcaseAlbumCard {
 }
 
 // Valid local showcase assets so album/artist cards always render immediately pre-login on all environments
-const AUTH_SHOWCASE_ALBUMS: ShowcaseAlbumCard[] = [
+const REAL_SHOWCASE_ALBUMS: ShowcaseAlbumCard[] = [
   {
     id: 'in-rainbows',
     title: 'In Rainbows',
@@ -64,11 +70,17 @@ const AUTH_SHOWCASE_ALBUMS: ShowcaseAlbumCard[] = [
   },
 ];
 
+const AUTH_SHOWCASE_ALBUMS: ShowcaseAlbumCard[] = DEMO
+  ? DEMO_ALBUMS.slice(0, 8).map((a) => ({ id: a.id, title: a.title, artist: a.artist, coverUrl: a.coverUrl }))
+  : REAL_SHOWCASE_ALBUMS;
+
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   onAuthenticated,
   initialError = null,
+  initialMode = 'login',
+  demo = false,
 }) => {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register'>(initialMode === 'signup' ? 'register' : 'login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -91,9 +103,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       const authErr = params.get('auth_error') || params.get('error');
       if (authErr) {
         if (authErr === 'cancelled' || authErr === 'access_denied') {
-          setErrorMsg('Login Google dibatalkan.');
+          setErrorMsg('Google sign-in was cancelled.');
         } else {
-          setErrorMsg(`Login Google gagal (${authErr}). Silakan coba lagi.`);
+          setErrorMsg(`Google sign-in failed (${authErr}). Please try again.`);
         }
         window.history.replaceState({}, document.title, window.location.pathname);
       }
@@ -103,6 +115,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    if (demo) {
+      onAuthenticated(DEMO_USER);
+      return;
+    }
     setIsSubmitting(true);
 
     try {
@@ -125,6 +141,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
   const handleGoogleLogin = () => {
     setErrorMsg(null);
+    if (demo) {
+      onAuthenticated(DEMO_USER);
+      return;
+    }
     setIsGoogleLoading(true);
 
     try {
@@ -153,7 +173,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       window.location.assign(authUrl.toString());
     } catch {
       setIsGoogleLoading(false);
-      setErrorMsg('Gagal membuka halaman login Google.');
+      setErrorMsg('Couldn’t open the Google sign-in page.');
     }
   };
 
@@ -172,7 +192,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           className="absolute -top-24 right-[-6%] w-[540px] h-[540px] rounded-full"
           style={{
             background:
-              'radial-gradient(circle, rgba(255, 107, 53, 0.24) 0%, rgba(196, 62, 24, 0.10) 42%, transparent 72%)',
+              'radial-gradient(circle, rgba(255, 94, 43, 0.24) 0%, rgba(196, 62, 24, 0.10) 42%, transparent 72%)',
           }}
         />
         <div
@@ -214,20 +234,20 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           className="order-1 lg:order-none lg:col-start-1 lg:col-span-7 lg:row-start-1 lg:self-end space-y-2.5 sm:space-y-4 min-w-0"
         >
           <h1 className="text-[26px] sm:text-5xl lg:text-[52px] font-bold tracking-tight leading-[1.12] sm:leading-[1.1] text-[#FAFAFA] max-w-2xl">
-            Dengarkan{' '}
+            Listen to{' '}
             <span className="kasatune-hero-accent">
-              musik global
+              music worldwide
             </span>{' '}
-            dengan lirik tersinkron dan antrian cepat.
+            with synced lyrics and a fast queue.
           </h1>
           <p className="text-xs sm:text-base text-white/60 leading-relaxed max-w-md">
-            Simpan artis favorit, pantau riwayat dengar bulanan, dan pindah lagu seketika tanpa jeda.
+            Save your favorite artists, track your monthly listening, and skip songs instantly with no gaps.
           </p>
         </motion.section>
 
         {/* Refined Glassmorphism Auth Card (Mobile Order 2 Centered Above Slider | Desktop Right Column) */}
         <motion.section
-          aria-label="Autentikasi akun"
+          aria-label="Account sign-in"
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.58, ease: [0.22, 1, 0.36, 1], delay: 0.14 }}
@@ -237,7 +257,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             {/* Animated Segmented Pill Tab Switcher */}
             <div
               role="tablist"
-              aria-label="Mode autentikasi"
+              aria-label="Sign-in mode"
               className="grid grid-cols-2 p-1 rounded-xl bg-white/[0.04] border border-white/[0.07] mb-4 sm:mb-6"
             >
               <button
@@ -256,7 +276,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     className="absolute inset-0 rounded-lg bg-white/[0.11] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] -z-10"
                   />
                 )}
-                Masuk
+                Log in
               </button>
 
               <button
@@ -275,18 +295,18 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     className="absolute inset-0 rounded-lg bg-white/[0.11] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] -z-10"
                   />
                 )}
-                Daftar
+                Sign up
               </button>
             </div>
 
             <div className="mb-4 sm:mb-5 space-y-0.5 sm:space-y-1">
               <h2 className="text-base sm:text-lg font-bold text-[#FAFAFA] tracking-tight">
-                {mode === 'login' ? 'Masuk ke akunmu' : 'Buat akun baru'}
+                {mode === 'login' ? 'Log in to your account' : 'Create a new account'}
               </h2>
               <p className="text-[11px] sm:text-xs text-white/55">
                 {mode === 'login'
-                  ? 'Akses koleksi artis, favorit, dan antrian kamu.'
-                  : 'Simpan seluruh preferensi dan koleksimu secara terpisah.'}
+                  ? 'Get to your artists, liked songs, and queue.'
+                  : 'Keep your preferences and library in your own account.'}
               </p>
             </div>
 
@@ -294,16 +314,16 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               {mode === 'register' && (
                 <div className="space-y-1 sm:space-y-1.5">
                   <label htmlFor="auth-name" className="block text-[11px] sm:text-xs font-medium text-white/70">
-                    Nama (Opsional)
+                    Name (optional)
                   </label>
                   <input
                     id="auth-name"
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Nama panggilan"
+                    placeholder="What should we call you?"
                     autoComplete="name"
-                    className="w-full h-10 sm:h-11 px-3.5 sm:px-4 rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-[#FF6B35] focus:ring-2 focus:ring-[#FF6B35]/30 text-[13px] sm:text-sm text-[#FAFAFA] placeholder-[#8E8E93]/60 focus:outline-none transition-all"
+                    className="w-full h-10 sm:h-11 px-3.5 sm:px-4 rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-[#FF5E2B] focus:ring-2 focus:ring-[#FF5E2B]/30 text-[13px] sm:text-sm text-[#FAFAFA] placeholder-[#8E8E93]/60 focus:outline-none transition-all"
                   />
                 </div>
               )}
@@ -320,7 +340,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="email@domain.com"
                   autoComplete="email"
-                  className="w-full h-10 sm:h-11 px-3.5 sm:px-4 rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-[#FF6B35] focus:ring-2 focus:ring-[#FF6B35]/30 text-[13px] sm:text-sm text-[#FAFAFA] placeholder-[#8E8E93]/60 focus:outline-none transition-all"
+                  className="w-full h-10 sm:h-11 px-3.5 sm:px-4 rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-[#FF5E2B] focus:ring-2 focus:ring-[#FF5E2B]/30 text-[13px] sm:text-sm text-[#FAFAFA] placeholder-[#8E8E93]/60 focus:outline-none transition-all"
                 />
               </div>
 
@@ -336,15 +356,15 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     minLength={mode === 'register' ? 6 : 1}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder={mode === 'register' ? 'Minimal 6 karakter' : 'Masukkan password'}
+                    placeholder={mode === 'register' ? 'At least 6 characters' : 'Enter your password'}
                     autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                    className="w-full h-10 sm:h-11 pl-3.5 sm:pl-4 pr-11 rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-[#FF6B35] focus:ring-2 focus:ring-[#FF6B35]/30 text-[13px] sm:text-sm text-[#FAFAFA] placeholder-[#8E8E93]/60 focus:outline-none transition-all"
+                    className="w-full h-10 sm:h-11 pl-3.5 sm:pl-4 pr-11 rounded-xl bg-white/[0.03] border border-white/[0.08] focus:border-[#FF5E2B] focus:ring-2 focus:ring-[#FF5E2B]/30 text-[13px] sm:text-sm text-[#FAFAFA] placeholder-[#8E8E93]/60 focus:outline-none transition-all"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
                     className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center text-[#8E8E93] hover:text-[#FAFAFA] transition-colors"
-                    aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? (
                       <EyeOff className="w-4 h-4" aria-hidden="true" />
@@ -356,7 +376,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               </div>
 
               {errorMsg && (
-                <div role="alert" className="px-3.5 py-2.5 rounded-xl bg-[#FF6B35]/15 border border-[#FF6B35]/40 text-xs text-[#FAFAFA] leading-relaxed">
+                <div role="alert" className="px-3.5 py-2.5 rounded-xl bg-[#FF5E2B]/15 border border-[#FF5E2B]/40 text-xs text-[#FAFAFA] leading-relaxed">
                   {errorMsg}
                 </div>
               )}
@@ -364,16 +384,16 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               <button
                 type="submit"
                 disabled={isSubmitting || isGoogleLoading}
-                className="w-full h-10 sm:h-11 px-4 rounded-xl bg-gradient-to-r from-[#FF6B35] to-[#FF7A30] hover:shadow-[0_0_25px_rgba(255,107,53,0.35)] active:scale-[0.98] text-[#050507] text-[13px] sm:text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60 transition-all"
+                className="w-full h-10 sm:h-11 px-4 rounded-xl bg-gradient-to-r from-[#FF5E2B] to-[#FF7A4F] hover:shadow-[0_0_25px_rgba(255,94,43,0.35)] active:scale-[0.98] text-[#050507] text-[13px] sm:text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60 transition-all"
               >
                 {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
-                <span>{mode === 'login' ? 'Masuk' : 'Daftar'}</span>
+                <span>{mode === 'login' ? 'Log in' : 'Sign up'}</span>
               </button>
             </form>
 
             <div className="flex items-center gap-3 my-3.5 sm:my-5">
               <div className="flex-1 h-px bg-white/[0.08]" />
-              <span className="text-[11px] text-[#8E8E93]">atau</span>
+              <span className="text-[11px] text-[#8E8E93]">or</span>
               <div className="flex-1 h-px bg-white/[0.08]" />
             </div>
 
@@ -384,7 +404,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               className="w-full h-10 sm:h-11 px-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] active:scale-[0.98] text-[13px] sm:text-sm font-medium text-[#FAFAFA] flex items-center justify-center gap-2.5 disabled:opacity-60 transition-all"
             >
               {isGoogleLoading ? (
-                <Loader2 className="w-4 h-4 animate-spin text-[#FF6B35]" aria-hidden="true" />
+                <Loader2 className="w-4 h-4 animate-spin text-[#FF5E2B]" aria-hidden="true" />
               ) : (
                 <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -405,30 +425,30 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   />
                 </svg>
               )}
-              <span>Lanjutkan dengan Google</span>
+              <span>Continue with Google</span>
             </button>
 
             <p className="text-center text-[11px] sm:text-xs text-white/55 mt-4 sm:mt-5">
               {mode === 'login' ? (
                 <>
-                  Belum punya akun?{' '}
+                  Don’t have an account?{' '}
                   <button
                     type="button"
                     onClick={() => switchMode('register')}
-                    className="text-[#FF6B35] hover:text-[#FF7A30] font-semibold transition-colors"
+                    className="text-[#FF5E2B] hover:text-[#FF7A4F] font-semibold transition-colors"
                   >
-                    Daftar
+                    Sign up
                   </button>
                 </>
               ) : (
                 <>
-                  Sudah punya akun?{' '}
+                  Already have an account?{' '}
                   <button
                     type="button"
                     onClick={() => switchMode('login')}
-                    className="text-[#FF6B35] hover:text-[#FF7A30] font-semibold transition-colors"
+                    className="text-[#FF5E2B] hover:text-[#FF7A4F] font-semibold transition-colors"
                   >
-                    Masuk
+                    Log in
                   </button>
                 </>
               )}
@@ -438,7 +458,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
         {/* Horizontal Smooth Infinite Marquee Showcase (Mobile Order 3 Below Login Card | Desktop Bottom-Left) */}
         <motion.section
-          aria-label="Koleksi album dan artis"
+          aria-label="Featured albums and artists"
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1], delay: 0.2 }}
@@ -446,21 +466,21 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         >
           <div className="flex items-center gap-2.5 text-[11px] font-medium text-white/55 tracking-wide">
             <span className="inline-flex items-end gap-[2px] h-3" aria-hidden="true">
-              <span className="w-[2px] h-2 bg-[#FF6B35] rounded-full kasatune-eq-bar" />
+              <span className="w-[2px] h-2 bg-[#FF5E2B] rounded-full kasatune-eq-bar" />
               <span
-                className="w-[2px] h-3 bg-[#FF7A30] rounded-full kasatune-eq-bar"
+                className="w-[2px] h-3 bg-[#FF7A4F] rounded-full kasatune-eq-bar"
                 style={{ animationDelay: '0.2s' }}
               />
               <span
-                className="w-[2px] h-1.5 bg-[#FF6B35] rounded-full kasatune-eq-bar"
+                className="w-[2px] h-1.5 bg-[#FF5E2B] rounded-full kasatune-eq-bar"
                 style={{ animationDelay: '0.45s' }}
               />
               <span
-                className="w-[2px] h-2.5 bg-[#FF7A30] rounded-full kasatune-eq-bar"
+                className="w-[2px] h-2.5 bg-[#FF7A4F] rounded-full kasatune-eq-bar"
                 style={{ animationDelay: '0.1s' }}
               />
             </span>
-            <span>Kurasi Album &amp; Artis Global</span>
+            <span>Curated albums &amp; artists from around the world</span>
           </div>
 
           <div className="kasatune-marquee-mask overflow-hidden py-1 -mx-1 px-1">

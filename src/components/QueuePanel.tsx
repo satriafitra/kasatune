@@ -51,13 +51,13 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
 
   return (
     <section
-      aria-label="Antrian Pemutaran"
+      aria-label="Queue"
       className={`w-full h-full flex flex-col overflow-hidden select-none ${isBare ? '' : 'kasatune-glass-drawer rounded-2xl'}`}
     >
       {/* Header */}
       <div className={`h-12 flex items-center justify-between flex-shrink-0 ${isBare ? 'px-5' : 'px-4 sm:px-5 border-b border-white/[0.06]'}`}>
         <span className="text-xs font-semibold text-[#FAFAFA] tracking-tight">
-          Antrian{manualQueue.length > 0 ? ` (${manualQueue.length})` : ''}
+          Queue{manualQueue.length > 0 ? ` (${manualQueue.length})` : ''}
         </span>
 
         <div className="flex items-center gap-1.5">
@@ -66,10 +66,10 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
               type="button"
               onClick={onClearQueue}
               className="h-7 px-2 rounded-lg text-[11px] font-medium text-[#8E8E93] hover:text-[#FAFAFA] flex items-center gap-1 transition-colors"
-              title="Kosongkan antrian"
+              title="Clear queue"
             >
               <Trash2 className="w-3 h-3" aria-hidden="true" />
-              <span>Bersihkan</span>
+              <span>Clear</span>
             </button>
           )}
 
@@ -78,7 +78,7 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
               type="button"
               onClick={onClose}
               className="hidden lg:flex w-8 h-8 rounded-lg items-center justify-center text-[#8E8E93] hover:text-[#FAFAFA] transition-colors"
-              aria-label="Tutup antrian"
+              aria-label="Close queue"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -91,7 +91,7 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
         {/* Sedang Diputar */}
         <div className="space-y-2">
           <p className="text-[11px] font-medium text-[#8E8E93]">
-            Sedang Diputar
+            Now playing
           </p>
           <div className="p-2.5 rounded-xl bg-white/[0.05] flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg overflow-hidden bg-[#101015] flex-shrink-0">
@@ -107,7 +107,7 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
               />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold text-[#FF6B35] truncate">
+              <p className="text-xs font-semibold text-[#FF5E2B] truncate">
                 {activeTrack.title}
               </p>
               <p className="text-[11px] text-[#8E8E93] truncate mt-0.5">
@@ -123,12 +123,12 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
         {/* Berikutnya di Antrian */}
         <div className="space-y-2">
           <p className="text-[11px] font-medium text-[#8E8E93]">
-            Berikutnya di Antrian ({manualQueue.length})
+            Next in queue ({manualQueue.length})
           </p>
 
           {manualQueue.length === 0 ? (
             <div className="py-5 text-xs text-[#8E8E93]">
-              Antrian kosong. Tambahkan lagu apa saja untuk diputar berurutan.
+              Your queue is empty. Add any song to play it next.
             </div>
           ) : (
             <div className="space-y-1">
@@ -173,7 +173,7 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
                         disabled={idx === 0}
                         onClick={() => onMoveQueuedTrack(idx, idx - 1)}
                         className={`p-1.5 rounded-lg ${idx === 0 ? 'text-white/15' : 'text-[#8E8E93] hover:text-[#FAFAFA]'}`}
-                        aria-label="Naikkan urutan"
+                        aria-label="Move up"
                       >
                         <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
@@ -182,7 +182,7 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
                         disabled={idx === manualQueue.length - 1}
                         onClick={() => onMoveQueuedTrack(idx, idx + 1)}
                         className={`p-1.5 rounded-lg ${idx === manualQueue.length - 1 ? 'text-white/15' : 'text-[#8E8E93] hover:text-[#FAFAFA]'}`}
-                        aria-label="Turunkan urutan"
+                        aria-label="Move down"
                       >
                         <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
@@ -190,8 +190,8 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
                       <button
                         type="button"
                         onClick={() => onRemoveQueuedTrack(idx)}
-                        className="p-1.5 rounded-lg text-[#8E8E93] hover:text-[#FF6B35]"
-                        aria-label="Hapus dari antrian"
+                        className="p-1.5 rounded-lg text-[#8E8E93] hover:text-[#FF5E2B]"
+                        aria-label="Remove from queue"
                       >
                         <X className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
@@ -207,7 +207,7 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
         {upcomingTracks.length > 0 && (
           <div className="space-y-2 pt-2 border-t border-white/[0.06]">
             <p className="text-[11px] font-medium text-[#8E8E93]">
-              {isShuffle ? 'Urutan Acak Berikutnya' : 'Putar Selanjutnya'}
+              {isShuffle ? 'Next up (shuffled)' : 'Next up'}
             </p>
 
             <div className="divide-y divide-white/[0.04]">

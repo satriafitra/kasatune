@@ -10,6 +10,8 @@
  */
 
 import type { BackendRadioheadTrack } from './backend';
+import { DEMO } from '../demo/demoMode';
+import * as demo from '../demo/demoData';
 import musicLibraryData from '../data/music_library.json';
 
 export function isValidImageUrl(url?: string | null): boolean {
@@ -45,6 +47,7 @@ export async function fetchArtistPortraitPhoto(
   artistName: string,
   signal?: AbortSignal
 ): Promise<string | null> {
+  if (DEMO) return demo.demoArtistByName(artistName)?.banner || null;
   const clean = (artistName || '').trim();
   if (!clean) return null;
 
@@ -292,6 +295,7 @@ export async function searchLiveArtists(
   query: string,
   signal?: AbortSignal
 ): Promise<LiveAlbumItem[]> {
+  if (DEMO) return demo.demoSearchArtists(query);
   const trimmed = query.trim();
   if (!trimmed || trimmed.length < 2) return [];
 
@@ -467,6 +471,7 @@ export async function searchLiveAlbums(
   limit: number = 24,
   signal?: AbortSignal
 ): Promise<LiveAlbumItem[]> {
+  if (DEMO) return demo.demoSearchAlbums(query).slice(0, limit);
   const trimmed = query.trim();
   if (!trimmed || trimmed.length < 2) return [];
 
@@ -532,6 +537,7 @@ export async function searchLiveAlbums(
 export async function fetchAlbumTracks(
   collectionId: number | string
 ): Promise<BackendRadioheadTrack[]> {
+  if (DEMO) return demo.demoAlbumTracks(collectionId);
   try {
     const url = `https://itunes.apple.com/lookup?id=${collectionId}&entity=song`;
     const res = await fetch(url);
@@ -592,6 +598,7 @@ export async function fetchAlbumTracks(
 export async function fetchArtistTracks(
   artistName: string
 ): Promise<BackendRadioheadTrack[]> {
+  if (DEMO) return demo.demoArtistTracks(artistName);
   try {
     const cleanQuery = decodeURIComponent(artistName.replace(/^online-artist-/, '')).trim();
     const lower = cleanQuery.toLowerCase();
@@ -832,6 +839,7 @@ export async function searchLiveMusic(
   limit: number = 15,
   signal?: AbortSignal
 ): Promise<BackendRadioheadTrack[]> {
+  if (DEMO) return demo.demoSearchTracks(query, limit);
   const trimmed = query.trim();
   if (!trimmed || trimmed.length < 2) return [];
 
@@ -1078,6 +1086,7 @@ async function fetchGtaTrendingTracks(): Promise<BackendRadioheadTrack[]> {
  * using the real current year and randomized recommendations.
  */
 export async function fetchHomeDiscovery(forceRefresh: boolean = false): Promise<LiveHomeDiscovery> {
+  if (DEMO) return demo.demoHomeDiscovery();
   const year = new Date().getFullYear();
   const cacheKey = `kasatune_home_discovery_v1_${year}`;
 

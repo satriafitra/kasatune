@@ -78,7 +78,7 @@ export const FriendSpotifyCard: React.FC<FriendSpotifyCardProps> = ({
   // Find active friend preset info if available
   const activePreset = KNOWN_FRIENDS.find((f) => f.id === discordUserId);
   const activeAvatar = playbackState?.avatarUrl || activePreset?.avatarUrl;
-  const activeName = playbackState?.friendName || activePreset?.name || 'Teman';
+  const activeName = playbackState?.friendName || activePreset?.name || 'Friend';
 
   return (
     <div className="mx-3 mb-2 rounded-xl bg-[#110F0E] border border-white/[0.07] shadow-md select-none transition-all overflow-hidden flex flex-col">
@@ -96,7 +96,7 @@ export const FriendSpotifyCard: React.FC<FriendSpotifyCardProps> = ({
           </div>
           <div className="flex items-center gap-1.5 min-w-0 truncate">
             <span className="text-xs font-bold text-[#FAF6F2] truncate group-hover:text-[#EEDFC7] transition-colors">
-              Pilih Teman (Live Sync)
+              Choose a friend (Live Sync)
             </span>
             <span
               className={`text-[9px] font-mono px-1.5 py-0.2 rounded font-bold ${
@@ -112,7 +112,7 @@ export const FriendSpotifyCard: React.FC<FriendSpotifyCardProps> = ({
 
         <div className="flex items-center gap-1 text-[#8C929C] group-hover:text-white transition-colors">
           <span className="text-[10px] font-medium">
-            {isSliderOpen ? 'Tutup' : 'Buka'}
+            {isSliderOpen ? 'Hide' : 'Show'}
           </span>
           <ChevronDown
             className={`w-3.5 h-3.5 transform transition-transform duration-200 ${
@@ -129,7 +129,7 @@ export const FriendSpotifyCard: React.FC<FriendSpotifyCardProps> = ({
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase tracking-wider text-[#949BA4]">
-                Pilihan Akun Teman
+                Friend accounts
               </span>
 
               <div className="flex items-center gap-1">
@@ -148,7 +148,7 @@ export const FriendSpotifyCard: React.FC<FriendSpotifyCardProps> = ({
                       ? 'bg-[#5865F2] border-[#5865F2] text-white'
                       : 'bg-[#1C1E22] border-[#282B32] text-[#949BA4] hover:text-white'
                   }`}
-                  title="Masukkan Discord User ID kustom"
+                  title="Enter a custom Discord user ID"
                 >
                   <MessageSquare className="w-2.5 h-2.5" />
                   <span>+ Custom ID</span>
@@ -172,7 +172,7 @@ export const FriendSpotifyCard: React.FC<FriendSpotifyCardProps> = ({
                     ? 'bg-[#CE7F20]/15 border-[#CE7F20] ring-1 ring-[#CE7F20]/40'
                     : 'bg-[#171412] border-white/[0.07] hover:bg-[#1E1A17] hover:border-white/[0.15]'
                 }`}
-                title={`Pilih ${f.name} (@${f.username}) - ${f.tag}`}
+                title={`Select ${f.name} (@${f.username}) - ${f.tag}`}
               >
                 <div className="flex items-center justify-between">
                   <div className="relative flex-shrink-0">
@@ -197,7 +197,7 @@ export const FriendSpotifyCard: React.FC<FriendSpotifyCardProps> = ({
                         : 'bg-[#26221F] text-[#9E958D]'
                     }`}
                   >
-                    {isSelected ? 'AKTIF' : isFriendPlaying ? 'PLAY' : 'IDLE'}
+                    {isSelected ? 'ACTIVE' : isFriendPlaying ? 'PLAY' : 'IDLE'}
                   </span>
                 </div>
 
@@ -229,14 +229,14 @@ export const FriendSpotifyCard: React.FC<FriendSpotifyCardProps> = ({
               ? 'bg-[#CE7F20]/15 border border-[#CE7F20]/35 text-[#CE7F20] font-semibold'
               : 'text-[#9E958D] hover:text-white border border-transparent'
           }`}
-          title="Sinkronkan pemutaran dengan lagu teman secara real-time"
+          title="Sync playback with your friend’s music in real time"
         >
           <span
             className={`w-1.5 h-1.5 rounded-full ${
               isConnected ? 'bg-[#CE7F20]' : 'bg-[#756E68]'
             }`}
           />
-          <span>Live Sync Teman</span>
+          <span>Friend Live Sync</span>
         </button>
 
         <button
@@ -248,10 +248,10 @@ export const FriendSpotifyCard: React.FC<FriendSpotifyCardProps> = ({
               ? 'bg-[#282B32] border border-[#3E4249] text-white font-semibold'
               : 'text-[#949BA4] hover:text-white border border-transparent'
           }`}
-          title="Bebas memutar musik sendiri tanpa sinkronisasi teman"
+          title="Play your own music without syncing to a friend"
         >
           <Headphones className="w-3.5 h-3.5 text-[#949BA4]" />
-          <span>Mode Mandiri</span>
+          <span>Solo mode</span>
         </button>
       </div>
 
@@ -259,20 +259,20 @@ export const FriendSpotifyCard: React.FC<FriendSpotifyCardProps> = ({
       {isEditingDiscord && (
         <div className="p-2.5 rounded-lg bg-[#141619] border border-[#5865F2]/40 flex flex-col gap-2 text-xs">
           <div className="text-[#949BA4] leading-tight">
-            Masukkan <b>Discord User ID</b> teman baru kamu:
+            Enter your new friend’s <b>Discord user ID</b>:
           </div>
           <div className="flex items-center gap-1">
             <input
               type="text"
               value={inputDiscordId}
               onChange={(e) => setInputDiscordId(e.target.value)}
-              placeholder="Contoh: 519781597155950602"
+              placeholder="e.g. 519781597155950602"
               className="flex-1 bg-[#0E1013] border border-[#282B32] rounded px-2.5 py-1 text-white text-xs font-mono outline-none focus:border-[#5865F2]"
             />
             <button
               onClick={handleSaveDiscordId}
               className="px-2.5 py-1 bg-[#5865F2] hover:bg-[#4752C4] text-white rounded font-bold transition-colors flex items-center"
-              title="Simpan ID"
+              title="Save ID"
             >
               <Check className="w-3 h-3" />
             </button>
@@ -284,7 +284,7 @@ export const FriendSpotifyCard: React.FC<FriendSpotifyCardProps> = ({
             </button>
           </div>
           <div className="text-[10px] text-[#656A74]">
-            *Teman kamu harus join server <b>discord.gg/lanyard</b> sekali saja.
+            *Your friend only needs to join <b>discord.gg/lanyard</b> once.
           </div>
         </div>
       )}
@@ -299,13 +299,13 @@ export const FriendSpotifyCard: React.FC<FriendSpotifyCardProps> = ({
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-white">Mode Mandiri Aktif</span>
+                <span className="text-xs font-bold text-white">Solo mode on</span>
                 <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[#282B32] text-[#949BA4] font-semibold">
                   STANDALONE
                 </span>
               </div>
               <p className="text-xs text-[#949BA4] leading-relaxed pt-1">
-                Kamu bebas memutar Radiohead &amp; album artis lain tanpa terikat playlist teman.
+                Play Radiohead &amp; any other artist freely, without following a friend’s playlist.
               </p>
             </div>
           </div>
@@ -313,10 +313,10 @@ export const FriendSpotifyCard: React.FC<FriendSpotifyCardProps> = ({
           <button
             onClick={onToggleConnect}
             className="w-full h-8 px-3 rounded-lg bg-[#CE7F20] text-[#0B0B0C] text-xs font-semibold flex items-center justify-center gap-2"
-            title="Sambungkan kembali ke Live Sync teman"
+            title="Reconnect to your friend’s Live Sync"
           >
             <Radio className="w-3.5 h-3.5" />
-            <span>Sambungkan Kembali Live Sync</span>
+            <span>Reconnect Live Sync</span>
           </button>
         </div>
       ) : (
@@ -341,7 +341,7 @@ export const FriendSpotifyCard: React.FC<FriendSpotifyCardProps> = ({
                   {activeName}
                 </span>
                 <span className="text-[9px] text-[#9E958D] truncate leading-none pt-0.5">
-                  {isPlaying ? 'Mendengarkan di Spotify' : 'Standby / Tidak memutar lagu'}
+                  {isPlaying ? 'Listening on Spotify' : 'Standby / Not playing'}
                 </span>
               </div>
             </div>
@@ -417,10 +417,10 @@ export const FriendSpotifyCard: React.FC<FriendSpotifyCardProps> = ({
               <button
                 onClick={onToggleConnect}
                 className="w-full h-7 px-2 mt-0.5 rounded-lg bg-[#CE7F20]/15 border border-[#CE7F20]/35 hover:bg-[#CE7F20]/25 text-[#CE7F20] text-[10px] font-bold flex items-center justify-center gap-1.5 transition-all shadow-sm"
-                title="Klik untuk disconnect & beralih ke musik mandiri"
+                title="Click to disconnect and switch to your own music"
               >
                 <CheckCircle2 className="w-3 h-3 text-[#CE7F20]" />
-                <span>Connected (Live Sync) &bull; Klik Disconnect</span>
+                <span>Connected (Live Sync) &bull; Click to disconnect</span>
               </button>
             </div>
           ) : (
@@ -428,9 +428,9 @@ export const FriendSpotifyCard: React.FC<FriendSpotifyCardProps> = ({
               <div className="flex items-start gap-2 text-[#A8A099]">
                 <Moon className="w-4 h-4 text-[#EEDFC7] flex-shrink-0 mt-0.5" />
                 <div className="min-w-0 flex-1 text-[10px] leading-snug">
-                  <span className="text-[#FAF6F2] font-semibold">{activeName}</span> sedang tidak memutar lagu.
+                  <span className="text-[#FAF6F2] font-semibold">{activeName}</span> isn’t playing anything right now.
                   <span className="text-[#756E68] block pt-0.5">
-                    Kasatune standby &amp; siap sinkron otomatis begitu lagu diputar.
+                    Kasatune is on standby &amp; will sync as soon as a song starts.
                   </span>
                 </div>
               </div>
@@ -438,19 +438,19 @@ export const FriendSpotifyCard: React.FC<FriendSpotifyCardProps> = ({
               <button
                 onClick={onSwitchToMyMusic || onToggleConnect}
                 className="w-full h-8 px-3 rounded-xl bg-[#CE7F20]/15 hover:bg-[#CE7F20]/25 border border-[#CE7F20]/35 text-[#EEDFC7] text-xs font-bold flex items-center justify-center gap-2 transition-all active:scale-95"
-                title="Beralih ke mode mandiri dan putar lagu dari koleksi kamu"
+                title="Switch to solo mode and play from your library"
               >
                 <Music2 className="w-3.5 h-3.5 text-[#CE7F20]" />
-                <span>Putar Musik Sendiri</span>
+                <span>Play my own music</span>
               </button>
 
               <button
                 onClick={onToggleConnect}
                 className="w-full h-7 px-2 rounded-lg bg-[#151210] border border-white/[0.07] hover:border-white/20 text-[#A8A099] hover:text-white text-[9.5px] font-medium flex items-center justify-center gap-1 transition-all"
-                title="Disconnect dari sesi standby teman"
+                title="Disconnect from your friend’s standby session"
               >
                 <X className="w-2.5 h-2.5 text-[#756E68]" />
-                <span>Putuskan Sambungan (Disconnect)</span>
+                <span>Disconnect</span>
               </button>
             </div>
           )}
