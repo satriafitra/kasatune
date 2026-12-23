@@ -6,6 +6,7 @@
 import React from 'react';
 import { Heart, ListMusic, Plus } from 'lucide-react';
 import type { UserPlaylist } from '../hooks/usePlaylists';
+import { sizedImage } from '../utils/format';
 
 interface PlaylistsHubProps {
   playlists: UserPlaylist[];
@@ -31,11 +32,11 @@ export const PlaylistCover: React.FC<{ playlist: UserPlaylist; className?: strin
       ) : covers.length >= 4 ? (
         <div className="grid grid-cols-2 grid-rows-2 w-full h-full">
           {covers.map((c) => (
-            <img key={c} src={c} alt="" loading="lazy" className="w-full h-full object-cover" />
+            <img key={c} src={sizedImage(c, 120)} alt="" loading="lazy" className="w-full h-full object-cover" />
           ))}
         </div>
       ) : covers.length > 0 ? (
-        <img src={covers[0]} alt="" loading="lazy" className="w-full h-full object-cover" />
+        <img src={sizedImage(covers[0], 260)} alt="" loading="lazy" className="w-full h-full object-cover" />
       ) : (
         <div className="w-full h-full flex items-center justify-center">
           <ListMusic className="w-1/4 h-1/4 text-[#8E8E93]" aria-hidden="true" />

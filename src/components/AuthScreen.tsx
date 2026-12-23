@@ -1,16 +1,9 @@
-/**
- * AuthScreen Component
- * Editorial Dark Minimalist Login & Register screen aligned with Kasatune Home canvas:
- * - Unified deep obsidian canvas (#050507) + warm #FF5E2B radial ambient glows + subtle 4% SVG film grain
- * - Asymmetric borderless 2-column split:
- *   - Left: Editorial gradient headline + live smooth infinite album/artist showcase marquee (static valid local covers)
- *   - Right: Refined glassmorphism card (blur 24px, inner top highlight, animated segmented tab pill, generous inputs)
- */
+/** AuthScreen: log in and sign up, next to a strip of albums from the catalogue. */
 
 import React, { useState, useEffect } from 'react';
 import { DEMO, DEMO_USER } from '../demo/demoMode';
 import { DEMO_ALBUMS } from '../demo/demoData';
-import { motion } from 'framer-motion';
+import { Notice } from './Feedback';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { KasatuneLogoIcon } from './KasatuneLogo';
 import {
@@ -202,16 +195,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               'radial-gradient(circle, rgba(255, 122, 48, 0.17) 0%, rgba(140, 42, 22, 0.08) 46%, transparent 74%)',
           }}
         />
-        {/* Subtle 4% SVG Film Grain Overlay over glows */}
-        <div className="absolute inset-0 kasatune-grain !opacity-[0.04]" />
+
       </div>
 
       {/* Minimal Top Bar */}
-      <motion.header
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1], delay: 0.04 }}
-        className="relative z-10 w-full max-w-[1280px] mx-auto px-4 sm:px-10 lg:px-14 pt-4 sm:pt-6 pb-1 sm:pb-2 flex items-center justify-between flex-shrink-0"
+      <header
+        className="k-page-in relative z-10 w-full max-w-[1280px] mx-auto px-4 sm:px-10 lg:px-14 pt-4 sm:pt-6 pb-1 sm:pb-2 flex items-center justify-between flex-shrink-0"
       >
         <div className="flex items-center gap-2.5">
           <KasatuneLogoIcon size={24} />
@@ -222,16 +211,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         <span className="text-xs font-mono text-[#8E8E93] tabular-nums">
           {currentYear}
         </span>
-      </motion.header>
+      </header>
 
       {/* Main Borderless Asymmetric Split Canvas (Mobile: Headline -> Centered Login Card -> Photo Slider) */}
       <main className="relative z-10 flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-10 lg:px-14 py-4 sm:py-6 lg:py-8 grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[auto_auto] lg:content-center items-center gap-6 sm:gap-8 lg:gap-x-12 lg:gap-y-8">
         {/* Editorial Headline (Mobile Order 1 | Desktop Top-Left) */}
-        <motion.section
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1], delay: 0.08 }}
-          className="order-1 lg:order-none lg:col-start-1 lg:col-span-7 lg:row-start-1 lg:self-end space-y-2.5 sm:space-y-4 min-w-0"
+        <section
+          style={{ animationDelay: '60ms' }}
+          className="k-page-in order-1 lg:order-none lg:col-start-1 lg:col-span-7 lg:row-start-1 lg:self-end space-y-2.5 sm:space-y-4 min-w-0"
         >
           <h1 className="text-[26px] sm:text-5xl lg:text-[52px] font-bold tracking-tight leading-[1.12] sm:leading-[1.1] text-[#FAFAFA] max-w-2xl">
             Listen to{' '}
@@ -241,25 +228,29 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             with synced lyrics and a fast queue.
           </h1>
           <p className="text-xs sm:text-base text-white/60 leading-relaxed max-w-md">
-            Save your favorite artists, track your monthly listening, and skip songs instantly with no gaps.
+            Save your favorite artists, build playlists, and see how much you listen.
           </p>
-        </motion.section>
+        </section>
 
         {/* Refined Glassmorphism Auth Card (Mobile Order 2 Centered Above Slider | Desktop Right Column) */}
-        <motion.section
+        <section
           aria-label="Account sign-in"
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.58, ease: [0.22, 1, 0.36, 1], delay: 0.14 }}
-          className="order-2 lg:order-none lg:col-start-8 lg:col-span-5 lg:row-start-1 lg:row-span-2 flex justify-center lg:justify-end w-full"
+          style={{ animationDelay: '110ms' }}
+          className="k-page-in order-2 lg:order-none lg:col-start-8 lg:col-span-5 lg:row-start-1 lg:row-span-2 flex justify-center lg:justify-end w-full"
         >
           <div className="w-full max-w-[400px] sm:max-w-[410px] kasatune-auth-glass rounded-2xl sm:rounded-3xl p-5 sm:p-8 mx-auto lg:mx-0">
             {/* Animated Segmented Pill Tab Switcher */}
             <div
               role="tablist"
               aria-label="Sign-in mode"
-              className="grid grid-cols-2 p-1 rounded-xl bg-white/[0.04] border border-white/[0.07] mb-4 sm:mb-6"
+              className="relative grid grid-cols-2 p-1 rounded-xl bg-white/[0.04] border border-white/[0.07] mb-4 sm:mb-6"
             >
+              <span
+                aria-hidden="true"
+                className={`absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-lg bg-white/[0.11] border border-white/[0.08] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  mode === 'register' ? 'translate-x-full' : ''
+                }`}
+              />
               <button
                 type="button"
                 role="tab"
@@ -269,13 +260,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   mode === 'login' ? 'text-[#FAFAFA]' : 'text-[#8E8E93] hover:text-[#FAFAFA]'
                 }`}
               >
-                {mode === 'login' && (
-                  <motion.span
-                    layoutId="auth-tab-pill"
-                    transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-                    className="absolute inset-0 rounded-lg bg-white/[0.11] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] -z-10"
-                  />
-                )}
                 Log in
               </button>
 
@@ -288,13 +272,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   mode === 'register' ? 'text-[#FAFAFA]' : 'text-[#8E8E93] hover:text-[#FAFAFA]'
                 }`}
               >
-                {mode === 'register' && (
-                  <motion.span
-                    layoutId="auth-tab-pill"
-                    transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-                    className="absolute inset-0 rounded-lg bg-white/[0.11] border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] -z-10"
-                  />
-                )}
                 Sign up
               </button>
             </div>
@@ -376,9 +353,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               </div>
 
               {errorMsg && (
-                <div role="alert" className="px-3.5 py-2.5 rounded-xl bg-[#FF5E2B]/15 border border-[#FF5E2B]/40 text-xs text-[#FAFAFA] leading-relaxed">
-                  {errorMsg}
-                </div>
+                <Notice>{errorMsg}</Notice>
               )}
 
               <button
@@ -454,15 +429,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               )}
             </p>
           </div>
-        </motion.section>
+        </section>
 
         {/* Horizontal Smooth Infinite Marquee Showcase (Mobile Order 3 Below Login Card | Desktop Bottom-Left) */}
-        <motion.section
+        <section
           aria-label="Featured albums and artists"
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1], delay: 0.2 }}
-          className="order-3 lg:order-none lg:col-start-1 lg:col-span-7 lg:row-start-2 lg:self-start space-y-2.5 sm:space-y-3 min-w-0 w-full"
+          style={{ animationDelay: '160ms' }}
+          className="k-page-in order-3 lg:order-none lg:col-start-1 lg:col-span-7 lg:row-start-2 lg:self-start space-y-2.5 sm:space-y-3 min-w-0 w-full"
         >
           <div className="flex items-center gap-2.5 text-[11px] font-medium text-white/55 tracking-wide">
             <span className="inline-flex items-end gap-[2px] h-3" aria-hidden="true">
@@ -512,7 +485,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               ))}
             </div>
           </div>
-        </motion.section>
+        </section>
       </main>
 
       <footer className="relative z-10 w-full max-w-[1280px] mx-auto px-4 sm:px-10 lg:px-14 py-3 sm:py-5 text-[11px] text-white/45 flex-shrink-0">

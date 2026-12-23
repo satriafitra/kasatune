@@ -9,8 +9,8 @@
  *   3. Resolved stream src       (signed token / direct file, shared via CDN)
  *   4. YouTube IFrame fallback   (when the server only found video ids)
  *
- * Only state that the UI needs is kept in React state, and the playback clock
- * ticks at 5Hz so the app no longer re-renders on every animation frame.
+ * The playback position lives in audioClock (utils/clock.ts), not in React
+ * state, so a playing song does not re-render the app.
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
@@ -26,6 +26,7 @@ import {
   invalidateResolvedSource,
 } from '../utils/mediaCache';
 import { scopedStorageKey } from '../utils/authStore';
+import { audioClock } from '../utils/clock';
 
 let ytApiPromise: Promise<any> | null = null;
 function loadYouTubeIframeApi(): Promise<any> {
@@ -57,7 +58,7 @@ export interface AudioEngine {
   isPlaying: boolean;
   /** True while a track is loading or the network stalls mid-song. */
   isBuffering: boolean;
-  currentTime: number; // seconds
+
   duration: number; // seconds
   volume: number;
   setVolume: (v: number) => void;
@@ -74,7 +75,7 @@ interface UseAudioEngineOptions {
   accountEmail?: string | null;
 }
 
-const CLOCK_TICK_MS = 200;
+const CLOCK_TICK_MS = 100;
 const PLAYTIME_SAVE_MS = 4000;
 // Cache the whole current song only after playback has settled, so the
 // background download never competes with the first seconds of streaming.
@@ -91,7 +92,7 @@ export function useAudioEngine(options?: UseAudioEngineOptions): AudioEngine {
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
+
   const [duration, setDuration] = useState(0);
   const [volume, setVolumeState] = useState<number>(() => {
     try {
@@ -238,6 +239,7 @@ export function useAudioEngine(options?: UseAudioEngineOptions): AudioEngine {
               } catch {}
             }
             setPlaying(false);
+            onAudioErrorRef.current?.();
           },
         },
       });
@@ -355,7 +357,7 @@ export function useAudioEngine(options?: UseAudioEngineOptions): AudioEngine {
     };
   }, [savePlaytime, setPlaying, startYtFallback, updateDuration]);
 
-  // ---- 5Hz clock: the only thing that re-renders the app while playing ---
+  // ---- Clock --------------------------------------------------------------
   useEffect(() => {
     if (!isPlaying) return;
     const id = setInterval(() => {
@@ -371,7 +373,7 @@ export function useAudioEngine(options?: UseAudioEngineOptions): AudioEngine {
         t = audioRef.current.currentTime;
       }
       currentTimeRef.current = t;
-      setCurrentTime(t);
+      audioClock.set(t);
     }, CLOCK_TICK_MS);
     return () => clearInterval(id);
   }, [isPlaying, savePlaytime, updateDuration]);
@@ -391,7 +393,7 @@ export function useAudioEngine(options?: UseAudioEngineOptions): AudioEngine {
       const safeDuration = durationSec > 0 ? durationSec : 0;
       const safeInitial = Math.max(0, safeDuration > 0 ? Math.min(safeDuration, initialTimeSec) : initialTimeSec);
       currentTimeRef.current = safeInitial;
-      setCurrentTime(safeInitial);
+      audioClock.set(safeInitial);
       durationRef.current = safeDuration;
       setDuration(safeDuration);
       pendingSeekRef.current = safeInitial > 0 ? safeInitial : null;
@@ -516,7 +518,7 @@ export function useAudioEngine(options?: UseAudioEngineOptions): AudioEngine {
       const max = durationRef.current > 0 ? durationRef.current : Number.MAX_SAFE_INTEGER;
       const clamped = Math.max(0, Math.min(max, seconds));
       currentTimeRef.current = clamped;
-      setCurrentTime(clamped);
+      audioClock.set(clamped);
       savePlaytime(clamped, true);
 
       if (isYtRef.current) {
@@ -539,7 +541,6 @@ export function useAudioEngine(options?: UseAudioEngineOptions): AudioEngine {
   return {
     isPlaying,
     isBuffering,
-    currentTime,
     duration,
     volume,
     setVolume,

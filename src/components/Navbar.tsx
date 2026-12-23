@@ -11,6 +11,8 @@ import { KasatuneLogoIcon } from './KasatuneLogo';
 import type { BackendRadioheadTrack } from '../api/backend';
 import type { AuthUser } from '../utils/authStore';
 import { isSameTrack } from '../api/liveSearch';
+import { formatDuration, sizedImage } from '../utils/format';
+import { StateMessage } from './Feedback';
 import type { AlbumFilterType } from './DiscordServerRail';
 
 interface NavbarProps {
@@ -31,6 +33,8 @@ interface NavbarProps {
   tracks?: BackendRadioheadTrack[];
   liveTracks?: BackendRadioheadTrack[];
   isLoadingLive?: boolean;
+  hasLiveError?: boolean;
+  onRetryLive?: () => void;
   onSelectTrack?: (track: BackendRadioheadTrack) => void;
   activeTrackId?: string;
   isLikedTrack?: (trackId: string) => boolean;
@@ -58,6 +62,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   tracks = [],
   liveTracks = [],
   isLoadingLive = false,
+  hasLiveError = false,
+  onRetryLive,
   onSelectTrack,
   activeTrackId,
   isLikedTrack,
@@ -140,13 +146,20 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const totalMatches = localMatches.length + deduplicatedLiveMatches.length;
 
-  const formatDuration = (ms: number) => {
-    if (!ms || ms <= 0) return '3:45';
-    const totalSec = Math.floor(ms / 1000);
-    const min = Math.floor(totalSec / 60);
-    const sec = totalSec % 60;
-    return `${min}:${sec < 10 ? '0' : ''}${sec}`;
-  };
+
+
+  // What the result list says when there is nothing (more) to show
+  const liveNotice = isLoadingLive ? null : hasLiveError ? (
+    <StateMessage
+      error
+      className="py-8"
+      title="Couldn’t search online"
+      message={totalMatches > 0 ? 'Only songs from the Kasatune catalogue are shown.' : 'Check your connection, then try again.'}
+      action={onRetryLive && { label: 'Try again', onClick: onRetryLive }}
+    />
+  ) : totalMatches === 0 ? (
+    <StateMessage className="py-10" title={`No results for “${searchQuery.trim()}”`} message="Check the spelling or try different keywords." />
+  ) : null;
 
   const handleSelectSong = (track: BackendRadioheadTrack) => {
     onSelectTrack?.(track);
@@ -284,7 +297,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             {/* Glass Search Results Popover */}
             {isDropdownOpen && searchQuery.trim().length >= 1 && (
-              <div className="k-page-in absolute top-full left-0 right-0 mt-2.5 bg-[#0C0C0F]/95 backdrop-blur-2xl border border-white/[0.08] rounded-2xl shadow-2xl z-50 overflow-hidden max-h-[440px] flex flex-col">
+              <div className="k-page-in absolute top-full left-0 right-0 mt-2.5 bg-[var(--k-surface)] border border-[var(--k-line)] rounded-2xl shadow-2xl z-50 overflow-hidden max-h-[440px] flex flex-col">
                 <div className="px-4 py-2.5 border-b border-white/[0.06] flex items-center justify-between text-xs text-[#8E8E93]">
                   <span className="truncate">
                     {totalMatches} {totalMatches === 1 ? 'result' : 'results'} for <strong className="text-[#FAFAFA] font-medium">"{searchQuery}"</strong>
@@ -311,8 +324,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                         >
                           <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 bg-[#141418]">
                             <img
-                              src={t.coverUrl}
-                              alt={t.title}
+                              src={sizedImage(t.coverUrl, 40)}
+                              alt=""
                               width={40}
                               height={40}
                               className="w-full h-full object-cover kasatune-photo"
@@ -352,12 +365,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     );
                   })}
 
-                  {totalMatches === 0 && !isLoadingLive && (
-                    <div className="py-10 px-4 text-center">
-                      <p className="text-xs font-medium text-[#FAFAFA]">No results</p>
-                      <p className="text-[11px] text-[#8E8E93] mt-1">Try a different song title or artist name.</p>
-                    </div>
-                  )}
+                  {liveNotice}
                 </div>
               </div>
             )}
@@ -505,7 +513,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                             className="flex items-center gap-3 min-w-0 flex-1 text-left px-2 py-1.5 rounded-xl active:bg-[var(--k-hover)]"
                           >
                             <img
-                              src={t.coverUrl}
+                              src={sizedImage(t.coverUrl, 48)}
                               alt=""
                               width={48}
                               height={48}
@@ -530,12 +538,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       Finding more songs…
                     </div>
                   )}
-                  {totalMatches === 0 && !isLoadingLive && (
-                    <div className="px-4 pt-10 text-center">
-                      <p className="text-[15px] font-semibold">No results for “{searchQuery.trim()}”</p>
-                      <p className="text-[13px] text-[var(--k-muted)] mt-1">Check the spelling or try different keywords.</p>
-                    </div>
-                  )}
+                  {liveNotice}
                 </>
               )}
             </div>

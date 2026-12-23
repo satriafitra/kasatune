@@ -5,18 +5,47 @@
  * - Clean header with Back to Now Playing, Focus Expand toggle, and Close button
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { Maximize2, Minimize2, X } from 'lucide-react';
 import type { LyricLine } from '../utils/lrcParser';
 import { findActiveLyricIndex, formatTime } from '../utils/lrcParser';
 import type { AlbumColors } from '../hooks/useAlbumColor';
+import type { LyricsState } from '../hooks/useMusicSync';
+import { displayClock, useClock } from '../utils/clock';
+
+/** What to show when a song has no lines to sing along to. */
+export const LyricsFallback: React.FC<{ state: LyricsState; onRetry?: () => void; className?: string }> = ({ state, onRetry, className = '' }) => {
+  if (state.status === 'loading') {
+    return (
+      <div className={`space-y-3 ${className}`} role="status" aria-label="Loading lyrics">
+        <div className="w-4/5 max-w-[260px] h-4 rounded bg-white/[0.10]" />
+        <div className="w-3/5 max-w-[200px] h-4 rounded bg-white/[0.07]" />
+        <div className="w-2/3 max-w-[220px] h-4 rounded bg-white/[0.05]" />
+      </div>
+    );
+  }
+  const failed = state.status === 'error';
+  return (
+    <div className={className} role={failed ? 'alert' : undefined}>
+      <p className="text-sm font-semibold text-white/90">
+        {failed ? 'Couldn’t load the lyrics' : state.instrumental ? 'This song is instrumental' : 'No lyrics for this song yet'}
+      </p>
+      <p className="text-xs text-white/60 mt-1 leading-relaxed">
+        {failed ? 'Check your connection, then try again.' : state.instrumental ? 'Sit back and listen.' : 'We only show lyrics we could match to the song.'}
+      </p>
+      {failed && onRetry && (
+        <button type="button" onClick={onRetry} className="k-press mt-3 h-9 px-4 rounded-full bg-white/[0.14] hover:bg-white/[0.22] text-white text-[13px] font-semibold">
+          Try again
+        </button>
+      )}
+    </div>
+  );
+};
 
 interface DynamicLyricsProps {
-  lyrics: LyricLine[];
-  plainLyrics?: string | null;
-  currentProgressMs: number;
+  state: LyricsState;
+  onRetry?: () => void;
   colors: AlbumColors;
-  isLoading: boolean;
   onSeek: (timeMs: number) => void;
   trackTitle: string;
   artistName?: string;
@@ -29,12 +58,39 @@ interface DynamicLyricsProps {
   variant?: 'card' | 'bare';
 }
 
+const LyricRow = React.memo<{
+  line: LyricLine;
+  isActive: boolean;
+  isExpanded: boolean;
+  onPick: (timeMs: number) => void;
+  activeRef: React.RefObject<HTMLButtonElement | null>;
+}>(({ line, isActive, isExpanded, onPick, activeRef }) => (
+  <button
+    type="button"
+    ref={isActive ? activeRef : null}
+    aria-current={isActive ? 'true' : undefined}
+    onClick={() => onPick(line.timeMs)}
+    className={`group kasatune-lyric-line kasatune-lyric-font w-full text-left flex flex-col items-start py-1 ${
+      isActive ? 'kasatune-lyric-active' : 'kasatune-lyric-inactive'
+    }`}
+  >
+    <span
+      className={`block break-words max-w-full leading-[1.32] tracking-[-0.02em] font-bold ${
+        isExpanded ? 'text-[28px] sm:text-[36px] lg:text-[40px]' : 'text-[22px] sm:text-2xl'
+      }`}
+    >
+      {line.text === '♪' ? 'Instrumental' : line.text}
+    </span>
+    {line.subText && (
+      <span className={`block leading-[1.4] mt-1.5 font-medium text-xs sm:text-sm ${isActive ? 'text-white/85' : 'text-white/65'}`}>{line.subText}</span>
+    )}
+  </button>
+));
+
 export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
-  lyrics,
-  plainLyrics,
-  currentProgressMs,
+  state,
+  onRetry,
   colors,
-  isLoading,
   onSeek,
   trackTitle,
   artistName,
@@ -49,8 +105,16 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
   const manualPauseUntilRef = useRef<number>(0);
-  const [, setScrollTick] = useState(0);
-  const activeIndex = findActiveLyricIndex(lyrics, currentProgressMs);
+  const lyrics = state.lines;
+  const plainLyrics = state.plain;
+  // Re-renders only when the line changes, not on every clock tick
+  const activeIndex = useClock(displayClock, (ms) => findActiveLyricIndex(lyrics, ms));
+  const onSeekRef = useRef(onSeek);
+  onSeekRef.current = onSeek;
+  const pickLine = useCallback((timeMs: number) => {
+    manualPauseUntilRef.current = 0;
+    onSeekRef.current(timeMs);
+  }, []);
 
   useEffect(() => {
     manualPauseUntilRef.current = 0;
@@ -63,17 +127,17 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
     if (activeIndex === -1) return;
     if (Date.now() < manualPauseUntilRef.current) return;
 
-    if (activeLineRef.current && containerRef.current) {
-      activeLineRef.current.scrollIntoView({
-        behavior: 'smooth',
-        block: 'center',
-      });
+    // Scroll this list only (scrollIntoView would also move the page around it)
+    const box = containerRef.current;
+    const el = activeLineRef.current;
+    if (box && el) {
+      const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+      box.scrollTo({ top: top - box.clientHeight / 2 + el.clientHeight / 2, behavior: 'smooth' });
     }
-  }, [activeIndex]);
+  }, [activeIndex, lyrics]);
 
   const handleUserManualScroll = () => {
     manualPauseUntilRef.current = Date.now() + 4000;
-    setScrollTick((t) => t + 1);
   };
 
   const isIntro = lyrics.length > 0 && activeIndex === -1 && lyrics[0].timeMs > 2500;
@@ -157,71 +221,37 @@ export const DynamicLyrics: React.FC<DynamicLyricsProps> = ({
         }`}
       >
         <div className={`flex flex-col ${isExpanded ? 'max-w-3xl w-full mx-auto py-8 gap-6' : 'gap-4 py-2'}`}>
-          {isLoading && lyrics.length === 0 && !plainLyrics ? (
-            <div className="space-y-3 py-20">
-              <div className="w-44 h-4 rounded bg-white/[0.06]" />
-              <div className="w-60 h-4 rounded bg-white/[0.04]" />
-            </div>
-          ) : lyrics.length > 0 ? (
+          {lyrics.length > 0 ? (
             <>
+              {state.approximate && (
+                <p className="text-xs text-white/60 pb-1">Timed for another version of this song, so lines may be slightly early or late.</p>
+              )}
               {isIntro && (
                 <p className="text-xs text-white/75 font-medium pb-2">
                   Vocals start at {formatTime(lyrics[0].timeMs)}
                 </p>
               )}
 
-              {lyrics.map((line, index) => {
-                const isActive = index === activeIndex;
-                const isMusicalBreak = line.text === '♪';
-
-                return (
-                  <button
-                    key={line.id}
-                    type="button"
-                    ref={isActive ? activeLineRef : null}
-                    onClick={() => {
-                      manualPauseUntilRef.current = 0;
-                      onSeek(line.timeMs);
-                    }}
-                    className={`group kasatune-lyric-line kasatune-lyric-font w-full text-left flex flex-col items-start py-1 ${
-                      isActive ? 'kasatune-lyric-active' : 'kasatune-lyric-inactive'
-                    }`}
-                  >
-                    <p
-                      className={`break-words max-w-full leading-[1.32] tracking-[-0.02em] ${
-                        isExpanded
-                          ? 'text-[28px] sm:text-[36px] lg:text-[40px]'
-                          : 'text-[22px] sm:text-2xl'
-                      } ${isActive ? 'font-extrabold' : 'font-bold'}`}
-                    >
-                      {isMusicalBreak ? 'Instrumental' : line.text}
-                    </p>
-
-                    {line.subText && (
-                      <p
-                        className={`leading-[1.4] mt-1.5 ${
-                          isActive
-                            ? 'text-white/85 font-semibold text-xs sm:text-sm'
-                            : 'text-white/65 font-medium text-xs'
-                        }`}
-                      >
-                        {line.subText}
-                      </p>
-                    )}
-                  </button>
-                );
-              })}
+              {lyrics.map((line, index) => (
+                <LyricRow
+                  key={line.id}
+                  line={line}
+                  isActive={index === activeIndex}
+                  isExpanded={isExpanded}
+                  onPick={pickLine}
+                  activeRef={activeLineRef}
+                />
+              ))}
             </>
           ) : plainLyrics ? (
-            <div className="space-y-4 py-4">
+            <div className="space-y-3 py-4">
+              <p className="text-xs text-white/60">These lyrics aren’t synced to the song.</p>
               <pre className="kasatune-lyric-font text-base sm:text-lg text-white/85 leading-relaxed whitespace-pre-wrap">
                 {plainLyrics}
               </pre>
             </div>
           ) : (
-            <div className="py-24 text-center">
-              <p className="text-sm font-medium text-white/80">Lyrics aren’t available yet</p>
-            </div>
+            <LyricsFallback state={state} onRetry={onRetry} className="py-20" />
           )}
         </div>
       </div>

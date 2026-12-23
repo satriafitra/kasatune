@@ -395,7 +395,12 @@ async function resolveViaSoundCloud(
           if (cleanArtistStr && uLower.includes(cleanArtistStr.toLowerCase())) s += 60;
           if (x.publisher_metadata?.artist?.toLowerCase()?.includes(cleanArtistStr.toLowerCase())) s += 50;
           if (durationSec > 30) {
-            s -= Math.abs(x.duration / 1000 - durationSec) * 3;
+            // Lyrics are timed to one exact recording: a matching length beats
+            // popularity, otherwise every line drifts by the difference
+            const diff = Math.abs(x.duration / 1000 - durationSec);
+            if (diff <= 2.5) s += 110;
+            else if (diff <= 5) s += 45;
+            s -= diff * 6;
           }
           s += Math.min(30, Math.log10((x.playback_count || 1) + 1) * 4);
           return s;
@@ -1587,8 +1592,8 @@ const PREFER_SOUNDCLOUD = process.env.STREAM_PREFER_SOUNDCLOUD
 
 function makeCacheKey(p: ResolveParams): string {
   return p.id
-    ? `v4:id:${p.id}`
-    : `v4:q:${p.rawQuery.toLowerCase()}|${p.artist.toLowerCase()}|${p.title.toLowerCase()}`;
+    ? `v5:id:${p.id}`
+    : `v5:q:${p.rawQuery.toLowerCase()}|${p.artist.toLowerCase()}|${p.title.toLowerCase()}|${Math.round(p.durationSec || 0)}`;
 }
 
 async function resolveTrack(p: ResolveParams, cacheKey: string): Promise<ResolveOutcome> {

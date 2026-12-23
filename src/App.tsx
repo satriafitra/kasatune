@@ -1,20 +1,15 @@
 /**
- * App Component (Kasatune: Discord x Spotify Hybrid Architecture)
- * Unique, compelling layout architecture:
- * - Leftmost Discord Server Rail (Official album icons with squircle morphing & pill markers)
- * - Discord Channel Drawer (Category channels & instant-play tracks)
- * - Grand Vinyl Studio Stage (Spinning collector's vinyl disc, album metadata & discography table)
- * - High-Impact Kinetic Lyrics Theater (Apple Music / Spotify Sing full-height synced lyrics)
- * - Persistent Bottom Dock with Kasatune Warm Sunset Palette (#FFEAD3, #BFE7EA, #E89B5B, #D46743)
+ * App: account state, playback, queue, Live Sync and routing for every screen.
+ * The playback position is not React state (utils/clock.ts), so a playing song
+ * does not re-render this component.
  */
 
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { Plus, Radio, X, Home, Library, LogOut, Search } from 'lucide-react';
+import React, { Suspense, useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { Plus, Radio, X, Home, Library, Search } from 'lucide-react';
 import { Navbar } from './components/Navbar';
-import { SettingsPage, type KasatuneTheme } from './components/SettingsPage';
-import { AuthScreen } from './components/AuthScreen';
-import { HomeFeed, type HomeDiscoveryData } from './components/HomeFeed';
+import type { KasatuneTheme } from './components/SettingsPage';
+import { HomeFeed } from './components/HomeFeed';
+import { ConfirmDialog, StateMessage, Toaster, toast, type ConfirmRequest } from './components/Feedback';
 import {
   getSavedSessionUser,
   saveSessionUser,
@@ -42,15 +37,30 @@ import { useMusicSync } from './hooks/useMusicSync';
 import { useAlbumColor } from './hooks/useAlbumColor';
 import { useAudioEngine } from './hooks/useAudioEngine';
 import { useFriendSpotify, type FriendTrack } from './hooks/useFriendSpotify';
+import { useRecentTracks } from './hooks/useRecentTracks';
 import { useCustomPlaylist, DEFAULT_FAVORITES_COVER } from './hooks/useCustomPlaylist';
 import { usePlaylists, PLAYLIST_SECTION_PREFIX, playlistIdFromSection } from './hooks/usePlaylists';
 import { TrackActionsContext, type TrackActions } from './components/TrackMenu';
 import { PlaylistsHub, PlaylistCover, FavoritesCover, isCustomFavoritesCover } from './components/PlaylistsHub';
 import { EditPlaylistModal } from './components/EditPlaylistModal';
 import type { BackendRadioheadTrack } from './api/backend';
-import { searchLiveMusic, fetchAlbumTracks, fetchArtistTracks, buildStreamUrl, searchLiveArtists, isValidImageUrl, isSameTrack, fetchHomeDiscovery, type LiveAlbumItem } from './api/liveSearch';
-import { ExplorePage } from './components/ExplorePage';
-import { Ui8KitPage } from './components/Ui8KitPage';
+import {
+  searchLiveMusic,
+  fetchAlbumTracks,
+  fetchArtistTracks,
+  buildStreamUrl,
+  searchLiveArtists,
+  isValidImageUrl,
+  isSameTrack,
+  fetchHomeDiscovery,
+  peekHomeDiscovery,
+  type LiveAlbumItem,
+  type LiveHomeDiscovery,
+} from './api/liveSearch';
+import { refreshTrack } from './data/library';
+import { audioClock, displayClock, friendClock } from './utils/clock';
+import { sizedImage } from './utils/format';
+import { lazyPage } from './utils/lazyPage';
 import { DEMO, DEMO_USER, demoThemeOverride, getSilentAudioUrl } from './demo/demoMode';
 import {
   DEMO_ARTISTS,
@@ -67,11 +77,44 @@ import { parseRoute, sectionPath, getAuthRoute, isUi8KitRoute, isSettingsPath, t
 import { AddAlbumModal, CATALOG_ALBUMS, type PinnedServerItem } from './components/AddAlbumModal';
 import {
   isAudioInRamCache,
+  loadLyrics,
   prefetchAudioTrack,
-  prefetchTrackLyrics,
   resolvePlaybackSource,
   subscribeMediaCache,
 } from './utils/mediaCache';
+
+const loadExplore = () => import('./components/ExplorePage').then((m) => m.ExplorePage);
+const loadSettings = () => import('./components/SettingsPage').then((m) => m.SettingsPage);
+const ExplorePage = lazyPage(loadExplore);
+const SettingsPage = lazyPage(loadSettings);
+const AuthScreen = lazyPage(() => import('./components/AuthScreen').then((m) => m.AuthScreen));
+const Ui8KitPage = lazyPage(() => import('./components/Ui8KitPage').then((m) => m.Ui8KitPage));
+
+const PageFallback = <div className="h-full min-h-[50vh]" role="status" aria-label="Loading" />;
+
+/** A page that fails to load or render shows a message instead of a blank screen. */
+class PageBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(err: unknown) {
+    console.error('Page failed', err);
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="h-full min-h-[50vh] flex items-center justify-center">
+        <StateMessage
+          error
+          title="Couldn’t open this page"
+          message="Check your connection, then try again."
+          action={{ label: 'Try again', onClick: () => window.location.reload() }}
+        />
+      </div>
+    );
+  }
+}
 
 function trackDurationSec(track: BackendRadioheadTrack): number {
   return track.durationMs > 0 ? track.durationMs / 1000 : 0;
@@ -104,6 +147,14 @@ function resolvePlayableUrl(track: BackendRadioheadTrack): string {
   return url;
 }
 
+/** Have the audio address and the lyrics ready before a song is played. */
+async function warmTrack(raw: BackendRadioheadTrack, signal?: AbortSignal) {
+  if (DEMO) return;
+  const track = refreshTrack(raw);
+  loadLyrics(track, track.durationMs).catch(() => {});
+  await resolvePlaybackSource(resolvePlayableUrl(track), signal).catch(() => {});
+}
+
 const AuthenticatedApp: React.FC<{
   authUser: AuthUser;
   onAccountLogout: () => void;
@@ -124,7 +175,7 @@ const AuthenticatedApp: React.FC<{
 
   const [rightPanelMode, setRightPanelMode] = useState<'nowplaying' | 'lyrics' | 'queue' | null>(null);
   const [isLyricsExpanded, setIsLyricsExpanded] = useState<boolean>(false);
-  const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState<boolean>(false);
+  const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const showNowPlaying = rightPanelMode === 'nowplaying';
   const showLyrics = rightPanelMode === 'lyrics';
   const showQueue = rightPanelMode === 'queue';
@@ -136,9 +187,11 @@ const AuthenticatedApp: React.FC<{
   const initialRouteRef = useRef(parseRoute());
   const [liveTracks, setLiveTracks] = useState<BackendRadioheadTrack[]>([]);
   const [isLoadingLive, setIsLoadingLive] = useState<boolean>(false);
-  const [homeDiscovery, setHomeDiscovery] = useState<HomeDiscoveryData | null>(null);
+  const [hasLiveError, setHasLiveError] = useState<boolean>(false);
+  const [liveAttempt, setLiveAttempt] = useState(0);
+  const [homeDiscovery, setHomeDiscovery] = useState<LiveHomeDiscovery | null>(() => peekHomeDiscovery());
   const [isLoadingHome, setIsLoadingHome] = useState<boolean>(true);
-  const [homeError, setHomeError] = useState<string | null>(null);
+  const [hasHomeError, setHasHomeError] = useState<boolean>(false);
   const [homePlaybackList, setHomePlaybackList] = useState<BackendRadioheadTrack[]>([]);
   const [listeningStats, setListeningStats] = useState<{
     totalSeconds: number;
@@ -160,18 +213,17 @@ const AuthenticatedApp: React.FC<{
   });
   const [mobileView, setMobileView] = useState<'player' | 'lyrics' | 'queue' | 'sidebar'>('player');
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
-  const [queueToast, setQueueToast] = useState<string | null>(null);
   const [, setCacheTick] = useState(0);
   const [manualQueue, setManualQueue] = useState<BackendRadioheadTrack[]>(() => {
     try {
       const snap = loadAccountDataSnapshot(authUser.email);
       if (snap && Array.isArray(snap.manualQueue) && snap.manualQueue.length > 0) {
-        return snap.manualQueue;
+        return snap.manualQueue.map(refreshTrack);
       }
       const saved = localStorage.getItem(kQueue);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed.map(refreshTrack);
       }
       if (snap && Array.isArray(snap.manualQueue)) return snap.manualQueue;
     } catch {}
@@ -192,19 +244,14 @@ const AuthenticatedApp: React.FC<{
             id: item,
             name: item,
             artist: item,
-            albumTitle: 'Popular Hits',
-            imageUrl: '/covers/radiohead.jpg',
+            albumTitle: '',
+            imageUrl: '', // looked up below (repairServerImage)
             type: 'artist',
           }
         );
       }
-      if (item?.id === 'sheilaon7' && !isValidImageUrl(item.imageUrl)) {
-        return {
-          ...item,
-          imageUrl: 'https://cdn-images.dzcdn.net/images/artist/9e6cc50e80a7dcb4dacc7eb15427335b/1000x1000-000000-80-0-0.jpg',
-        };
-      }
-      return item;
+      const catalog = !isValidImageUrl(item?.imageUrl) && CATALOG_ALBUMS.find((c) => c.id === item?.id);
+      return catalog ? { ...item, imageUrl: catalog.imageUrl } : item;
     });
 
   const [pinnedServers, setPinnedServers] = useState<PinnedServerItem[]>(() => {
@@ -226,19 +273,35 @@ const AuthenticatedApp: React.FC<{
     return [];
   });
 
+  const pinnedServersRef = useRef(pinnedServers);
+  pinnedServersRef.current = pinnedServers;
+
   // Track whether user has mutated account data and whether async vault hydration finished
   const isVaultHydratedRef = useRef<boolean>(false);
   const didUserMutateRef = useRef<boolean>(false);
 
   const handleTogglePinServer = useCallback((server: PinnedServerItem) => {
     didUserMutateRef.current = true;
-    setPinnedServers((prev) => {
-      const exists = prev.some((s) => s.id === server.id);
-      const next = exists ? prev.filter((s) => s.id !== server.id) : [...prev, server];
+    const save = (next: PinnedServerItem[]) => {
       safeLocalSet(kPinned, JSON.stringify(next));
       return next;
+    };
+    const at = pinnedServers.findIndex((s) => s.id === server.id);
+    if (at === -1) {
+      setPinnedServers((prev) => save([...prev.filter((s) => s.id !== server.id), server]));
+      toast(`Saved ${server.name} to your artists`);
+      return;
+    }
+    const removed = pinnedServers[at];
+    setPinnedServers((prev) => save(prev.filter((s) => s.id !== server.id)));
+    toast(`Removed ${server.name} from your artists`, {
+      tone: 'info',
+      action: {
+        label: 'Undo',
+        onClick: () => setPinnedServers((prev) => (prev.some((s) => s.id === removed.id) ? prev : save([...prev.slice(0, at), removed, ...prev.slice(at)]))),
+      },
     });
-  }, [kPinned]);
+  }, [kPinned, pinnedServers]);
 
   const handlePinServerIfNeeded = useCallback((server: PinnedServerItem) => {
     didUserMutateRef.current = true;
@@ -277,34 +340,20 @@ const AuthenticatedApp: React.FC<{
     });
   }, [kPinned, kActiveEntity]);
 
-  // Keep heavy artist track cache in sessionStorage (capped at 8 artists) so it NEVER fills localStorage's 5MB quota!
-  const [onlineAlbumTracks, setOnlineAlbumTracks] = useState<Record<string, BackendRadioheadTrack[]>>(() => {
-    try {
-      // Purge any legacy bloated localStorage cache so user account data always has plenty of room
-      localStorage.removeItem('kasatune_online_tracks_cache_v3');
-    } catch {}
-    try {
-      const saved = sessionStorage.getItem('kasatune_online_tracks_cache_v3');
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return {};
-  });
+  // Songs of the last 8 opened artists/albums (the API answers themselves are cached in musicApi)
+  const [onlineAlbumTracks, setOnlineAlbumTracks] = useState<Record<string, BackendRadioheadTrack[]>>({});
   const [isLoadingOnlineAlbum, setIsLoadingOnlineAlbum] = useState<boolean>(false);
+  const [hasOnlineAlbumError, setHasOnlineAlbumError] = useState<boolean>(false);
+  const [onlineAlbumAttempt, setOnlineAlbumAttempt] = useState(0);
+  useEffect(() => {
+    try {
+      localStorage.removeItem('kasatune_online_tracks_cache_v3');
+      sessionStorage.removeItem('kasatune_online_tracks_cache_v3');
+    } catch {}
+  }, []);
 
   const updateOnlineAlbumTracks = useCallback((key: string, songs: BackendRadioheadTrack[]) => {
-    setOnlineAlbumTracks((prev) => {
-      const next = { ...prev, [key]: songs };
-      // Cap persisted sessionStorage cache to 8 most recent artists
-      const keys = Object.keys(next);
-      const trimmed: Record<string, BackendRadioheadTrack[]> = {};
-      for (const k of keys.slice(-8)) {
-        trimmed[k] = next[k];
-      }
-      try {
-        sessionStorage.setItem('kasatune_online_tracks_cache_v3', JSON.stringify(trimmed));
-      } catch {}
-      return trimmed;
-    });
+    setOnlineAlbumTracks(({ [key]: _old, ...rest }) => Object.fromEntries([...Object.entries(rest).slice(-7), [key, songs]]));
   }, []);
 
   // Automatically repair any pinned artist with missing/blank silhouette artwork on mount or pin add
@@ -337,6 +386,7 @@ const AuthenticatedApp: React.FC<{
   // Real-time Global Online Music Scraper / Search Engine
   useEffect(() => {
     const query = searchFilter.trim();
+    setHasLiveError(false);
     if (!query || query.length < 2) {
       setLiveTracks([]);
       setIsLoadingLive(false);
@@ -349,11 +399,14 @@ const AuthenticatedApp: React.FC<{
     const timeoutId = setTimeout(async () => {
       try {
         const results = await searchLiveMusic(query, 12, controller.signal);
+        if (controller.signal.aborted) return;
         setLiveTracks(results);
       } catch {
+        if (controller.signal.aborted) return;
         setLiveTracks([]);
+        setHasLiveError(true);
       } finally {
-        setIsLoadingLive(false);
+        if (!controller.signal.aborted) setIsLoadingLive(false);
       }
     }, 350);
 
@@ -361,7 +414,7 @@ const AuthenticatedApp: React.FC<{
       clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [searchFilter]);
+  }, [searchFilter, liveAttempt]);
 
   // Always land on Beranda ('home') on fresh open, tab reopen, or after login/logout
   const [activeAlbum, setActiveAlbum] = useState<AlbumFilterType>('home');
@@ -418,18 +471,15 @@ const AuthenticatedApp: React.FC<{
     tracks,
     activeTrack,
     lyrics,
-    plainLyrics,
-    isLoadingSong,
-    isBackendOnline,
     isShuffle,
     isRepeat,
     selectTrack,
-    nextTrack,
-    prevTrack,
+    matchLyricsToAudio,
+    retryLyrics,
     toggleShuffle,
     toggleRepeat,
-    refetchTracks,
   } = useMusicSync(authUser.email);
+  const { recentTracks, addRecentTrack } = useRecentTracks(authUser.email);
 
   // 2.1 User Custom Playlist & Liked Songs Hub (scoped per logged-in account)
   const {
@@ -490,8 +540,9 @@ const AuthenticatedApp: React.FC<{
           if (Array.isArray(vault.manualQueue) && vault.manualQueue.length > 0) {
             setManualQueue((prev) => {
               if (prev.length > 0) return prev;
-              safeLocalSet(kQueue, JSON.stringify(vault.manualQueue));
-              return vault.manualQueue;
+              const queue = vault.manualQueue.map(refreshTrack);
+              safeLocalSet(kQueue, JSON.stringify(queue));
+              return queue;
             });
           }
           if (Array.isArray(vault.playlists) && vault.playlists.length > 0) {
@@ -562,7 +613,6 @@ const AuthenticatedApp: React.FC<{
   const {
     isPlaying,
     isBuffering,
-    currentTime: audioCurrentTimeSec,
     duration: audioDurationSec,
     volume,
     setVolume,
@@ -574,7 +624,7 @@ const AuthenticatedApp: React.FC<{
   } = useAudioEngine({
     accountEmail: authUser.email,
     onEnded: () => {
-      if (activeAlbum === 'friend' || isFriendSyncConnected) return;
+      if (isFriendMode) return;
       if (isRepeat) {
         seekToSeconds(0);
         void play();
@@ -586,47 +636,92 @@ const AuthenticatedApp: React.FC<{
       // A bundled/local file failed: retry once through the stream resolver
       if (DEMO) return;
       const cur = activeTrackRef.current;
-      if (!cur || audioErrorFallbackIdRef.current === cur.id) return;
-      audioErrorFallbackIdRef.current = cur.id;
+      if (!cur) return;
       const fallbackUrl = buildStreamUrl(cur.artist, cur.title, cur.durationMs);
-      if (resolvePlayableUrl(cur) !== fallbackUrl) {
+      if (audioErrorFallbackIdRef.current !== cur.id && resolvePlayableUrl(cur) !== fallbackUrl) {
+        audioErrorFallbackIdRef.current = cur.id;
         loadTrack(fallbackUrl, trackDurationSec(cur), true);
+        return;
+      }
+      if (navigator.onLine) {
+        toast(`Couldn’t play “${cur.title}”`, { tone: 'error', duration: 8000, action: { label: 'Next song', onClick: () => handleNextTrack() } });
+      } else {
+        toast('You’re offline and this song isn’t saved on your device', {
+          tone: 'offline',
+          duration: 8000,
+          action: { label: 'Try again', onClick: () => playTrack(cur) },
+        });
       }
     },
   });
 
-  const loadTrackAudio = useCallback(
-    (track: BackendRadioheadTrack, autoPlay: boolean = true, atSec: number = 0) => {
+  /** Select a song and load its audio. `exact` = Live Sync picked this very version. */
+  const playTrack = useCallback(
+    (raw: BackendRadioheadTrack, autoPlay: boolean = true, atSec: number = 0, exact: boolean = false) => {
+      if (!exact && isFriendModeRef.current) {
+        // Choosing your own song ends Live Sync, otherwise it would pull you back
+        setIsFriendSyncConnected(false);
+        safeLocalSet(kFriendConn, 'false');
+        toast('Live Sync is off while you play your own songs', { tone: 'info' });
+      }
+      audioErrorFallbackIdRef.current = '';
+      const track = selectTrack(raw, exact);
       loadTrack(resolvePlayableUrl(track), trackDurationSec(track), autoPlay, atSec);
     },
-    [loadTrack]
+    [selectTrack, loadTrack, kFriendConn]
   );
 
-  // Real listening duration counter: ticks +1s only while audio is actively playing (R-17 honest telemetry)
+  // Synced lines only fit one recording: use the length of the audio that really plays
+  useEffect(() => {
+    if (audioDurationSec > 0) matchLyricsToAudio(audioDurationSec * 1000);
+  }, [audioDurationSec, activeTrack.id, matchLyricsToAudio]);
+
+  // Listening time: counted every second while a song plays, shown every 10 seconds
+  const listeningRef = useRef(listeningStats);
   useEffect(() => {
     if (!isPlaying) return;
+    const persist = () => safeLocalSet(kListeningStats, JSON.stringify(listeningRef.current));
     const interval = setInterval(() => {
       const artistKey = (activeTrackRef.current?.artist || '').trim().toLowerCase();
-      setListeningStats((prev) => {
-        const next = {
-          totalSeconds: prev.totalSeconds + 1,
-          byArtist: artistKey
-            ? { ...prev.byArtist, [artistKey]: (prev.byArtist[artistKey] || 0) + 1 }
-            : prev.byArtist,
-        };
-        if (next.totalSeconds % 5 === 0) {
-          safeLocalSet(kListeningStats, JSON.stringify(next));
-        }
-        return next;
-      });
+      const { totalSeconds, byArtist } = listeningRef.current;
+      listeningRef.current = {
+        totalSeconds: totalSeconds + 1,
+        byArtist: artistKey ? { ...byArtist, [artistKey]: (byArtist[artistKey] || 0) + 1 } : byArtist,
+      };
+      if (totalSeconds % 5 === 0) persist();
+      if (totalSeconds % 10 === 0) setListeningStats(listeningRef.current);
     }, 1000);
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      persist();
+      setListeningStats(listeningRef.current);
+    };
   }, [isPlaying, kListeningStats]);
+
+  // "Jump back in": songs that played for at least a few seconds
+  useEffect(() => {
+    if (!isPlaying) return;
+    const id = setTimeout(() => addRecentTrack(activeTrack), 5000);
+    return () => clearTimeout(id);
+  }, [isPlaying, activeTrack, addRecentTrack]);
+
+  useEffect(() => {
+    const goneOffline = () => toast('You’re offline. Songs saved on this device still play.', { tone: 'offline', duration: 6000 });
+    window.addEventListener('offline', goneOffline);
+    // The other pages are fetched once the app is idle, so opening them is instant
+    const id = setTimeout(() => {
+      loadExplore().catch(() => {});
+      loadSettings().catch(() => {});
+    }, 4000);
+    return () => {
+      window.removeEventListener('offline', goneOffline);
+      clearTimeout(id);
+    };
+  }, []);
 
   // 5. Real-Time Friend Spotify Detection & Playtime Sync Hub
   const {
     playbackState: friendPlayback,
-    liveProgressMs: friendLiveProgressMs,
     isLoading: isLoadingFriend,
     isConnecting: isConnectingFriend,
     discordUserId,
@@ -634,57 +729,19 @@ const AuthenticatedApp: React.FC<{
     friendsLiveMap,
     connectSpotify: connectFriendSpotify,
     fetchNowPlaying: refetchFriendSpotify,
-    toggleFriendPlayback,
-  } = useFriendSpotify();
+  } = useFriendSpotify(isFriendSyncConnected || activeAlbum === 'friend');
+  const isFriendMode = isFriendSyncConnected && activeAlbum === 'friend';
+  const isFriendModeRef = useRef(isFriendMode);
+  isFriendModeRef.current = isFriendMode;
 
-  // Session & Playtime Persistence: Restore exact track & progress position on refresh
+  // Reopen with the last song at the position where it stopped
   const hasRestoredSavedTrackRef = useRef(false);
   useEffect(() => {
-    if (!hasRestoredSavedTrackRef.current && tracks.length > 0) {
-      hasRestoredSavedTrackRef.current = true;
-      try {
-        const isFriendMode = activeAlbum === 'friend' && isFriendSyncConnected;
-        if (isFriendMode) {
-          // If the last condition was friend live sync, do not overwrite with saved standalone song!
-          // Friend sync engine will restore the friend's exact song and progress.
-          return;
-        }
-
-        const savedTrackStr = localStorage.getItem(kSavedTrack);
-        let savedTrack: BackendRadioheadTrack | null = null;
-        if (savedTrackStr) {
-          try {
-            savedTrack = JSON.parse(savedTrackStr);
-          } catch {}
-        }
-
-        const savedTrackId = localStorage.getItem(kSavedTrackId);
-        const savedTimeStr = localStorage.getItem(kSavedPlaytime);
-        const savedTime = savedTimeStr ? parseFloat(savedTimeStr) : 0;
-
-        const onlineTracksForActive = activeAlbum ? onlineAlbumTracks[activeAlbum] : undefined;
-        const targetTrack =
-          savedTrack ||
-          (savedTrackId && (tracks.find((t) => t.id === savedTrackId) || onlineTracksForActive?.find((t) => t.id === savedTrackId))) ||
-          (onlineTracksForActive && onlineTracksForActive.length > 0 && onlineTracksForActive[0]) ||
-          (activeAlbum && activeAlbum !== 'home' && activeAlbum !== 'friend' && tracks.find((t) => matchesAlbumFilter(t, activeAlbum, likedTrackIds))) ||
-          null;
-
-        if (targetTrack) {
-          selectTrack(targetTrack);
-          loadTrackAudio(targetTrack, false, savedTime);
-        }
-      } catch (e) {
-        console.error('Failed to restore saved track/playtime', e);
-      }
-    }
-  }, [tracks, selectTrack, loadTrack, activeAlbum, isFriendSyncConnected]);
-
-  // Track friend sync identity refs to prevent infinite reload loops and seek storms
-  const currentFriendTrackKeyRef = useRef<string>('');
-  const lastSyncedPreviewUrlRef = useRef<string>('');
-  const lastSyncedLyricsRef = useRef<string>('');
-  const lastFriendSeekTimeRef = useRef<number>(0);
+    if (hasRestoredSavedTrackRef.current) return;
+    hasRestoredSavedTrackRef.current = true;
+    if (!localStorage.getItem(kSavedTrack)) return;
+    playTrack(activeTrackRef.current, false, parseFloat(localStorage.getItem(kSavedPlaytime) || '') || 0);
+  }, [playTrack, kSavedTrack, kSavedPlaytime]);
 
   // Safe Track Matcher: Prioritizes full studio recordings from library, preventing accidental cross-artist matches
   const resolveTargetTrack = useCallback((friendTrack: FriendTrack, tracksList: BackendRadioheadTrack[]): BackendRadioheadTrack => {
@@ -706,144 +763,127 @@ const AuthenticatedApp: React.FC<{
       return false;
     });
 
-    if (matched) {
-      return {
-        ...matched,
-        // Always prefer the full studio recording with full intro from library!
-        previewUrl: matched.previewUrl || friendTrack.previewUrl || '',
-        syncedLyrics: matched.syncedLyrics || friendTrack.syncedLyrics || '',
-        durationMs: matched.durationMs || friendTrack.durationMs || 235000,
-      };
-    }
+    // Another version of the song would drift away from the friend's position
+    const isSameLength =
+      matched && (!matched.durationMs || !friendTrack.durationMs || Math.abs(matched.durationMs - friendTrack.durationMs) <= 4000);
+    if (matched && isSameLength) return matched;
 
     return {
       id: friendTrack.id,
       title: friendTrack.title,
       artist: friendTrack.artist,
       album: friendTrack.album,
-      year: new Date().getFullYear(),
+      year: 0,
       coverUrl: friendTrack.coverUrl || '',
-      previewUrl: friendTrack.previewUrl || '',
-      durationMs: friendTrack.durationMs || 235000,
-      bpm: 120,
-      mood: 'Spotify Live Presence',
-      syncedLyrics: friendTrack.syncedLyrics || '',
+      previewUrl: buildStreamUrl(friendTrack.artist.split(';')[0].trim(), friendTrack.title, friendTrack.durationMs),
+      durationMs: friendTrack.durationMs || 0,
+      syncedLyrics: friendTrack.syncedLyrics,
       spotifyUrl: friendTrack.spotifyUrl || '',
     };
   }, []);
 
-  // Master Real-Time Friend Spotify Synchronization Engine
+  // Live Sync: follow the friend's song, play/pause and position
+  const friendTrack = friendPlayback?.track || null;
+  const friendIsPlaying = Boolean(friendPlayback?.isPlaying);
+  const friendTrackKey = friendTrack ? `${friendTrack.id || ''}:${friendTrack.artist}-${friendTrack.title}`.toLowerCase() : '';
+  const syncedFriendTrackKeyRef = useRef<string>('');
+  const playbackRef = useRef({ isPlaying, durationSec: audioDurationSec });
+  playbackRef.current = { isPlaying, durationSec: audioDurationSec };
+
   useEffect(() => {
-    if (!isFriendSyncConnected || activeAlbum !== 'friend') {
-      currentFriendTrackKeyRef.current = '';
-      lastSyncedPreviewUrlRef.current = '';
-      lastSyncedLyricsRef.current = '';
+    if (!isFriendMode || !friendTrack) {
+      syncedFriendTrackKeyRef.current = '';
       return;
     }
-
-    if (!friendPlayback || !friendPlayback.track) return;
-
-    const friendTrack = friendPlayback.track;
-    const friendTrackKey = `${friendTrack.id || ''}:${friendTrack.artist}-${friendTrack.title}`.toLowerCase();
-    const isNewTrack = currentFriendTrackKeyRef.current !== friendTrackKey;
-    const hasNewAudioPreview = Boolean(
-      friendTrack.previewUrl && friendTrack.previewUrl !== lastSyncedPreviewUrlRef.current
-    );
-    const hasNewLyrics = Boolean(
-      friendTrack.syncedLyrics && friendTrack.syncedLyrics !== lastSyncedLyricsRef.current
-    );
-
-    // 1. Only execute track switch when the song has actually changed or audio preview/lyrics arrived
-    if (isNewTrack || hasNewAudioPreview || hasNewLyrics) {
-      currentFriendTrackKeyRef.current = friendTrackKey;
-      lastSyncedPreviewUrlRef.current = friendTrack.previewUrl || '';
-      lastSyncedLyricsRef.current = friendTrack.syncedLyrics || '';
-
-      const target = resolveTargetTrack(friendTrack, tracks);
-
-      if (isNewTrack || hasNewLyrics) {
-        selectTrack(target);
-      }
-
-      if (isNewTrack || hasNewAudioPreview) {
-        const friendSec = Math.max(0, friendLiveProgressMs / 1000);
-        // Preserve intro in full if track is in initial intro (< 8s)
-        const safeFriendSec = friendSec < 8 ? 0 : friendSec;
-        loadTrackAudio(target, friendPlayback.isPlaying, safeFriendSec);
-      }
+    if (syncedFriendTrackKeyRef.current !== friendTrackKey) {
+      syncedFriendTrackKeyRef.current = friendTrackKey;
+      playTrack(resolveTargetTrack(friendTrack, tracks), friendIsPlaying, friendClock.get() / 1000, true);
       return;
     }
-
-    // 2. Play / Pause Sync
-    if (friendPlayback.isPlaying && !isPlaying) {
-      if (audioDurationSec > 0 && audioCurrentTimeSec >= audioDurationSec - 0.5) {
-        // Track finished naturally, do not loop or restart from 0
-      } else {
-        play();
-      }
-    } else if (!friendPlayback.isPlaying && isPlaying) {
+    if (friendIsPlaying) {
+      const { durationSec } = playbackRef.current;
+      const hasEnded = durationSec > 0 && audioClock.get() >= durationSec - 0.5;
+      if (!hasEnded) void play();
+    } else {
       pause();
     }
+    // The friend's track object is new on every update; its key says when the song changed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isFriendMode, friendTrackKey, friendIsPlaying]);
 
-    // 3. Gentle Drift Correction (Throttled, only on studio tracks)
-    const friendSec = friendLiveProgressMs / 1000;
-    const drift = Math.abs(audioCurrentTimeSec - friendSec);
-    const now = Date.now();
+  // Drift correction, at most every few seconds so buffering doesn't cause a seek storm
+  useEffect(() => {
+    if (!isFriendMode || !friendTrackKey) return;
+    let lastSeek = Date.now();
+    const id = setInterval(() => {
+      const friendSec = friendClock.get() / 1000;
+      const drift = Math.abs(audioClock.get() - friendSec);
+      const { isPlaying: ownPlaying, durationSec } = playbackRef.current;
+      const sinceSeek = Date.now() - lastSeek;
+      const isOff = friendIsPlaying
+        ? ownPlaying && durationSec >= 45 && friendSec < durationSec - 1 && drift > 1.2 && sinceSeek > 3500
+        : drift > 0.1 && sinceSeek > 500;
+      if (!isOff) return;
+      lastSeek = Date.now();
+      seekToSeconds(friendSec);
+    }, 500);
+    return () => clearInterval(id);
+  }, [isFriendMode, friendTrackKey, friendIsPlaying, seekToSeconds]);
 
-    if (!friendPlayback.isPlaying) {
-      if (drift > 0.1 && now - lastFriendSeekTimeRef.current > 500) {
-        lastFriendSeekTimeRef.current = now;
-        seekToSeconds(friendSec);
-      }
-    } else {
-      if (audioDurationSec >= 45 && drift > 1.2 && now - lastFriendSeekTimeRef.current > 3500) {
-        lastFriendSeekTimeRef.current = now;
-        seekToSeconds(friendSec);
-      }
-    }
-  }, [
-    isFriendSyncConnected,
-    activeAlbum,
-    friendPlayback?.track?.id,
-    friendPlayback?.track?.title,
-    friendPlayback?.track?.artist,
-    friendPlayback?.track?.previewUrl,
-    friendPlayback?.isPlaying,
-    friendLiveProgressMs,
-    audioCurrentTimeSec,
-    tracks,
-    isPlaying,
-    play,
-    pause,
-    seekToSeconds,
-    selectTrack,
-    loadTrack,
-    resolveTargetTrack,
-  ]);
+  // The position that the player and the lyrics show
+  const followsFriendClock = isFriendMode && Boolean(friendTrackKey);
+  useEffect(() => {
+    const update = () => {
+      const own = audioClock.get() * 1000;
+      const friendMs = friendClock.get();
+      const useOwn = !followsFriendClock || (playbackRef.current.isPlaying && own > 0 && Math.abs(own - friendMs) < 2500);
+      displayClock.set(useOwn ? own : friendMs);
+    };
+    update();
+    const stopAudio = audioClock.subscribe(update);
+    const stopFriend = followsFriendClock ? friendClock.subscribe(update) : undefined;
+    return () => {
+      stopAudio();
+      stopFriend?.();
+    };
+  }, [followsFriendClock]);
 
-  // Load real-time global Home discovery (Top Songs {currentYear}, GTA VI Viral, & Random Recommendations)
+  // Charts, new albums, artists and genres for Home and Explore
   const loadHomeFeed = useCallback(async (forceRefresh: boolean = false) => {
     setIsLoadingHome(true);
-    setHomeError(null);
+    setHasHomeError(false);
     try {
       const data = await fetchHomeDiscovery(forceRefresh);
       setHomeDiscovery(data);
       // For a fresh account with no saved track yet, prepare the #1 global hit instead of any legacy default
       if (!forceRefresh && !localStorage.getItem(kSavedTrack) && data.topGlobal.length > 0) {
-        const topSong = data.topGlobal[0];
-        selectTrack(topSong);
-        loadTrackAudio(topSong, false);
+        playTrack(data.topGlobal[0], false);
       }
     } catch {
-      setHomeError("Couldn't reach the charts right now. Tap Try again.");
+      setHasHomeError(true);
+      if (forceRefresh) {
+        toast('Couldn’t refresh the charts', { tone: 'error', action: { label: 'Try again', onClick: () => void loadHomeFeed(true) } });
+      }
     } finally {
       setIsLoadingHome(false);
     }
-  }, [kSavedTrack, selectTrack, loadTrack]);
+  }, [kSavedTrack, playTrack]);
 
   useEffect(() => {
-    loadHomeFeed(false);
+    void loadHomeFeed(false);
   }, [loadHomeFeed]);
+
+  // Back online: fetch what failed meanwhile
+  useEffect(() => {
+    const backOnline = () => {
+      toast('You’re back online');
+      if (hasHomeError) void loadHomeFeed(false);
+      if (hasOnlineAlbumError) setOnlineAlbumAttempt((n) => n + 1);
+      if (lyrics.status === 'error') retryLyrics();
+    };
+    window.addEventListener('online', backOnline);
+    return () => window.removeEventListener('online', backOnline);
+  }, [hasHomeError, hasOnlineAlbumError, lyrics.status, loadHomeFeed, retryLyrics]);
 
   // Filter tracks based on active stage (Home, Favorites, Artist, or Local Library)
   const displayTracks = useMemo(() => {
@@ -873,65 +913,41 @@ const AuthenticatedApp: React.FC<{
 
   // Auto-fetch artist / album popular tracks on refresh or category load
   useEffect(() => {
-    if (!activeAlbum || isCollectionSection(activeAlbum)) return;
-    if (onlineAlbumTracks[activeAlbum] && onlineAlbumTracks[activeAlbum].length > 0) return;
+    setIsLoadingOnlineAlbum(false);
+    setHasOnlineAlbumError(false);
+    if (!activeAlbum || isCollectionSection(activeAlbum) || onlineAlbumTracks[activeAlbum]) return;
 
     let isSubscribed = true;
-    const loadCategoryTracks = async () => {
-      let entity = currentAlbumEntity;
-      if (!entity) {
-        entity = CATALOG_ALBUMS.find((c) => c.id === activeAlbum) || null;
-      }
-      if (!entity) {
-        try {
-          const savedPinned = localStorage.getItem(kPinned);
-          if (savedPinned) {
-            const list: PinnedServerItem[] = JSON.parse(savedPinned);
-            entity = list.find((s) => s.id === activeAlbum) || null;
-          }
-        } catch {}
-      }
+    const entity =
+      (currentAlbumEntity?.id === activeAlbum && currentAlbumEntity) ||
+      CATALOG_ALBUMS.find((c) => c.id === activeAlbum) ||
+      pinnedServersRef.current.find((s) => s.id === activeAlbum);
+    const artist =
+      entity?.artist ||
+      (activeAlbum.startsWith('online-artist-') ? decodeURIComponent(activeAlbum.replace('online-artist-', '')) : activeAlbum);
 
-      const targetArtist =
-        entity?.artist ||
-        (activeAlbum.startsWith('online-artist-')
-          ? decodeURIComponent(activeAlbum.replace('online-artist-', ''))
-          : activeAlbum);
-
-      if (entity?.collectionId || targetArtist) {
-        setIsLoadingOnlineAlbum(true);
-        try {
-          let songs: BackendRadioheadTrack[] = [];
-          if (entity?.collectionId) {
-            songs = await fetchAlbumTracks(entity.collectionId);
-          } else if (targetArtist) {
-            songs = await fetchArtistTracks(targetArtist);
-            if (songs.length === 0) {
-              const primaryArtist = targetArtist.split(/\s*(?:,|&|feat\.?|ft\.?|x)\s*/i)[0]?.trim();
-              if (primaryArtist && primaryArtist.toLowerCase() !== targetArtist.toLowerCase()) {
-                songs = await fetchArtistTracks(primaryArtist);
-              }
-            }
-          }
-          if (isSubscribed && songs.length > 0) {
-            updateOnlineAlbumTracks(activeAlbum, songs);
-            repairServerImage(activeAlbum, songs[0].coverUrl);
-          }
-        } catch (e) {
-          console.error('Failed to auto-load category songs:', e);
-        } finally {
-          if (isSubscribed) {
-            setIsLoadingOnlineAlbum(false);
-          }
+    setIsLoadingOnlineAlbum(true);
+    (async () => {
+      try {
+        let songs = entity?.collectionId ? await fetchAlbumTracks(entity.collectionId) : await fetchArtistTracks(artist);
+        const primaryArtist = artist.split(/\s*(?:,|&|\bfeat\.?|\bft\.?|\sx\s)\s*/i)[0]?.trim();
+        if (songs.length === 0 && !entity?.collectionId && primaryArtist && primaryArtist.toLowerCase() !== artist.toLowerCase()) {
+          songs = await fetchArtistTracks(primaryArtist);
         }
+        if (!isSubscribed) return;
+        setIsLoadingOnlineAlbum(false);
+        updateOnlineAlbumTracks(activeAlbum, songs);
+        if (songs[0]) repairServerImage(activeAlbum, songs[0].coverUrl);
+      } catch {
+        if (!isSubscribed) return;
+        setIsLoadingOnlineAlbum(false);
+        setHasOnlineAlbumError(true);
       }
-    };
-
-    loadCategoryTracks();
+    })();
     return () => {
       isSubscribed = false;
     };
-  }, [activeAlbum, currentAlbumEntity, onlineAlbumTracks]);
+  }, [activeAlbum, currentAlbumEntity, onlineAlbumTracks, onlineAlbumAttempt, updateOnlineAlbumTracks, repairServerImage]);
 
   // Keep document tab title cleanly set to Kasatune
   useEffect(() => {
@@ -942,70 +958,17 @@ const AuthenticatedApp: React.FC<{
     }
   }, [activeTrack]);
 
-  // Switch Discord Server category & automatically load the primary track
+  // Open a section, artist or album. This never starts playback: the listener picks a song.
   const handleSelectAlbum = useCallback(
-    async (album: AlbumFilterType | string, serverItem?: PinnedServerItem) => {
+    (album: AlbumFilterType | string, serverItem?: PinnedServerItem) => {
       setActiveAlbum(album as AlbumFilterType);
       safeLocalSet(kActiveAlbum, album);
+      if (album === 'friend') {
+        setIsFriendSyncConnected(true);
+        safeLocalSet(kFriendConn, 'true');
+      }
 
-      // Resolve and showcase the Artist / Album Entity
-      let resolvedEntity: PinnedServerItem | null = serverItem || null;
-      if (!resolvedEntity) {
-        resolvedEntity = CATALOG_ALBUMS.find((c) => c.id === album) || null;
-      }
-      if (!resolvedEntity) {
-        if (album === 'richbrian') {
-          resolvedEntity = {
-            id: 'richbrian',
-            name: 'Rich Brian',
-            artist: 'Rich Brian',
-            albumTitle: 'Popular Hits',
-            year: 2024,
-            imageUrl: 'https://cdn-images.dzcdn.net/images/artist/432a97f2d8da2aa987b7cc721936ea7e/1000x1000-000000-80-0-0.jpg',
-            type: 'artist',
-          };
-        } else if (album === 'sheilaon7') {
-          resolvedEntity = {
-            id: 'sheilaon7',
-            name: 'Sheila On 7',
-            artist: 'Sheila On 7',
-            albumTitle: 'Diskografi Lengkap',
-            year: 1999,
-            imageUrl: 'https://cdn-images.dzcdn.net/images/artist/9e6cc50e80a7dcb4dacc7eb15427335b/1000x1000-000000-80-0-0.jpg',
-            type: 'artist',
-          };
-        } else if (album === 'radiohead') {
-          resolvedEntity = {
-            id: 'radiohead',
-            name: 'Radiohead',
-            artist: 'Radiohead',
-            albumTitle: '9 Studio Albums Collection',
-            year: 1993,
-            imageUrl: 'https://cdn-images.dzcdn.net/images/artist/0d58cfbc90f2e776608bcdc0c45a4711/1000x1000-000000-80-0-0.jpg',
-            type: 'artist',
-          };
-        } else if (album === 'playboicarti') {
-          resolvedEntity = {
-            id: 'playboicarti',
-            name: 'Playboi Carti',
-            artist: 'Playboi Carti',
-            albumTitle: 'Whole Lotta Red & Die Lit',
-            year: 2020,
-            imageUrl: 'https://cdn-images.dzcdn.net/images/artist/b90097972a60d9d8598a79a786be1a3a/1000x1000-000000-80-0-0.jpg',
-            type: 'artist',
-          };
-        } else if (album === 'vander' || album === 'vender') {
-          resolvedEntity = {
-            id: 'vander',
-            name: 'vander! / vender!',
-            artist: 'vander! (vandereism)',
-            albumTitle: 'KING MOKONDO & Bencana Alam',
-            year: 2025,
-            imageUrl: '/covers/vander.jpg',
-            type: 'artist',
-          };
-        }
-      }
+      const resolvedEntity: PinnedServerItem | null = serverItem || CATALOG_ALBUMS.find((c) => c.id === (album === 'vender' ? 'vander' : album)) || null;
       setCurrentAlbumEntity(resolvedEntity);
       try {
         if (resolvedEntity) {
@@ -1015,239 +978,26 @@ const AuthenticatedApp: React.FC<{
         }
       } catch {}
 
-      if (album === 'home') {
-        setCurrentAlbumEntity(null);
-        try {
-          localStorage.removeItem(kActiveEntity);
-        } catch {}
-        return;
-      }
-
-      // Opening a collection (favorites, playlists, artist, album) never starts
-      // playback by itself: the listener picks which song to play.
-      if (album === 'favorites' || album === 'playlists' || album.startsWith('playlist-')) {
-        return;
-      } else if (album === 'friend') {
-        setIsFriendSyncConnected(true);
-        try {
-          localStorage.setItem(kFriendConn, 'true');
-        } catch {}
-
-        if (friendPlayback?.track) {
-          const target = resolveTargetTrack(friendPlayback.track, tracks);
-          const currentFriendSec = Math.max(
-            0,
-            (friendLiveProgressMs > 0 ? friendLiveProgressMs : friendPlayback.progressMs || 0) / 1000
-          );
-          selectTrack(target);
-          loadTrackAudio(target, true, currentFriendSec);
-          if (currentFriendSec > 0) {
-            seekToSeconds(currentFriendSec);
-          }
-          play();
-        }
-      } else if (album.startsWith('online-') || serverItem?.collectionId || serverItem?.type === 'artist') {
-        // Dynamic Global Live Online Album / Artist
-        let fetchedSongs: BackendRadioheadTrack[] = onlineAlbumTracks[album] || [];
-        if (fetchedSongs.length === 0) {
-          setIsLoadingOnlineAlbum(true);
-          try {
-            if (serverItem?.collectionId) {
-              fetchedSongs = await fetchAlbumTracks(serverItem.collectionId);
-            } else if (serverItem?.artist) {
-              fetchedSongs = await fetchArtistTracks(serverItem.artist);
-            }
-          } catch (e) {
-            console.error('Error fetching online album tracks:', e);
-          } finally {
-            setIsLoadingOnlineAlbum(false);
-          }
-
-          if (fetchedSongs.length > 0) {
-            updateOnlineAlbumTracks(album, fetchedSongs);
-            repairServerImage(album, fetchedSongs[0].coverUrl);
-          }
-        }
-      }
-      // Built-in catalog artists/albums only show their songs as well (no autoplay)
     },
-    [tracks, selectTrack, loadTrack, friendPlayback, friendLiveProgressMs, seekToSeconds, play, resolveTargetTrack, onlineAlbumTracks]
+    [kActiveAlbum, kActiveEntity, kFriendConn]
   );
 
-  // Toggle Live Sync connection state and start immediate playback at friend's current playtime
-  const handleToggleFriendSync = useCallback(() => {
-    setIsFriendSyncConnected((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(kFriendConn, String(next));
-      } catch {}
-
-      if (next) {
-        setActiveAlbum('friend');
-        try {
-          localStorage.setItem(kActiveAlbum, 'friend');
-        } catch {}
-
-        if (friendPlayback?.track) {
-          const target = resolveTargetTrack(friendPlayback.track, tracks);
-          const currentFriendSec = Math.max(
-            0,
-            (friendLiveProgressMs > 0 ? friendLiveProgressMs : friendPlayback.progressMs || 0) / 1000
-          );
-          selectTrack(target);
-          loadTrackAudio(target, true, currentFriendSec);
-          if (currentFriendSec > 0) {
-            seekToSeconds(currentFriendSec);
-          }
-          play();
-        }
-      } else {
-        let targetAlbum = 'favorites';
-        try {
-          const savedAlbum = localStorage.getItem(kActiveAlbum);
-          if (savedAlbum && savedAlbum !== 'friend') {
-            targetAlbum = savedAlbum;
-          } else {
-            const savedPinned = localStorage.getItem(kPinned);
-            if (savedPinned) {
-              const list = JSON.parse(savedPinned);
-              if (Array.isArray(list) && list.length > 0) {
-                targetAlbum = list[0].id;
-              }
-            }
-          }
-        } catch {}
-        setActiveAlbum(targetAlbum as AlbumFilterType);
-        try {
-          localStorage.setItem(kActiveAlbum, targetAlbum);
-        } catch {}
-      }
-
-      return next;
-    });
-  }, [friendPlayback, friendLiveProgressMs, tracks, selectTrack, loadTrack, seekToSeconds, play, resolveTargetTrack]);
-
-  // Direct connect to friend's live music session
-  const handleConnectFriendSpotify = useCallback(() => {
-    setIsFriendSyncConnected(true);
-    setActiveAlbum('friend');
-    try {
-      localStorage.setItem(kFriendConn, 'true');
-      localStorage.setItem(kActiveAlbum, 'friend');
-    } catch {}
-
-    if (friendPlayback?.track) {
-      const target = resolveTargetTrack(friendPlayback.track, tracks);
-      const currentFriendSec = Math.max(
-        0,
-        (friendLiveProgressMs > 0 ? friendLiveProgressMs : friendPlayback.progressMs || 0) / 1000
-      );
-      selectTrack(target);
-      loadTrackAudio(target, true, currentFriendSec);
-      if (currentFriendSec > 0) {
-        seekToSeconds(currentFriendSec);
-      }
-      play();
-    }
-  }, [friendPlayback, friendLiveProgressMs, tracks, selectTrack, loadTrack, seekToSeconds, play, resolveTargetTrack]);
-
-  // Set active friend Discord User ID and immediately sync if in friend mode
-  const handleSetDiscordUserId = useCallback((id: string) => {
-    // Reset track identity refs immediately so new friend's track is recognized and loaded fresh
-    currentFriendTrackKeyRef.current = '';
-    lastSyncedLyricsRef.current = '';
-    lastSyncedPreviewUrlRef.current = '';
-    lastFriendSeekTimeRef.current = 0;
-
-    setDiscordUserId(id);
-    try {
-      localStorage.setItem(kDiscordId, id);
-    } catch {}
-    setIsFriendSyncConnected(true);
-    setActiveAlbum('friend');
-    try {
-      localStorage.setItem(kFriendConn, 'true');
-      localStorage.setItem(kActiveAlbum, 'friend');
-    } catch {}
-  }, [setDiscordUserId]);
-
-  // Switch to Autonomous / Personal Music Mode (Saved Artist / Liked Songs / etc.)
+  // Live Sync on/off. The sync effects above load the friend's song and follow it.
+  const handleConnectFriendSpotify = useCallback(() => handleSelectAlbum('friend'), [handleSelectAlbum]);
   const handleSwitchToMyMusic = useCallback(() => {
     setIsFriendSyncConnected(false);
-    try {
-      localStorage.setItem(kFriendConn, 'false');
-    } catch {}
-
-    let targetAlbum = 'favorites';
-    let targetEntity: PinnedServerItem | null = null;
-    try {
-      const savedAlbum = localStorage.getItem(kActiveAlbum);
-      const savedEntityStr = localStorage.getItem(kActiveEntity);
-      if (savedEntityStr) {
-        targetEntity = JSON.parse(savedEntityStr);
-      }
-      if (savedAlbum && savedAlbum !== 'friend') {
-        targetAlbum = savedAlbum;
-      } else {
-        const savedPinned = localStorage.getItem(kPinned);
-        if (savedPinned) {
-          const list = JSON.parse(savedPinned);
-          if (Array.isArray(list) && list.length > 0) {
-            targetAlbum = list[0].id;
-            targetEntity = list[0];
-          }
-        }
-      }
-    } catch {}
-
-    setActiveAlbum(targetAlbum as AlbumFilterType);
-    if (targetEntity) {
-      setCurrentAlbumEntity(targetEntity);
-    }
-    try {
-      localStorage.setItem(kActiveAlbum, targetAlbum);
-    } catch {}
-
-    // Restore saved track or first available track
-    const savedTrackStr = localStorage.getItem(kSavedTrack);
-    let targetTrack: BackendRadioheadTrack | null = null;
-    if (savedTrackStr) {
-      try {
-        targetTrack = JSON.parse(savedTrackStr);
-      } catch {}
-    }
-    if (!targetTrack) {
-      targetTrack = tracks.find((t) => matchesAlbumFilter(t, targetAlbum as AlbumFilterType, likedTrackIds)) || tracks[0];
-    }
-
-    if (targetTrack) {
-      selectTrack(targetTrack);
-      loadTrackAudio(targetTrack, true);
-    }
-  }, [tracks, selectTrack, loadTrack, likedTrackIds]);
-
-  // Listen Along with Friend: Matches song & syncs playtime position in real time!
-  const handleListenAlong = useCallback(
-    (trackTitle: string, progressMs: number) => {
-      const normalizedTarget = trackTitle.toLowerCase().trim();
-      const matchedTrack =
-        tracks.find(
-          (t) =>
-            t.title.toLowerCase().includes(normalizedTarget) ||
-            normalizedTarget.includes(t.title.toLowerCase())
-        ) || tracks[0];
-
-      if (matchedTrack) {
-        selectTrack(matchedTrack);
-        try {
-          localStorage.setItem(kSavedTrackId, matchedTrack.id);
-        } catch {}
-        loadTrackAudio(matchedTrack, true);
-        const seekSec = Math.max(0, progressMs / 1000);
-        seekToSeconds(seekSec);
-      }
+    safeLocalSet(kFriendConn, 'false');
+    handleSelectAlbum('home');
+  }, [handleSelectAlbum, kFriendConn]);
+  const handleToggleFriendSync = isFriendSyncConnected ? handleSwitchToMyMusic : handleConnectFriendSpotify;
+  const handleSetDiscordUserId = useCallback(
+    (id: string) => {
+      syncedFriendTrackKeyRef.current = '';
+      setDiscordUserId(id);
+      safeLocalSet(kDiscordId, id);
+      handleConnectFriendSpotify();
     },
-    [tracks, selectTrack, loadTrack, seekToSeconds]
+    [setDiscordUserId, kDiscordId, handleConnectFriendSpotify]
   );
 
   // Navigate cleanly to an Artist's album & discography page when clicking their name
@@ -1278,8 +1028,7 @@ const AuthenticatedApp: React.FC<{
           id: targetAlbumId,
           name: cleanName,
           artist: cleanName,
-          albumTitle: fallbackTrack?.album || 'Discography',
-          year: fallbackTrack?.year || new Date().getFullYear(),
+          albumTitle: '',
           imageUrl: fallbackTrack?.coverUrl || '',
           type: 'artist',
         };
@@ -1299,16 +1048,6 @@ const AuthenticatedApp: React.FC<{
 
   // Synchronous Track Change Handler: Guarantees audio & lyrics stay 100% in sync, AUTOPLAYS, and opens Now Playing drawer
   const handleSelectTrack = useCallback((track: BackendRadioheadTrack) => {
-    // If friend is not playing and user explicitly chose a track, switch to autonomous mode
-    if (activeAlbum === 'friend' && friendPlayback && !friendPlayback.isPlaying) {
-      setIsFriendSyncConnected(false);
-    }
-
-    try {
-      localStorage.setItem(kSavedTrackId, track.id);
-      localStorage.setItem(kSavedTrack, JSON.stringify(track));
-      localStorage.setItem(kActiveAlbum, activeAlbum);
-    } catch {}
 
     // On mobile, auto-navigate to player stage; on desktop, immediately pop open the Now Playing side drawer
     setMobileView('player');
@@ -1320,10 +1059,9 @@ const AuthenticatedApp: React.FC<{
     if (isSameTrack(track, activeTrack)) {
       togglePlay();
     } else {
-      selectTrack(track);
-      loadTrackAudio(track, true);
+      playTrack(track);
     }
-  }, [activeAlbum, friendPlayback, activeTrack, isPlaying, togglePlay, selectTrack, loadTrack]);
+  }, [activeTrack, togglePlay, playTrack]);
 
   // Persist manual queue & subscribe to RAM audio cache updates
   const updateManualQueue = useCallback(
@@ -1342,27 +1080,14 @@ const AuthenticatedApp: React.FC<{
     return subscribeMediaCache(() => setCacheTick((n) => n + 1));
   }, []);
 
-  const showQueueFeedback = useCallback((msg: string) => {
-    setQueueToast(msg);
-  }, []);
-
-  useEffect(() => {
-    if (!queueToast) return;
-    const t = setTimeout(() => setQueueToast(null), 1800);
-    return () => clearTimeout(t);
-  }, [queueToast]);
 
   const handleAddToQueue = useCallback(
     (track: BackendRadioheadTrack) => {
       updateManualQueue((prev) => [...prev, track]);
-      showQueueFeedback(`Added to queue: ${track.title}`);
-      // Pre-warm audio + lyrics immediately in background
-      resolvePlaybackSource(resolvePlayableUrl(track)).catch(() => {});
-      if (!track.syncedLyrics) {
-        prefetchTrackLyrics(track.title, track.artist, track.durationMs).catch(() => {});
-      }
+      toast(`Added “${track.title}” to the queue`);
+      warmTrack(track);
     },
-    [updateManualQueue, showQueueFeedback]
+    [updateManualQueue]
   );
 
   const handleRemoveQueuedTrack = useCallback(
@@ -1386,8 +1111,10 @@ const AuthenticatedApp: React.FC<{
   );
 
   const handleClearQueue = useCallback(() => {
+    const cleared = manualQueue;
     updateManualQueue(() => []);
-  }, [updateManualQueue]);
+    toast('Queue cleared', { tone: 'info', action: { label: 'Undo', onClick: () => updateManualQueue((prev) => [...cleared, ...prev]) } });
+  }, [updateManualQueue, manualQueue]);
 
   // Deterministic Fisher-Yates shuffle order so random switching is instant & prefetched!
   useEffect(() => {
@@ -1438,11 +1165,10 @@ const AuthenticatedApp: React.FC<{
     const timer = setTimeout(async () => {
       for (const item of toWarm) {
         if (controller.signal.aborted) return;
-        if (!item.syncedLyrics) prefetchTrackLyrics(item.title, item.artist, item.durationMs).catch(() => {});
-        await resolvePlaybackSource(resolvePlayableUrl(item), controller.signal);
+        await warmTrack(item, controller.signal);
       }
       if (!controller.signal.aborted) {
-        await prefetchAudioTrack(resolvePlayableUrl(toWarm[0]), controller.signal);
+        await prefetchAudioTrack(resolvePlayableUrl(refreshTrack(toWarm[0])), controller.signal);
       }
     }, 1500);
 
@@ -1461,14 +1187,13 @@ const AuthenticatedApp: React.FC<{
         setIsLyricsExpanded(false);
         setRightPanelMode('nowplaying');
       }
-      selectTrack(target);
-      loadTrackAudio(target, true);
+      playTrack(target);
     },
-    [manualQueue, updateManualQueue, selectTrack, loadTrack]
+    [manualQueue, updateManualQueue, playTrack]
   );
 
   const isTrackCached = useCallback((t: BackendRadioheadTrack) => {
-    return isAudioInRamCache(resolvePlayableUrl(t));
+    return isAudioInRamCache(resolvePlayableUrl(refreshTrack(t)));
   }, []);
 
   const handleNextTrack = useCallback(() => {
@@ -1476,8 +1201,7 @@ const AuthenticatedApp: React.FC<{
     if (manualQueue.length > 0) {
       const nextQueued = manualQueue[0];
       updateManualQueue((prev) => prev.slice(1));
-      selectTrack(nextQueued);
-      loadTrackAudio(nextQueued, true);
+      playTrack(nextQueued);
       return;
     }
 
@@ -1496,8 +1220,7 @@ const AuthenticatedApp: React.FC<{
       }
       const nextTrk = pool[0] || source[0];
       setShuffleOrder(pool.slice(1));
-      selectTrack(nextTrk);
-      loadTrackAudio(nextTrk, true);
+      playTrack(nextTrk);
       return;
     }
 
@@ -1505,15 +1228,14 @@ const AuthenticatedApp: React.FC<{
     const currentIdx = source.findIndex((t) => isSameTrack(t, activeTrack));
     const nextIndex = ((currentIdx >= 0 ? currentIdx : -1) + 1) % source.length;
     const nextTrk = source[nextIndex];
-    selectTrack(nextTrk);
-    loadTrackAudio(nextTrk, true);
-  }, [manualQueue, updateManualQueue, displayTracks, tracks, activeTrack, isShuffle, shuffleOrder, selectTrack, loadTrack]);
+    playTrack(nextTrk);
+  }, [manualQueue, updateManualQueue, displayTracks, tracks, activeTrack, isShuffle, shuffleOrder, playTrack]);
 
   const handlePrevTrack = useCallback(() => {
     const queue = displayTracks.length > 0 ? displayTracks : tracks;
     if (queue.length === 0) return;
     // If track has been playing for more than 3 seconds, rewind to beginning
-    if (audioCurrentTimeSec > 3) {
+    if (audioClock.get() > 3) {
       seekToSeconds(0);
       return;
     }
@@ -1521,16 +1243,17 @@ const AuthenticatedApp: React.FC<{
     const currentIdx = queue.findIndex((t) => isSameTrack(t, activeTrack));
     const prevIndex = ((currentIdx >= 0 ? currentIdx : 0) - 1 + queue.length) % queue.length;
     const prevTrk = queue[prevIndex];
-    selectTrack(prevTrk);
-    loadTrackAudio(prevTrk, true);
-  }, [displayTracks, tracks, activeTrack.id, audioCurrentTimeSec, seekToSeconds, selectTrack, loadTrack]);
+    playTrack(prevTrk);
+  }, [displayTracks, tracks, activeTrack, seekToSeconds, playTrack]);
 
   // Keyboard Shortcuts: Space (Play/Pause), ArrowRight (Next), ArrowLeft (Prev)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) {
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement).tagName)) {
         return;
       }
+      // Keys belong to an open dialog
+      if (document.querySelector('.k-sheet[aria-modal="true"]')) return;
 
       if (e.code === 'Space') {
         e.preventDefault();
@@ -1542,7 +1265,6 @@ const AuthenticatedApp: React.FC<{
         e.preventDefault();
         handlePrevTrack();
       } else if (e.key === 'Escape') {
-        setIsLogoutConfirmOpen(false);
         setIsLyricsExpanded(false);
         setRightPanelMode(null);
       }
@@ -1567,23 +1289,27 @@ const AuthenticatedApp: React.FC<{
       addToPlaylist: (playlistId, track) => {
         addTrackToPlaylist(playlistId, track);
         const name = playlists.find((p) => p.id === playlistId)?.name || 'playlist';
-        showQueueFeedback(`Added to ${name}`);
+        toast(`Added to ${name}`);
       },
       removeFromPlaylist: (playlistId, track) => {
         removeTrackFromPlaylist(playlistId, track.id);
         const name = playlists.find((p) => p.id === playlistId)?.name || 'playlist';
-        showQueueFeedback(`Removed from ${name}`);
+        toast(`Removed from ${name}`, { tone: 'info', action: { label: 'Undo', onClick: () => addTrackToPlaylist(playlistId, track) } });
       },
       createPlaylist: (name, firstTrack) => {
         const id = createPlaylist(name, firstTrack);
-        showQueueFeedback(firstTrack ? `Created "${name.trim()}" with 1 song` : `Created "${name.trim()}"`);
+        toast(firstTrack ? `Created “${name.trim()}” with 1 song` : `Created “${name.trim()}”`);
         return id;
       },
       isLiked,
       toggleLike: (track) => {
         const wasLiked = isLiked(track.id);
         toggleLike(track);
-        showQueueFeedback(wasLiked ? 'Removed from Liked Songs' : 'Added to Liked Songs');
+        if (wasLiked) {
+          toast('Removed from Liked Songs', { tone: 'info', action: { label: 'Undo', onClick: () => toggleLike(track) } });
+        } else {
+          toast('Added to Liked Songs');
+        }
       },
       addToQueue: handleAddToQueue,
       openArtist: (artistName, track) => {
@@ -1591,7 +1317,7 @@ const AuthenticatedApp: React.FC<{
         handleOpenArtistPage(artistName, track);
       },
     }),
-    [playlists, addTrackToPlaylist, removeTrackFromPlaylist, createPlaylist, isLiked, toggleLike, handleAddToQueue, handleOpenArtistPage, showQueueFeedback]
+    [playlists, addTrackToPlaylist, removeTrackFromPlaylist, createPlaylist, isLiked, toggleLike, handleAddToQueue, handleOpenArtistPage]
   );
 
   const openPlaylistId = playlistIdFromSection(activeAlbum);
@@ -1612,15 +1338,41 @@ const AuthenticatedApp: React.FC<{
     seekToSeconds(timeMs / 1000);
   };
 
-  const isFriendMode = isFriendSyncConnected && activeAlbum === 'friend';
-  const displayCurrentTimeMs = isFriendMode
-    ? (isPlaying && audioCurrentTimeSec > 0 && Math.abs(audioCurrentTimeSec * 1000 - friendLiveProgressMs) < 2500
-        ? audioCurrentTimeSec * 1000
-        : friendLiveProgressMs)
-    : audioCurrentTimeSec * 1000;
-  const displayDurationMs = (isFriendMode && friendPlayback?.track?.durationMs)
-    ? friendPlayback.track.durationMs
-    : (activeTrack.durationMs > 0 ? activeTrack.durationMs : (audioDurationSec > 0 ? audioDurationSec * 1000 : 238000));
+  const displayDurationMs =
+    (isFriendMode && friendTrack?.durationMs) || (!DEMO && audioDurationSec > 0 ? audioDurationSec * 1000 : activeTrack.durationMs) || 0;
+
+  const askLogout = () =>
+    setConfirmRequest({
+      title: 'Log out of Kasatune?',
+      message: (
+        <>
+          You’re logged in as <strong className="font-semibold text-[var(--k-ink)] break-words">{authUser.name}</strong> ({authUser.email}). Your artists, liked songs and
+          listening stats stay saved for next time.
+        </>
+      ),
+      confirmLabel: 'Log out',
+      onConfirm: () => {
+        pause();
+        flushAndLogout();
+      },
+    });
+
+  const askDeletePlaylist = (id: string) => {
+    const target = playlists.find((p) => p.id === id);
+    if (!target) return;
+    const count = target.tracks.length;
+    setConfirmRequest({
+      title: `Delete “${target.name}”?`,
+      message: count > 0 ? `The playlist and its list of ${count} ${count === 1 ? 'song' : 'songs'} will be gone for good.` : 'This empty playlist will be gone for good.',
+      confirmLabel: 'Delete',
+      danger: true,
+      onConfirm: () => {
+        deletePlaylist(id);
+        handleSelectAlbum('playlists');
+        toast(`Deleted “${target.name}”`, { tone: 'info' });
+      },
+    });
+  };
 
   // ---- URL routes ---------------------------------------------------------
   const openExplore = useCallback(
@@ -1710,9 +1462,10 @@ const AuthenticatedApp: React.FC<{
           const demoAlbum = DEMO ? nth(DEMO_ALBUMS, id) || demoAlbumById(id) : null;
           if (demoAlbum) {
             openAlbumItem(demoAlbumPinnedItem(demoAlbum));
-          } else if (/^\d+$/.test(id)) {
+          } else if (/^(dz)?\d+$/.test(id)) {
             const songs = await fetchAlbumTracks(id).catch(() => []);
             const first = songs[0];
+            if (!first) toast('Couldn’t open this album', { tone: 'error' });
             if (first) {
               openAlbumItem({
                 id: `online-album-${id}`,
@@ -1721,7 +1474,7 @@ const AuthenticatedApp: React.FC<{
                 albumTitle: first.album,
                 year: first.year,
                 imageUrl: first.coverUrl,
-                collectionId: Number(id),
+                collectionId: id,
                 trackCount: songs.length,
                 type: 'album',
               });
@@ -1815,8 +1568,6 @@ const AuthenticatedApp: React.FC<{
   return (
     <TrackActionsContext.Provider value={trackActions}>
     <div className="relative h-[100dvh] w-full kasatune-unified-canvas text-[#FAFAFA] flex flex-col overflow-hidden font-sans select-none">
-      {/* Subtle Film-Grain Noise Texture across the Unified Canvas & Ambient Glows */}
-      <div className="fixed inset-0 kasatune-grain pointer-events-none z-0" aria-hidden="true" />
 
       {/* 1. Floating Minimal Top Bar */}
       <Navbar
@@ -1843,13 +1594,15 @@ const AuthenticatedApp: React.FC<{
         tracks={tracks}
         liveTracks={liveTracks}
         isLoadingLive={isLoadingLive}
+        hasLiveError={hasLiveError}
+        onRetryLive={() => setLiveAttempt((n) => n + 1)}
         onSelectTrack={handleSelectTrack}
         activeTrackId={activeTrack.id}
         isLikedTrack={isLiked}
         onToggleLikeTrack={toggleLike}
         onAddToQueue={handleAddToQueue}
         authUser={authUser}
-        onAccountLogout={() => setIsLogoutConfirmOpen(true)}
+        onAccountLogout={askLogout}
         onGoHome={() => {
           leaveSettings();
           handleSelectAlbum('home');
@@ -1917,7 +1670,7 @@ const AuthenticatedApp: React.FC<{
                   <span className="w-14 h-14 rounded-[10px] flex-shrink-0 border border-dashed border-[var(--k-track)] flex items-center justify-center text-[var(--k-muted)]">
                     <Plus className="w-5 h-5" aria-hidden="true" />
                   </span>
-                  <span className="text-[15px] font-medium text-[var(--k-ink)]">Buat playlist</span>
+                  <span className="text-[15px] font-medium text-[var(--k-ink)]">Create playlist</span>
                 </button>
               </li>
             </ul>
@@ -1942,7 +1695,7 @@ const AuthenticatedApp: React.FC<{
                     <span className="w-14 h-14 rounded-full overflow-hidden bg-[#141418] flex-shrink-0 flex items-center justify-center">
                       {isValidImageUrl(srv.imageUrl) ? (
                         <img
-                          src={srv.imageUrl}
+                          src={sizedImage(srv.imageUrl, 56)}
                           alt=""
                           width={56}
                           height={56}
@@ -1987,19 +1740,19 @@ const AuthenticatedApp: React.FC<{
 
         {/* Unified Fluid Center Canvas (Smoothly shifts left when right pop-up drawer opens so listeners & durations stay visible) */}
         <div
-          className={`flex-1 h-full min-w-0 overflow-hidden transition-[padding] duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          className={`flex-1 h-full min-w-0 overflow-hidden ${
             isDesktopDrawerOpen ? 'lg:pr-[392px] xl:pr-[416px]' : 'lg:pr-0'
           } ${mobileView === 'sidebar' ? 'hidden md:block' : 'block'}`}
         >
+          <PageBoundary key={page === 'settings' ? 'settings' : activeAlbum}>
+          <Suspense fallback={PageFallback}>
           {/* Mobile Dedicated Views or Expanded Desktop Focus Lyrics View */}
           {mobileView === 'lyrics' ? (
             <div className="lg:hidden h-full p-2.5 pb-20">
               <DynamicLyrics
-                lyrics={lyrics}
-                plainLyrics={plainLyrics}
-                currentProgressMs={displayCurrentTimeMs}
+                state={lyrics}
+                onRetry={retryLyrics}
                 colors={albumColors}
-                isLoading={isLoadingSong}
                 onSeek={handleSeekFromLyrics}
                 trackTitle={activeTrack.title}
                 artistName={activeTrack.artist}
@@ -2024,11 +1777,9 @@ const AuthenticatedApp: React.FC<{
           ) : showLyrics && isLyricsExpanded ? (
             <div className="hidden lg:block h-full max-w-[1060px] mx-auto px-6 pt-3 pb-24">
               <DynamicLyrics
-                lyrics={lyrics}
-                plainLyrics={plainLyrics}
-                currentProgressMs={displayCurrentTimeMs}
+                state={lyrics}
+                onRetry={retryLyrics}
                 colors={albumColors}
-                isLoading={isLoadingSong}
                 onSeek={handleSeekFromLyrics}
                 trackTitle={activeTrack.title}
                 artistName={activeTrack.artist}
@@ -2057,7 +1808,7 @@ const AuthenticatedApp: React.FC<{
               onDisconnectSpotify={logout}
               spotifyClientId={clientId}
               onSetSpotifyClientId={setClientId}
-              onLogout={() => setIsLogoutConfirmOpen(true)}
+              onLogout={askLogout}
               onBack={closeSettings}
             />
           ) : activeAlbum === 'playlists' ? (
@@ -2075,6 +1826,9 @@ const AuthenticatedApp: React.FC<{
             />
           ) : activeAlbum === 'explore' ? (
             <ExplorePage
+              genres={homeDiscovery?.genres || []}
+              hasGenreError={hasHomeError}
+              onRetryGenres={() => void loadHomeFeed(false)}
               query={exploreQuery}
               genre={exploreGenre}
               onQueryChange={setExploreQuery}
@@ -2095,16 +1849,20 @@ const AuthenticatedApp: React.FC<{
             <HomeFeed
               data={homeDiscovery}
               isLoading={isLoadingHome}
-              errorMessage={homeError}
+              hasError={hasHomeError}
               userName={authUser.name}
-              listenedSeconds={listeningStats.totalSeconds}
+              tracks={tracks}
+              recentTracks={recentTracks}
+              likedTracks={likedTracks}
               artistListeningSec={listeningStats.byArtist}
               pinnedServers={pinnedServers}
-              onSelectArtist={(srv) => {
+              onOpenSavedArtist={(srv) => {
                 handleSelectAlbum(srv.id as AlbumFilterType, srv);
                 setMobileView('player');
               }}
-              onSelectArtistByName={(artistName, trk) => handleOpenArtistPage(artistName, trk)}
+              onOpenArtistByName={handleOpenArtistPage}
+              onOpenAlbum={openAlbumItem}
+              onOpenGenre={(genre) => openExplore('', genre || '')}
               onOpenAddArtist={() => setIsAddArtistModalOpen(true)}
               activeTrack={activeTrack}
               isPlaying={isPlaying}
@@ -2113,11 +1871,10 @@ const AuthenticatedApp: React.FC<{
                 handleSelectTrack(trk);
               }}
               onTogglePlay={togglePlay}
-              onRefresh={() => loadHomeFeed(true)}
+              onRefresh={() => void loadHomeFeed(true)}
               isLikedTrack={isLiked}
               onToggleLikeTrack={toggleLike}
               playlists={playlists}
-              likedCount={likedTrackIds.length}
               favoritesName={favoritesDisplayName}
               favoritesCoverUrl={customPlaylist.coverUrl}
               onOpenFavorites={() => {
@@ -2154,7 +1911,7 @@ const AuthenticatedApp: React.FC<{
               friendHeaderSlot={
                 <FriendSpotifyCard
                   playbackState={friendPlayback}
-                  liveProgressMs={friendLiveProgressMs}
+
                   isLoading={isLoadingFriend}
                   isConnecting={isConnectingFriend}
                   isConnected={isFriendSyncConnected}
@@ -2183,26 +1940,20 @@ const AuthenticatedApp: React.FC<{
               playlist={openPlaylistData}
               onEditPlaylist={() => openPlaylistId && setPlaylistEditor({ kind: 'playlist', id: openPlaylistId })}
               onOpenAlbum={openAlbumItem}
-              onDeletePlaylist={(id) => {
-                const name = playlists.find((p) => p.id === id)?.name;
-                deletePlaylist(id);
-                handleSelectAlbum('playlists');
-                if (name) showQueueFeedback(`Deleted "${name}"`);
-              }}
+              onDeletePlaylist={askDeletePlaylist}
+              isLoadingTracks={isLoadingOnlineAlbum}
+              hasLoadError={hasOnlineAlbumError}
+              onRetryLoad={() => setOnlineAlbumAttempt((n) => n + 1)}
             />
           )}
+          </Suspense>
+          </PageBoundary>
         </div>
 
         {/* Desktop Slide-Over Glass Drawer (Now Playing / Docked Lyrics / Queue) */}
-        <AnimatePresence>
           {isDesktopDrawerOpen && (
-            <motion.div
-              key="desktop-right-drawer"
-              initial={{ opacity: 0, x: 24, scale: 0.96 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: 24, scale: 0.96 }}
-              transition={{ type: 'spring', stiffness: 280, damping: 28, mass: 0.9 }}
-              className="hidden lg:block fixed top-[78px] right-5 bottom-[96px] w-[355px] xl:w-[380px] z-40"
+            <div
+              className="k-drawer-in hidden lg:block fixed top-[78px] right-5 bottom-[96px] w-[355px] xl:w-[380px] z-40"
             >
               {showNowPlaying && (
                 <NowPlayingPanel
@@ -2211,10 +1962,8 @@ const AuthenticatedApp: React.FC<{
                   isPlaying={isPlaying}
                   isLiked={isLiked(activeTrack.id)}
                   onToggleLike={() => toggleLike(activeTrack)}
-                  lyrics={lyrics}
-                  plainLyrics={plainLyrics}
-                  currentProgressMs={displayCurrentTimeMs}
-                  isLoadingLyrics={isLoadingSong}
+                  lyricsState={lyrics}
+                  onRetryLyrics={retryLyrics}
                   onSeekMs={handleSeekFromLyrics}
                   onExpandLyrics={() => {
                     setIsLyricsExpanded(false);
@@ -2232,11 +1981,9 @@ const AuthenticatedApp: React.FC<{
 
               {showLyrics && (
                 <DynamicLyrics
-                  lyrics={lyrics}
-                  plainLyrics={plainLyrics}
-                  currentProgressMs={displayCurrentTimeMs}
+                  state={lyrics}
+                  onRetry={retryLyrics}
                   colors={albumColors}
-                  isLoading={isLoadingSong}
                   onSeek={handleSeekFromLyrics}
                   trackTitle={activeTrack.title}
                   artistName={activeTrack.artist}
@@ -2263,20 +2010,12 @@ const AuthenticatedApp: React.FC<{
                   onClose={() => setRightPanelMode(null)}
                 />
               )}
-            </motion.div>
+            </div>
           )}
-        </AnimatePresence>
       </main>
 
-      {/* Queue Feedback Toast */}
-      {queueToast && (
-        <div
-          role="status"
-          className="k-fade-in fixed bottom-[calc(136px+env(safe-area-inset-bottom))] md:bottom-24 left-1/2 -translate-x-1/2 z-[85] px-4 py-2.5 rounded-full bg-[var(--k-ink)] text-[var(--k-canvas)] text-[13px] font-medium max-w-[88vw] truncate pointer-events-none shadow-[0_12px_30px_-10px_rgba(0,0,0,0.6)]"
-        >
-          {queueToast}
-        </div>
-      )}
+      <Toaster />
+      <ConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} />
 
       {/* 3. Ultra-Slim Floating Glass Player Pill */}
       <PlayerBar
@@ -2284,10 +2023,7 @@ const AuthenticatedApp: React.FC<{
         artistName={activeTrack.artist}
         albumName={activeTrack.album}
         albumImageUrl={activeTrack.coverUrl}
-        currentTimeSec={displayCurrentTimeMs / 1000}
         durationSec={displayDurationMs / 1000}
-        bpm={activeTrack.bpm}
-        mood={activeTrack.mood}
         isPlaying={isPlaying}
         onTogglePlay={togglePlay}
         onNextTrack={handleNextTrack}
@@ -2335,11 +2071,9 @@ const AuthenticatedApp: React.FC<{
         lyricsSlot={
           <DynamicLyrics
             variant="bare"
-            lyrics={lyrics}
-            plainLyrics={plainLyrics}
-            currentProgressMs={displayCurrentTimeMs}
+            state={lyrics}
+            onRetry={retryLyrics}
             colors={albumColors}
-            isLoading={isLoadingSong}
             onSeek={handleSeekFromLyrics}
             trackTitle={activeTrack.title}
             artistName={activeTrack.artist}
@@ -2441,7 +2175,7 @@ const AuthenticatedApp: React.FC<{
           onSave={(data) => {
             updatePlaylistDetails(editingPlaylist.id, data);
             setPlaylistEditor(null);
-            showQueueFeedback('Playlist diperbarui');
+            toast('Playlist updated');
           }}
         />
       ) : playlistEditor?.kind === 'new' ? (
@@ -2457,60 +2191,10 @@ const AuthenticatedApp: React.FC<{
             }
             setPlaylistEditor(null);
             openPlaylist(id);
-            showQueueFeedback('Playlist dibuat');
+            toast('Playlist created');
           }}
         />
       ) : null}
-      {/* 6. Logout Validation Confirmation Alert */}
-      {isLogoutConfirmOpen && (
-        <div
-          className="fixed inset-0 bg-black/75 backdrop-blur-sm z-[95] flex items-center justify-center p-4"
-          onClick={() => setIsLogoutConfirmOpen(false)}
-        >
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="logout-confirm-title"
-            aria-describedby="logout-confirm-desc"
-            onClick={(e) => e.stopPropagation()}
-            className="bg-[#0C0C0F]/95 border border-white/[0.08] rounded-3xl max-w-sm w-full p-6 space-y-5 shadow-2xl"
-          >
-            <div className="space-y-2">
-              <div className="w-10 h-10 rounded-2xl bg-[#FF5E2B]/15 border border-[#FF5E2B]/30 flex items-center justify-center text-[#FF5E2B]">
-                <LogOut className="w-5 h-5" aria-hidden="true" />
-              </div>
-              <h3 id="logout-confirm-title" className="text-base font-bold text-[#FAFAFA] tracking-tight pt-1">
-                Log out of Kasatune?
-              </h3>
-              <p id="logout-confirm-desc" className="text-xs text-[#8E8E93] leading-relaxed">
-                You're logged in as <strong className="text-[#FAFAFA] font-semibold">{authUser.name}</strong> ({authUser.email}). Your artists, liked songs and listening stats stay saved for next time.
-              </p>
-            </div>
-
-            <div className="flex items-center justify-end gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => setIsLogoutConfirmOpen(false)}
-                className="h-10 px-4 rounded-xl bg-white/[0.05] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-semibold text-[#FAFAFA] transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsLogoutConfirmOpen(false);
-                  pause();
-                  flushAndLogout();
-                }}
-                aria-label="Confirm log out"
-                className="h-10 px-4 rounded-xl bg-[#FF5E2B] hover:bg-[#FF7A4F] text-[#050507] text-xs font-semibold transition-colors"
-              >
-                Log out
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
     </TrackActionsContext.Provider>
   );
@@ -2618,19 +2302,25 @@ export const App: React.FC = () => {
   }, []);
 
   if (isUi8Kit) {
-    return <Ui8KitPage theme={theme} onChangeTheme={setTheme} />;
+    return (
+      <Suspense fallback={PageFallback}>
+        <Ui8KitPage theme={theme} onChangeTheme={setTheme} />
+      </Suspense>
+    );
   }
 
   if (isCheckingSession) {
     return (
-      <div className="h-[100dvh] w-full bg-[#0B0B0C] text-[#9A9288] flex items-center justify-center text-xs">
-        Loading…
+      <div className="h-[100dvh] w-full bg-[var(--k-canvas)] text-[var(--k-muted)] flex items-center justify-center text-[13px]" role="status">
+        Signing you in…
       </div>
     );
   }
 
   if (!authUser || authRoute) {
     return (
+      <PageBoundary>
+      <Suspense fallback={PageFallback}>
       <AuthScreen
         initialError={authError}
         initialMode={authRoute === 'signup' ? 'signup' : 'login'}
@@ -2645,6 +2335,8 @@ export const App: React.FC = () => {
           }
         }}
       />
+      </Suspense>
+      </PageBoundary>
     );
   }
 

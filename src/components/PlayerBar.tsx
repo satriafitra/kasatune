@@ -22,6 +22,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { formatTime } from '../utils/lrcParser';
+import { displayClock, useClock } from '../utils/clock';
 import type { AlbumColors } from '../hooks/useAlbumColor';
 import type { BackendRadioheadTrack } from '../api/backend';
 import { TrackMenu, TrackActionsContext, type TrackActions } from './TrackMenu';
@@ -33,10 +34,7 @@ interface PlayerBarProps {
   artistName: string;
   albumName?: string;
   albumImageUrl?: string;
-  currentTimeSec: number;
   durationSec: number;
-  bpm: number;
-  mood: string;
   isPlaying: boolean;
   isBuffering?: boolean;
   onTogglePlay: () => void;
@@ -169,6 +167,22 @@ const Scrubber: React.FC<{
   );
 };
 
+// The only parts of the player that follow the clock
+const useSeconds = (perSecond = 1) => useClock(displayClock, (ms) => Math.floor((ms / 1000) * perSecond) / perSecond);
+const PositionScrubber: React.FC<Omit<React.ComponentProps<typeof Scrubber>, 'currentSec'>> = (props) => (
+  <Scrubber {...props} currentSec={useSeconds(4)} />
+);
+const PositionTime: React.FC = () => <>{formatTime(useSeconds() * 1000)}</>;
+const MiniProgress: React.FC<{ durationSec: number }> = ({ durationSec }) => {
+  const sec = useSeconds(4);
+  return (
+    <div
+      className="h-full w-full bg-white origin-left transition-transform duration-200 ease-linear"
+      style={{ transform: `scaleX(${durationSec > 0 ? Math.min(1, sec / durationSec) : 0})` }}
+    />
+  );
+};
+
 // ---------------------------------------------------------------------------
 // Play button with buffering ring
 // ---------------------------------------------------------------------------
@@ -234,7 +248,6 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
   trackTitle,
   artistName,
   albumImageUrl,
-  currentTimeSec,
   durationSec,
   isPlaying,
   isBuffering = false,
@@ -274,7 +287,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
   if (volume > 0) lastVolumeRef.current = volume;
 
   const safeDuration = durationSec > 0 ? durationSec : 0;
-  const progressRatio = safeDuration > 0 ? Math.max(0, Math.min(1, currentTimeSec / safeDuration)) : 0;
+
 
   const toggleMute = useCallback(() => {
     onVolumeChange(volume === 0 ? lastVolumeRef.current : 0);
@@ -468,7 +481,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
             <SkipForward className="w-5 h-5 fill-current" aria-hidden="true" />
           </button>
           <div className="absolute left-2.5 right-2.5 bottom-0 h-[2px] rounded-full bg-white/[0.18] overflow-hidden" aria-hidden="true">
-            <div className="h-full bg-white transition-[width] duration-200 ease-linear" style={{ width: `${progressRatio * 100}%` }} />
+            <MiniProgress durationSec={safeDuration} />
           </div>
         </div>
       </div>
@@ -575,9 +588,9 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
 
                 {/* Scrubber */}
                 <div className="mt-5">
-                  <Scrubber currentSec={currentTimeSec} durationSec={safeDuration} onSeek={onSeek} label="Playback position" thick tone="light" />
+                  <PositionScrubber durationSec={safeDuration} onSeek={onSeek} label="Playback position" thick tone="light" />
                   <div className="flex items-center justify-between text-[11px] tabular-nums text-white/55 mt-0.5">
-                    <span>{formatTime(currentTimeSec * 1000)}</span>
+                    <span><PositionTime /></span>
                     <span>{safeDuration > 0 ? formatTime(safeDuration * 1000) : '--:--'}</span>
                   </div>
                 </div>
@@ -621,13 +634,13 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
 
                 {/* Compact transport so lyrics/queue never lose the controls */}
                 <div className="flex-shrink-0 px-5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-white/[0.08] bg-black/20">
-                  <Scrubber currentSec={currentTimeSec} durationSec={safeDuration} onSeek={onSeek} label="Playback position" tone="light" showTime={false} />
+                  <PositionScrubber durationSec={safeDuration} onSeek={onSeek} label="Playback position" tone="light" showTime={false} />
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 bg-black/30">{cover('w-full h-full object-cover', 40)}</div>
                     <div className="min-w-0 flex-1">
                       <p className="text-[13px] font-semibold text-white truncate leading-tight">{trackTitle}</p>
                       <p className="text-[11px] text-white/60 truncate mt-0.5 tabular-nums">
-                        {formatTime(currentTimeSec * 1000)} / {safeDuration > 0 ? formatTime(safeDuration * 1000) : '--:--'}
+                        <PositionTime /> / {safeDuration > 0 ? formatTime(safeDuration * 1000) : '--:--'}
                       </p>
                     </div>
                     <button type="button" onClick={onPrevTrack} className="k-press w-10 h-10 rounded-full flex items-center justify-center text-white" aria-label="Previous">
@@ -696,8 +709,8 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
                 <SkipForward className="w-4 h-4 fill-current" aria-hidden="true" />
               </button>
             </div>
-            <span className="text-[11px] tabular-nums text-[#8E8E93] w-9 text-right flex-shrink-0">{formatTime(currentTimeSec * 1000)}</span>
-            <Scrubber currentSec={currentTimeSec} durationSec={safeDuration} onSeek={onSeek} label="Song position" />
+            <span className="text-[11px] tabular-nums text-[#8E8E93] w-9 text-right flex-shrink-0"><PositionTime /></span>
+            <PositionScrubber durationSec={safeDuration} onSeek={onSeek} label="Song position" />
             <span className="text-[11px] tabular-nums text-[#8E8E93] w-9 flex-shrink-0">
               {safeDuration > 0 ? formatTime(safeDuration * 1000) : '--:--'}
             </span>

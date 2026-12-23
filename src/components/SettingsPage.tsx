@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import type { AuthUser } from '../utils/authStore';
 import { clearAudioCache, getAudioCacheStats, subscribeMediaCache } from '../utils/mediaCache';
+import { clearMusicApiCache } from '../api/musicApi';
+import { ConfirmDialog, toast, type ConfirmRequest } from './Feedback';
 
 export type KasatuneTheme = 'dark' | 'light';
 type SectionId = 'recap' | 'appearance' | 'playback' | 'account';
@@ -38,7 +40,6 @@ interface SettingsPageProps {
   onBack: () => void;
 }
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 const SECTIONS: Array<{ id: SectionId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'recap', label: 'Music recap', icon: BarChart3 },
@@ -94,7 +95,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     return SECTIONS.some((s) => s.id === hash) ? hash : 'recap';
   });
   const [clientIdDraft, setClientIdDraft] = useState(spotifyClientId);
-  const [clientIdSaved, setClientIdSaved] = useState(false);
+  const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const [cacheStats, setCacheStats] = useState<{ tracks: number; bytes: number | null; quota: number | null } | null>(null);
   const [isClearing, setIsClearing] = useState(false);
 
@@ -125,8 +126,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     };
   }, []);
 
-  const now = new Date();
-  const monthLabel = `${MONTHS[now.getMonth()]} ${now.getFullYear()}`;
+  const clearCache = async () => {
+    setIsClearing(true);
+    try {
+      await Promise.all([clearAudioCache(), clearMusicApiCache()]);
+      setCacheStats(await getAudioCacheStats());
+      toast('Cache cleared');
+    } catch {
+      toast('Couldn’t clear the cache', { tone: 'error', action: { label: 'Try again', onClick: () => void clearCache() } });
+    } finally {
+      setIsClearing(false);
+    }
+  };
 
   const topArtists = useMemo(
     () =>
@@ -147,7 +158,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       case 'recap':
         return (
           <section aria-labelledby="settings-recap">
-            <SectionHeader title="Music recap" description={`Your listening stats for ${monthLabel}. Only time spent actually playing songs counts.`} />
+            <SectionHeader title="Music recap" description="Your listening on this device so far. Only time spent actually playing songs counts." />
             <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-6">
               <Card className="p-3.5 sm:p-5">
                 <p className="text-[11px] sm:text-xs text-[#8E8E93] leading-snug">Total listened</p>
@@ -258,7 +269,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <Card className="p-5 space-y-4 max-w-2xl">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <p className="text-sm font-medium text-[#FAFAFA]">Songs saved offline</p>
+                  <p className="text-sm font-medium text-[#FAFAFA]">Songs saved on this device</p>
                   <p className="text-[13px] text-[#8E8E93] mt-0.5">
                     {cacheStats ? `${cacheStats.tracks} ${cacheStats.tracks === 1 ? 'song' : 'songs'} · ${formatBytes(usage)} used` : 'Calculating…'}
                   </p>
@@ -266,15 +277,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <button
                   type="button"
                   disabled={isClearing || !cacheStats || cacheStats.tracks === 0}
-                  onClick={async () => {
-                    setIsClearing(true);
-                    try {
-                      await clearAudioCache();
-                      setCacheStats(await getAudioCacheStats());
-                    } finally {
-                      setIsClearing(false);
-                    }
-                  }}
+                  onClick={() =>
+                    setConfirmRequest({
+                      title: 'Clear the cache?',
+                      message: 'Songs and charts saved on this device are removed and download again when you need them. Your playlists, liked songs and stats stay.',
+                      confirmLabel: 'Clear cache',
+                      danger: true,
+                      onConfirm: () => void clearCache(),
+                    })
+                  }
                   className="k-press h-9 px-3.5 rounded-full border border-white/[0.08] hover:border-[#FF5E2B]/60 text-xs font-medium text-[#FAFAFA] flex items-center gap-1.5 flex-shrink-0 disabled:opacity-40"
                 >
                   <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -335,7 +346,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={onDisconnectSpotify}
+                    onClick={() => {
+                      onDisconnectSpotify();
+                      toast('Spotify disconnected', { tone: 'info' });
+                    }}
                     className="k-press h-9 px-3.5 rounded-full border border-white/[0.08] text-xs text-[#8E8E93] hover:text-[#FAFAFA]"
                   >
                     Disconnect
@@ -349,8 +363,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   onSubmit={(e) => {
                     e.preventDefault();
                     onSetSpotifyClientId(clientIdDraft.trim());
-                    setClientIdSaved(true);
-                    setTimeout(() => setClientIdSaved(false), 1800);
+                    toast('Spotify Client ID saved');
                   }}
                 >
                   <label htmlFor="spotify-cid" className="block text-sm font-medium text-[#FAFAFA]">
@@ -366,7 +379,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       className="flex-1 min-w-0 h-10 px-3.5 rounded-xl bg-white/[0.04] border border-white/[0.08] text-sm text-[#FAFAFA] placeholder-[#8E8E93] focus:outline-none focus:border-[#FF5E2B] transition-colors"
                     />
                     <button type="submit" className="k-press h-10 px-4 rounded-xl bg-[#FF5E2B] hover:bg-[#FF7A4F] text-[#050507] text-xs font-semibold flex-shrink-0">
-                      {clientIdSaved ? 'Saved' : 'Save'}
+                      Save
                     </button>
                   </div>
                   <p className="text-[11px] text-[#8E8E93]">
@@ -427,6 +440,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
         </div>
       </div>
+      <ConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} />
     </div>
   );
 };

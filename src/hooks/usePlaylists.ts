@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { BackendRadioheadTrack } from '../api/backend';
 import { safeLocalSet } from '../utils/authStore';
+import { refreshTrack } from '../data/library';
 
 export interface UserPlaylist {
   id: string;
@@ -44,7 +45,7 @@ export function normalizePlaylists(raw: unknown): UserPlaylist[] {
       name: String(p.name || 'Playlist').slice(0, 80),
       description: typeof p.description === 'string' ? p.description.slice(0, 200) : undefined,
       coverUrl: typeof p.coverUrl === 'string' && p.coverUrl ? p.coverUrl : undefined,
-      tracks: Array.isArray(p.tracks) ? p.tracks.filter((t) => t && typeof t.id === 'string') : [],
+      tracks: Array.isArray(p.tracks) ? p.tracks.filter((t) => t && typeof t.id === 'string').map(refreshTrack) : [],
       createdAt: Number(p.createdAt) || Date.now(),
       updatedAt: Number(p.updatedAt) || Date.now(),
     }))
@@ -104,7 +105,7 @@ export function usePlaylists(accountKey?: string | null, onMutate?: () => void) 
       const now = Date.now();
       const clean = name.trim().slice(0, 80) || 'New playlist';
       commit((prev) => [
-        { id, name: clean, tracks: firstTrack ? [firstTrack] : [], createdAt: now, updatedAt: now },
+        { id, name: clean, tracks: firstTrack ? [refreshTrack(firstTrack)] : [], createdAt: now, updatedAt: now },
         ...prev,
       ].slice(0, MAX_PLAYLISTS));
       return id;
@@ -147,7 +148,7 @@ export function usePlaylists(accountKey?: string | null, onMutate?: () => void) 
       commit((prev) =>
         prev.map((p) => {
           if (p.id !== id || p.tracks.some((t) => t.id === track.id)) return p;
-          return { ...p, tracks: [...p.tracks, track].slice(0, MAX_TRACKS_PER_PLAYLIST), updatedAt: Date.now() };
+          return { ...p, tracks: [...p.tracks, refreshTrack(track)].slice(0, MAX_TRACKS_PER_PLAYLIST), updatedAt: Date.now() };
         })
       );
     },

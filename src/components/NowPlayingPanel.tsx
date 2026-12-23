@@ -11,7 +11,11 @@ import React, { useMemo } from 'react';
 import { Heart, ListMusic, Maximize2, X } from 'lucide-react';
 import type { BackendRadioheadTrack } from '../api/backend';
 import type { AlbumColors } from '../hooks/useAlbumColor';
-import { findActiveLyricIndex, type LyricLine } from '../utils/lrcParser';
+import { findActiveLyricIndex } from '../utils/lrcParser';
+import type { LyricsState } from '../hooks/useMusicSync';
+import { displayClock, useClock } from '../utils/clock';
+import { sizedImage } from '../utils/format';
+import { LyricsFallback } from './DynamicLyrics';
 
 interface NowPlayingPanelProps {
   activeTrack: BackendRadioheadTrack;
@@ -19,10 +23,8 @@ interface NowPlayingPanelProps {
   isPlaying: boolean;
   isLiked: boolean;
   onToggleLike: () => void;
-  lyrics: LyricLine[];
-  plainLyrics?: string | null;
-  currentProgressMs: number;
-  isLoadingLyrics: boolean;
+  lyricsState: LyricsState;
+  onRetryLyrics?: () => void;
   onSeekMs: (timeMs: number) => void;
   onExpandLyrics: () => void;
   onOpenQueue: () => void;
@@ -39,10 +41,8 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
   colors,
   isLiked,
   onToggleLike,
-  lyrics,
-  plainLyrics,
-  currentProgressMs,
-  isLoadingLyrics,
+  lyricsState,
+  onRetryLyrics,
   onSeekMs,
   onExpandLyrics,
   onOpenQueue,
@@ -50,7 +50,9 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
   queueCount,
   onSelectArtist,
 }) => {
-  const activeIndex = findActiveLyricIndex(lyrics, currentProgressMs);
+  const { lines: lyrics, plain: plainLyrics } = lyricsState;
+  const hasText = lyrics.length > 0 || Boolean(plainLyrics) || lyricsState.status === 'loading';
+  const activeIndex = useClock(displayClock, (ms) => findActiveLyricIndex(lyrics, ms));
 
   const visibleMiniLines = useMemo(() => {
     if (lyrics.length === 0) return [];
@@ -107,7 +109,7 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
         {/* Large Balanced 1:1 Square Cover */}
         <div className="group relative w-full max-w-[258px] xl:max-w-[272px] aspect-square mx-auto rounded-2xl overflow-hidden bg-[#101015] flex-shrink-0 shadow-[0_14px_34px_rgba(0,0,0,0.42)]">
           <img
-            src={activeTrack.coverUrl}
+            src={sizedImage(activeTrack.coverUrl, 272)}
             alt={`${activeTrack.title} - ${activeTrack.artist}`}
             width={272}
             height={272}
@@ -154,26 +156,22 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
 
         {/* Deep Solid Album-Matched Lyrics Window Filling Remaining Card Height */}
         <div
-          className="kasatune-on-photo relative rounded-2xl kasatune-lyrics-bg border border-white/[0.08] px-4 pt-4 pb-3 flex-1 min-h-[160px] flex flex-col justify-start overflow-hidden transition-colors duration-500"
+          className={`kasatune-on-photo relative rounded-2xl kasatune-lyrics-bg border border-white/[0.08] px-4 pt-4 ${hasText ? 'pb-3 flex-1 min-h-[160px]' : 'pb-4'} flex flex-col justify-start overflow-hidden transition-colors duration-500`}
           style={colors?.lyricsSurfaceBg ? { backgroundColor: colors.lyricsSurfaceBg } : undefined}
         >
-          <button
-            type="button"
-            onClick={onExpandLyrics}
-            className="absolute top-3 right-3 w-7 h-7 rounded-lg bg-white/[0.12] hover:bg-white/[0.22] text-white flex items-center justify-center transition-colors z-20"
-            title="Expand lyrics"
-            aria-label="Expand lyrics window"
-          >
-            <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
+          {hasText && (
+            <button
+              type="button"
+              onClick={onExpandLyrics}
+              className="absolute top-3 right-3 w-7 h-7 rounded-lg bg-white/[0.12] hover:bg-white/[0.22] text-white flex items-center justify-center transition-colors z-20"
+              title="Expand lyrics"
+              aria-label="Expand lyrics window"
+            >
+              <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
 
-          {isLoadingLyrics && lyrics.length === 0 && !plainLyrics ? (
-            <div className="relative z-10 space-y-3 pt-1 pr-8">
-              <div className="h-4 w-4/5 rounded bg-white/[0.10]" />
-              <div className="h-4 w-3/5 rounded bg-white/[0.07]" />
-              <div className="h-4 w-2/3 rounded bg-white/[0.05]" />
-            </div>
-          ) : visibleMiniLines.length > 0 ? (
+          {visibleMiniLines.length > 0 ? (
             <div
               className="relative z-10 flex-1 flex flex-col gap-3 pr-8 pt-0.5 overflow-hidden"
               style={{
@@ -205,9 +203,7 @@ export const NowPlayingPanel: React.FC<NowPlayingPanelProps> = ({
               {plainLyrics}
             </button>
           ) : (
-            <p className="relative z-10 text-xs text-white/65 pt-2 pr-8">
-              Lyrics aren’t available for this song yet.
-            </p>
+            <LyricsFallback state={lyricsState} onRetry={onRetryLyrics} className="relative z-10" />
           )}
         </div>
       </div>

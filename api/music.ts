@@ -1,0 +1,744 @@
+/**
+ * /api/music: one cached backend for every piece of music data in the app.
+ *
+ *   ?action=library                          the bundled catalogue, without lyrics
+ *   ?action=lyrics&artist=&title=&duration=  synced lyrics that fit the audio length
+ *   ?action=home                             charts, new albums, artists, genres
+ *   ?action=genre&id=                        chart of one genre
+ *   ?action=search&type=tracks|artists|albums&q=
+ *   ?action=artist&name=                     popular songs of an artist
+ *   ?action=portrait&name=                   artist photo
+ *   ?action=album&id=                        songs of an album
+ *
+ * Every answer is cached at three levels: this instance's memory, the CDN
+ * (s-maxage + stale-while-revalidate) and the browser. Nothing here is made up:
+ * a value the source does not give (e.g. a duration) is left empty.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+
+interface Track {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  category?: string;
+  year: number;
+  coverUrl: string;
+  previewUrl: string;
+  durationMs: number;
+  mood?: string;
+  dominantColors?: string[];
+  spotifyUrl?: string;
+  syncedLyrics?: string;
+  plainLyrics?: string;
+  instrumental?: boolean;
+}
+
+class UpstreamError extends Error {}
+
+const MIN = 60;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+
+// ---------------------------------------------------------------------------
+// Upstream fetch with an in-memory cache, request sharing and one retry
+// ---------------------------------------------------------------------------
+const memory = new Map<string, { at: number; data: any }>();
+const pending = new Map<string, Promise<any>>();
+const MAX_MEMORY = 400;
+
+async function getJson(url: string, ttlSec: number): Promise<any> {
+  const hit = memory.get(url);
+  if (hit && Date.now() - hit.at < ttlSec * 1000) return hit.data;
+  const running = pending.get(url);
+  if (running) return running;
+
+  const job = (async () => {
+    let lastError = '';
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt) await new Promise((r) => setTimeout(r, 350));
+      try {
+        const res = await fetch(url, {
+          headers: { Accept: 'application/json', 'User-Agent': 'Kasatune/1.0' },
+          signal: AbortSignal.timeout(7000),
+        });
+        if (!res.ok) {
+          lastError = `HTTP ${res.status}`;
+          if (res.status === 404) break;
+          continue;
+        }
+        const data = await res.json();
+        // Deezer reports quota errors with HTTP 200
+        if (data?.error) {
+          lastError = String(data.error.message || data.error.type || 'upstream error');
+          continue;
+        }
+        memory.set(url, { at: Date.now(), data });
+        if (memory.size > MAX_MEMORY) memory.delete(memory.keys().next().value as string);
+        return data;
+      } catch (err: any) {
+        lastError = err?.name || 'network error';
+      }
+    }
+    if (hit) return hit.data; // an old answer beats no answer
+    throw new UpstreamError(`${new URL(url).hostname}: ${lastError}`);
+  })().finally(() => pending.delete(url));
+
+  pending.set(url, job);
+  return job;
+}
+
+const deezer = (p: string, ttl: number) => getJson(`https://api.deezer.com/${p}`, ttl);
+const itunes = (p: string, ttl: number) => getJson(`https://itunes.apple.com/${p}`, ttl);
+const enc = encodeURIComponent;
+
+// ---------------------------------------------------------------------------
+// Text helpers
+// ---------------------------------------------------------------------------
+const squash = (s: string) => (s || '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '');
+
+/** "Song (feat. X) - 2011 Remaster" -> "Song"; keeps titles that are all brackets. */
+function baseTitle(title: string): string {
+  const t = (title || '').trim();
+  const cut = t
+    .replace(/\s*[([](?:[^)\]]*\b(?:feat|ft|with|prod|remaster(?:ed)?|deluxe|explicit)\b[^)\]]*)[)\]]/gi, '')
+    .replace(/\s+-\s+.*\b(?:remaster(?:ed)?|single|ep)\b.*$/i, '')
+    .replace(/\s+(?:feat|ft)\.?\s.*$/i, '')
+    .trim();
+  return cut || t;
+}
+const looseTitle = (title: string) => squash(title.replace(/\(.*?\)|\[.*?\]/g, ' ').split(' - ')[0]) || squash(title);
+const mainArtist = (artist: string) =>
+  (artist || '').replace(/\(.*?\)/g, ' ').split(/\s*(?:,|&|;|\bfeat\.?|\bft\.?|\bwith\b|\bx\b)\s*/i)[0].trim() || (artist || '').trim();
+
+function artistMatches(a: string, b: string): boolean {
+  const x = squash(a);
+  const y = squash(b);
+  if (!x || !y) return false;
+  if (x.includes(y) || y.includes(x)) return true;
+  const m = squash(mainArtist(a));
+  const n = squash(mainArtist(b));
+  return Boolean(m && n) && (x.includes(n) || y.includes(m));
+}
+
+function streamUrl(artist: string, title: string, durationMs: number): string {
+  const p = new URLSearchParams({ q: `${artist} ${title}`.trim(), artist, title });
+  if (durationMs > 1000) p.set('duration', String(Math.round(durationMs / 1000)));
+  return `/api/stream?${p.toString()}`;
+}
+
+const yearOf = (d: unknown) => parseInt(String(d || '').slice(0, 4), 10) || 0;
+const appleArt = (u?: string) => (u ? u.replace(/\/\d+x\d+(?:bb)?\.(jpg|png|webp)$/i, '/600x600bb.$1') : '');
+
+// ---------------------------------------------------------------------------
+// Bundled catalogue
+// ---------------------------------------------------------------------------
+let library: Track[] | null = null;
+
+function readData(name: string): Track[] {
+  return JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src', 'data', name), 'utf8'));
+}
+
+function getLibrary(): Track[] {
+  if (library) return library;
+  const seen = new Set<string>();
+  const list: Track[] = [];
+  for (const raw of [...readData('music_library.json'), ...readData('friend_tracks.json')]) {
+    const key = `${squash(raw.artist)}|${squash(raw.title)}`;
+    if (seen.has(raw.id) || seen.has(key)) continue;
+    seen.add(raw.id);
+    seen.add(key);
+    const url = raw.previewUrl || '';
+    // 30-second or expiring previews: play the full song through the resolver
+    const needsStream = !url || /audio-ssl\.itunes\.apple\.com|cdnt-preview\.dzcdn\.net/.test(url);
+    list.push({ ...raw, previewUrl: needsStream ? streamUrl(raw.artist, raw.title, raw.durationMs) : url });
+  }
+  library = list;
+  return list;
+}
+
+function libraryIndex() {
+  return getLibrary().map((t) => ({
+    id: t.id,
+    title: t.title,
+    artist: t.artist,
+    album: t.album,
+    category: t.category,
+    year: t.year,
+    coverUrl: t.coverUrl,
+    previewUrl: t.previewUrl,
+    durationMs: t.durationMs,
+    mood: t.mood,
+    dominantColors: t.dominantColors,
+    spotifyUrl: t.spotifyUrl || undefined,
+    synced: Boolean(t.syncedLyrics && t.syncedLyrics.length > 20),
+  }));
+}
+
+function findInLibrary(artist: string, title: string, id?: string): Track | null {
+  const lib = getLibrary();
+  if (id) {
+    const byId = lib.find((t) => t.id === id);
+    if (byId) return byId;
+  }
+  const exact = squash(title);
+  const base = squash(baseTitle(title));
+  return (
+    lib.find((t) => squash(t.title) === exact && artistMatches(t.artist, artist)) ||
+    lib.find((t) => squash(baseTitle(t.title)) === base && artistMatches(t.artist, artist)) ||
+    null
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Lyrics: the timing only fits a recording of the same length, so the audio's
+// real duration decides which LRCLIB entry is used.
+// ---------------------------------------------------------------------------
+interface LrcEntry {
+  id: number;
+  trackName: string;
+  artistName: string;
+  duration: number;
+  instrumental: boolean;
+  plainLyrics: string | null;
+  syncedLyrics: string | null;
+}
+type LyricMatch = 'exact' | 'approx' | 'plain' | 'none';
+
+const ASIAN = /[\uac00-\ud7af\u3040-\u30ff\u4e00-\u9faf]/;
+
+function parseLines(lrc: string) {
+  const out: Array<{ t: number; tag: string; x: string }> = [];
+  for (const line of (lrc || '').split('\n')) {
+    const m = line.match(/^\s*(\[(\d+):(\d+(?:\.\d+)?)\])\s*(.*)$/);
+    if (m) out.push({ t: Number(m[2]) * 60 + Number(m[3]), tag: m[1], x: m[4].trim() });
+  }
+  return out;
+}
+
+/** Keep our romanised lines when the timing comes from another source. */
+function withRomanLines(lrc: string, stored: string): string {
+  const st = parseLines(stored);
+  const roman = new Map<string, string>();
+  for (let i = 0; i + 1 < st.length; i++) {
+    if (st[i].t === st[i + 1].t && ASIAN.test(st[i].x) && !ASIAN.test(st[i + 1].x)) roman.set(squash(st[i].x), st[i + 1].x);
+  }
+  if (roman.size === 0) return lrc;
+  return parseLines(lrc)
+    .flatMap((l) => {
+      const r = roman.get(squash(l.x));
+      return r ? [`${l.tag} ${l.x}`, `${l.tag} ${r}`] : [`${l.tag} ${l.x}`];
+    })
+    .join('\n');
+}
+
+function pickLyrics(entries: LrcEntry[], artist: string, title: string, sec: number) {
+  const wantLoose = looseTitle(title);
+  const wantBase = squash(baseTitle(title));
+  const fits = entries.filter((e) => {
+    if (!artistMatches(e.artistName, artist)) return false;
+    if (/karaoke|instrumental|sped up|slowed|nightcore/i.test(e.trackName) && !/karaoke|instrumental|sped up|slowed|nightcore/i.test(title)) return false;
+    const got = squash(baseTitle(e.trackName));
+    return got === wantBase || looseTitle(e.trackName) === wantLoose || (wantBase.length > 5 && (got.includes(wantBase) || wantBase.includes(got) && got.length > 5));
+  });
+  const synced = fits
+    .filter((e) => !e.instrumental && e.syncedLyrics)
+    .map((e) => ({ e, diff: sec > 0 ? Math.abs(e.duration - sec) : 0, lines: parseLines(e.syncedLyrics as string).filter((l) => l.x) }))
+    .filter((c) => c.lines.length > 2 && (sec <= 0 || c.lines[c.lines.length - 1].t <= sec + 1));
+
+  // Several uploads often exist for one recording: prefer the timing most of them agree on
+  const agrees = (a: (typeof synced)[number], b: (typeof synced)[number]) => {
+    const at = new Map(b.lines.map((l) => [squash(l.x), l.t]));
+    const d = a.lines
+      .slice(0, 14)
+      .map((l) => (at.has(squash(l.x)) ? Math.abs((at.get(squash(l.x)) as number) - l.t) : -1))
+      .filter((v) => v >= 0)
+      .sort((x, y) => x - y);
+    return d.length > 2 && d[d.length >> 1] < 0.4;
+  };
+  const best = (pool: typeof synced) => {
+    const native = pool.some((c) => ASIAN.test(c.e.syncedLyrics as string));
+    const score = (c: (typeof synced)[number]) =>
+      pool.filter((o) => o !== c && agrees(c, o)).length * 2 - c.diff + (native && ASIAN.test(c.e.syncedLyrics as string) ? 8 : 0) + Math.min(3, c.lines.length / 20);
+    return pool.map((c) => ({ c, s: score(c) })).sort((a, b) => b.s - a.s)[0]?.c || null;
+  };
+
+  const exact = best(synced.filter((c) => c.diff <= 3));
+  const near = exact ? null : synced.filter((c) => c.diff <= 15).sort((a, b) => a.diff - b.diff)[0] || null;
+  return {
+    exact,
+    near,
+    plain: fits.find((e) => !e.instrumental && e.plainLyrics)?.plainLyrics || synced[0]?.e.plainLyrics || null,
+    instrumental: fits.length > 0 && fits.every((e) => e.instrumental),
+  };
+}
+
+async function getLyrics(artist: string, title: string, durationSec: number, id: string) {
+  const lib = findInLibrary(artist, title, id);
+  const answer = (synced: string | null, plain: string | null, match: LyricMatch, source: string | null, instrumental = false) => ({
+    syncedLyrics: synced,
+    plainLyrics: plain,
+    instrumental,
+    match,
+    source,
+  });
+  if (lib?.instrumental) return answer(null, null, 'none', 'library', true);
+
+  const libSec = lib ? lib.durationMs / 1000 : 0;
+  const sec = durationSec > 0 ? durationSec : libSec;
+  const libSynced = lib?.syncedLyrics && lib.syncedLyrics.length > 20 ? lib.syncedLyrics : null;
+  const libDiff = Math.abs(libSec - sec);
+  if (libSynced && libDiff <= 2.5) return answer(libSynced, null, 'exact', 'library');
+
+  const t = baseTitle(title);
+  const a = mainArtist(artist);
+  const urls = [
+    `https://lrclib.net/api/search?track_name=${enc(t)}&artist_name=${enc(a)}`,
+    `https://lrclib.net/api/search?q=${enc(`${t} ${a}`)}`,
+  ];
+  const settled = await Promise.allSettled(urls.map((u) => getJson(u, DAY)));
+  const lists = settled.flatMap((s) => (s.status === 'fulfilled' && Array.isArray(s.value) ? [s.value as LrcEntry[]] : []));
+  if (lists.length === 0) {
+    if (libSynced) return answer(libSynced, null, 'approx', 'library');
+    if (lib?.plainLyrics) return answer(null, lib.plainLyrics, 'plain', 'library');
+    throw new UpstreamError('lrclib.net unreachable');
+  }
+  const unique = [...new Map(lists.flat().map((e) => [e.id, e])).values()];
+  const found = pickLyrics(unique, artist, title, sec);
+  if (found.exact) {
+    return answer(withRomanLines(found.exact.e.syncedLyrics as string, libSynced || ''), null, 'exact', 'lrclib');
+  }
+  if (libSynced && (!found.near || libDiff <= found.near.diff)) return answer(libSynced, null, 'approx', 'library');
+  if (found.near) return answer(found.near.e.syncedLyrics, null, 'approx', 'lrclib');
+  const plain = lib?.plainLyrics || found.plain;
+  if (plain) return answer(null, plain, 'plain', lib?.plainLyrics ? 'library' : 'lrclib');
+  return answer(null, null, 'none', null, found.instrumental);
+}
+
+// ---------------------------------------------------------------------------
+// Mappers
+// ---------------------------------------------------------------------------
+function fromApple(item: any, category = 'online'): Track {
+  const artist = item.artistName || '';
+  const durationMs = Number(item.trackTimeMillis) || 0;
+  return {
+    id: `online-trk-${item.trackId}`,
+    title: item.trackName,
+    artist,
+    album: item.collectionName || item.trackName,
+    category,
+    year: yearOf(item.releaseDate),
+    coverUrl: appleArt(item.artworkUrl100),
+    previewUrl: streamUrl(artist, item.trackName, durationMs),
+    durationMs,
+    mood: item.primaryGenreName || undefined,
+    spotifyUrl: item.trackViewUrl,
+  };
+}
+
+function fromDeezer(item: any, category = 'online', album?: any): Track {
+  const artist = String(item.artist?.name || album?.artist?.name || '');
+  const title = String(item.title || '');
+  const durationMs = (Number(item.duration) || 0) * 1000;
+  const alb = item.album || album || {};
+  return {
+    id: `chart-dz-${item.id}`,
+    title,
+    artist,
+    album: alb.title || title,
+    category,
+    year: yearOf(item.release_date || alb.release_date),
+    coverUrl: alb.cover_xl || alb.cover_big || alb.cover_medium || '',
+    previewUrl: streamUrl(artist, title, durationMs),
+    durationMs,
+  };
+}
+
+const NOT_ORIGINAL =
+  /\b(karaoke|instrumental|sped up|speed up|slowed|reverb|nightcore|cover|tribute|fan ?made|parody|lo-?fi|backing track|minus one|off vocal|commentary|interview|music box|lullaby|piano version|8-bit|8d audio)\b/i;
+
+function dedupe<T extends { artist: string; title: string }>(list: T[]): T[] {
+  const seen = new Set<string>();
+  return list.filter((t) => {
+    const k = `${squash(mainArtist(t.artist))}|${looseTitle(t.title)}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+const ok = <T,>(r: PromiseSettledResult<T>, fallback: T): T => (r.status === 'fulfilled' ? r.value : fallback);
+
+// ---------------------------------------------------------------------------
+// Home
+// ---------------------------------------------------------------------------
+async function indonesiaChart(): Promise<Track[]> {
+  const feed = await getJson('https://rss.marketingtools.apple.com/api/v2/id/music/most-played/25/songs.json', HOUR);
+  const rows: any[] = feed?.feed?.results || [];
+  // The chart has no song lengths, so read them from the catalogue in one lookup
+  const details = await itunes(`lookup?id=${rows.map((r) => r.id).join(',')}&country=id&entity=song`, DAY).catch(() => null);
+  const byId = new Map<string, any>((details?.results || []).map((d: any) => [String(d.trackId), d]));
+  return rows.map((r) => {
+    const d = byId.get(String(r.id));
+    if (d?.trackName) return { ...fromApple(d), id: `chart-am-id-${r.id}` };
+    return {
+      id: `chart-am-id-${r.id}`,
+      title: r.name,
+      artist: r.artistName,
+      album: r.name,
+      category: 'online',
+      year: yearOf(r.releaseDate),
+      coverUrl: appleArt(r.artworkUrl100),
+      previewUrl: streamUrl(r.artistName, r.name, 0),
+      durationMs: 0,
+      mood: r.genres?.[0]?.name,
+    };
+  });
+}
+
+/** Newest albums that are on the Indonesia and US album charts right now. */
+async function newAlbums() {
+  const feeds = await Promise.allSettled(
+    ['id', 'us'].map((c) => getJson(`https://rss.marketingtools.apple.com/api/v2/${c}/music/most-played/50/albums.json`, 3 * HOUR))
+  );
+  const rows = feeds.flatMap((f) => (f.status === 'fulfilled' ? f.value?.feed?.results || [] : []));
+  if (rows.length === 0) throw new UpstreamError('album charts unreachable');
+  const today = new Date().toISOString().slice(0, 10);
+  const seen = new Set<string>();
+  return rows
+    .filter((r: any) => r.releaseDate && r.releaseDate <= today && !seen.has(r.id) && seen.add(r.id))
+    .sort((a: any, b: any) => String(b.releaseDate).localeCompare(String(a.releaseDate)))
+    .slice(0, 14)
+    .map((r: any) => ({
+      id: `online-album-${r.id}`,
+      name: r.name,
+      artist: r.artistName,
+      albumTitle: r.name,
+      year: yearOf(r.releaseDate),
+      releaseDate: r.releaseDate,
+      imageUrl: appleArt(r.artworkUrl100),
+      collectionId: Number(r.id),
+      type: 'album',
+      genre: r.genres?.[0]?.name,
+    }));
+}
+
+async function getGenres() {
+  const data = await deezer('genre', DAY);
+  return (data.data || [])
+    .filter((g: any) => g.id !== 0 && g.name)
+    .map((g: any) => ({ id: g.id, name: g.name, imageUrl: g.picture_xl || g.picture_big || g.picture_medium }));
+}
+
+const mapArtist = (a: any) => ({
+  id: `online-artist-dz-${a.id}`,
+  name: a.name,
+  artist: a.name,
+  albumTitle: '',
+  imageUrl: a.picture_xl || a.picture_big || '',
+  type: 'artist',
+  ...(a.nb_fan ? { nb_fan: a.nb_fan } : {}),
+});
+
+async function getHome() {
+  const [globalR, idR, artistsR, albumsR, genresR] = await Promise.allSettled([
+    deezer('chart/0/tracks?limit=50', HOUR).then((d) => dedupe((d.data || []).map((t: any) => fromDeezer(t)) as Track[]).slice(0, 25)),
+    indonesiaChart().then((l) => dedupe(l)),
+    deezer('chart/0/artists?limit=20', HOUR).then((d) => (d.data || []).map(mapArtist)),
+    newAlbums(),
+    getGenres(),
+  ]);
+  const topGlobal = ok(globalR, [] as Track[]);
+  const topIndonesia = ok(idR, [] as Track[]);
+  if (topGlobal.length === 0 && topIndonesia.length === 0) throw new UpstreamError('charts unreachable');
+  return {
+    year: new Date().getFullYear(),
+    topGlobal,
+    topIndonesia,
+    topArtists: ok(artistsR, [] as any[]),
+    newAlbums: ok(albumsR, [] as any[]),
+    genres: ok(genresR, [] as any[]),
+    fetchedAt: Date.now(),
+    partial: [globalR, idR, artistsR, albumsR, genresR].some((r) => r.status === 'rejected'),
+  };
+}
+
+async function getGenre(id: string) {
+  const [tracks, artists] = await Promise.all([
+    deezer(`chart/${id}/tracks?limit=50`, HOUR),
+    deezer(`chart/${id}/artists?limit=12`, HOUR).catch(() => ({ data: [] })),
+  ]);
+  return {
+    tracks: dedupe((tracks.data || []).map((t: any) => fromDeezer(t)) as Track[]).slice(0, 30),
+    artists: (artists.data || []).map(mapArtist),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Search
+// ---------------------------------------------------------------------------
+const ALIASES: Array<[RegExp, string, number?]> = [
+  [/^(tsukoyomi|tsukuyomi|月詠み)$/i, 'Tsukuyomi', 1535362772],
+  [/^hindia$/i, 'Hindia', 1440146558],
+  [/^nirvana$/i, 'Nirvana', 112018],
+  [/^sheila ?on ?7$/i, 'Sheila On 7', 299830776],
+  [/^rich ?brian$/i, 'Rich Brian', 1023207266],
+  [/^radiohead$/i, 'Radiohead', 657515],
+];
+const aliasOf = (q: string) => ALIASES.find(([rx]) => rx.test(q.trim()));
+
+async function searchTracks(q: string, limit: number) {
+  const words = q.toLowerCase().replace(/vender/g, 'vander').split(/\s+/).map(squash).filter(Boolean);
+  const local = getLibrary()
+    .filter((t) => {
+      const hay = squash(`${t.artist} ${t.title}`);
+      return words.length > 0 && words.every((w) => hay.includes(w));
+    })
+    .slice(0, 8)
+    .map(({ syncedLyrics: _s, plainLyrics: _p, ...t }) => t);
+
+  const wantsCover = NOT_ORIGINAL.test(q);
+  const online: Track[] = await itunes(`search?term=${enc(q)}&entity=song&limit=${Math.min(50, limit + 10)}`, 6 * HOUR)
+    .then((d) => (d.results || []).filter((i: any) => i.trackName).map((i: any) => fromApple(i)))
+    .catch(() => [] as Track[])
+    .then(async (list) =>
+      list.length > 0 ? list : ((await deezer(`search?q=${enc(q)}&limit=${limit + 10}`, 6 * HOUR)).data || []).map((t: any) => fromDeezer(t))
+    )
+    .catch((err) => {
+      if (local.length > 0) return [];
+      throw err;
+    });
+  return dedupe([...local, ...online.filter((t) => wantsCover || !NOT_ORIGINAL.test(`${t.title} ${t.album} ${t.artist}`))]).slice(0, limit);
+}
+
+async function searchArtists(q: string) {
+  const alias = aliasOf(q);
+  const term = alias ? alias[1] : q;
+  const local = /v[ae]nder/i.test(q)
+    ? [{ id: 'vander', name: 'vander! / vender!', artist: 'vander! (vandereism)', albumTitle: 'KING MOKONDO & Bencana Alam', imageUrl: '/covers/vander.jpg', type: 'artist', genre: 'Hip-Hop / Rap' }]
+    : [];
+  const data = await deezer(`search/artist?q=${enc(term)}&limit=10`, DAY).catch((err) => {
+    if (local.length > 0) return { data: [] };
+    throw err;
+  });
+  const seen = new Set<string>();
+  const list = await Promise.all(
+    (data.data || [])
+      .filter((a: any) => a?.name && !seen.has(squash(a.name)) && seen.add(squash(a.name)))
+      .map(async (a: any) => {
+        const item = mapArtist(a);
+        // Artists without a photo get the cover of their biggest song
+        if (!item.imageUrl || /\/artist\/\//.test(item.imageUrl)) {
+          const top = await deezer(`artist/${a.id}/top?limit=1`, DAY).catch(() => null);
+          item.imageUrl = top?.data?.[0]?.album?.cover_big || '';
+        }
+        return item;
+      })
+  );
+  return [...local, ...list];
+}
+
+async function searchAlbums(q: string, limit: number) {
+  const fromItunes = await itunes(`search?term=${enc(q)}&entity=album&limit=${limit}`, 6 * HOUR)
+    .then((d) =>
+      (d.results || [])
+        .filter((i: any) => i.collectionName && i.collectionId)
+        .map((i: any) => ({
+          id: `online-album-${i.collectionId}`,
+          name: i.collectionName,
+          artist: i.artistName || '',
+          albumTitle: i.collectionName,
+          year: yearOf(i.releaseDate) || undefined,
+          imageUrl: appleArt(i.artworkUrl100),
+          trackCount: i.trackCount,
+          collectionId: i.collectionId,
+          type: 'album',
+          genre: i.primaryGenreName,
+        }))
+    )
+    .catch(() => []);
+  if (fromItunes.length > 0) return fromItunes;
+  const d = await deezer(`search/album?q=${enc(q)}&limit=${limit}`, 6 * HOUR);
+  return (d.data || []).map((a: any) => ({
+    id: `online-album-dz${a.id}`,
+    name: a.title,
+    artist: a.artist?.name || '',
+    albumTitle: a.title,
+    imageUrl: a.cover_xl || a.cover_big || '',
+    trackCount: a.nb_tracks,
+    collectionId: `dz${a.id}`,
+    type: 'album',
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Artist and album pages
+// ---------------------------------------------------------------------------
+function studioScore(i: any): number {
+  const t = `${i.trackName || ''} ${i.collectionName || ''}`.toLowerCase();
+  let s = 0;
+  if (/live|unplugged|concert|bbc /.test(t)) s -= 50;
+  if (/acoustic|remix|demo|radio edit|mix\)/.test(t)) s -= 30;
+  if (i.trackTimeMillis && i.trackTimeMillis < 75000) s -= 40;
+  return s;
+}
+
+const cleanAppleSongs = (rows: any[]) =>
+  dedupe(
+    rows
+      .filter((i) => i.wrapperType === 'track' && i.trackName && !NOT_ORIGINAL.test(`${i.trackName} ${i.collectionName || ''}`))
+      .sort((a, b) => studioScore(b) - studioScore(a))
+      .map((i) => fromApple(i))
+  );
+
+async function getArtist(name: string) {
+  const alias = aliasOf(name);
+  const term = alias ? alias[1] : name;
+  const local = dedupe(getLibrary().filter((t) => artistMatches(t.artist, term) || (/v[ae]nder/i.test(name) && t.category === 'vander'))).map(
+    ({ syncedLyrics: _s, plainLyrics: _p, ...t }) => t as Track
+  );
+
+  let online: Track[] = [];
+  let failed = false;
+  // Artists that only exist in our own catalogue need no lookup
+  const localOnly = local.length > 0 && ['vander', 'riskiinrahim'].includes(local[0].category || '');
+  if (!localOnly) {
+    try {
+      let ids: number[] = alias?.[2] ? [alias[2]] : [];
+      if (ids.length === 0) {
+        const found = await itunes(`search?term=${enc(term)}&entity=musicArtist&limit=6`, DAY);
+        const rows = (found.results || []).filter((a: any) => a.artistId && a.artistName);
+        const same = rows.filter((a: any) => squash(a.artistName) === squash(term));
+        ids = (same.length > 0 ? same : rows.filter((a: any) => artistMatches(a.artistName, term))).slice(0, 2).map((a: any) => a.artistId);
+      }
+      const lists = await Promise.all(ids.map((i) => itunes(`lookup?id=${i}&entity=song&limit=100`, DAY).then((d) => cleanAppleSongs(d.results || []))));
+      online = lists.sort((a, b) => b.length - a.length)[0] || [];
+    } catch {
+      failed = true;
+    }
+    if (online.length === 0) {
+      try {
+        const found = await deezer(`search/artist?q=${enc(term)}&limit=5`, DAY);
+        const hit = (found.data || []).find((a: any) => squash(a.name) === squash(term)) || (found.data || []).find((a: any) => artistMatches(a.name, term));
+        if (hit) online = dedupe(((await deezer(`artist/${hit.id}/top?limit=50`, DAY)).data || []).map((t: any) => fromDeezer(t)) as Track[]);
+        failed = false;
+      } catch {
+        failed = true;
+      }
+    }
+  }
+  if (failed && local.length === 0) throw new UpstreamError('artist catalogue unreachable');
+
+  // Popular order, but play our own copy of a song when we have one
+  const mine = new Map(local.map((t) => [looseTitle(t.title), t]));
+  const merged = online.map((t) => {
+    const own = mine.get(looseTitle(t.title));
+    if (!own) return t;
+    mine.delete(looseTitle(t.title));
+    return own;
+  });
+  return { tracks: [...merged, ...mine.values()].slice(0, 120) };
+}
+
+async function getPortrait(name: string) {
+  for (const q of [...new Set([name, mainArtist(name)])]) {
+    const list: any[] = (await deezer(`search/artist?q=${enc(q)}&limit=5`, 7 * DAY)).data || [];
+    const usable = list.filter((a) => a.name && a.picture_xl && !/\/artist\/\//.test(a.picture_xl));
+    const hit = usable.find((a) => squash(a.name) === squash(q)) || usable.find((a) => artistMatches(a.name, q));
+    if (hit) return { imageUrl: hit.picture_xl };
+  }
+  return { imageUrl: null };
+}
+
+async function getAlbum(id: string) {
+  if (/^dz\d+$/.test(id)) {
+    const a = await deezer(`album/${id.slice(2)}`, 7 * DAY);
+    return { tracks: (a.tracks?.data || []).map((t: any) => ({ ...fromDeezer({ ...t, album: a }, `online-album-${id}`), year: yearOf(a.release_date) })) };
+  }
+  let data = await itunes(`lookup?id=${id}&entity=song&limit=200`, 7 * DAY);
+  if (!(data.results || []).length) data = await itunes(`lookup?id=${id}&entity=song&limit=200&country=id`, 7 * DAY);
+  return { tracks: (data.results || []).filter((i: any) => i.wrapperType === 'track' && i.trackName).map((i: any) => fromApple(i, `online-album-${id}`)) };
+}
+
+// ---------------------------------------------------------------------------
+// HTTP
+// ---------------------------------------------------------------------------
+function send(res: any, status: number, body: unknown, cache: string) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', cache);
+  res.end(JSON.stringify(body));
+}
+const cached = (browser: number, cdn: number, stale: number) =>
+  `public, max-age=${browser}, s-maxage=${cdn}, stale-while-revalidate=${stale}`;
+
+export default async function handler(req: any, res: any) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'Method not allowed' }, 'no-store');
+  const params = new URL(req.url, 'http://localhost').searchParams;
+  const get = (k: string, max = 160) => (params.get(k) || '').trim().slice(0, max);
+  const missing = (what: string) => send(res, 400, { error: `Missing or invalid "${what}"` }, 'no-store');
+
+  try {
+    switch (get('action')) {
+      case 'library':
+        // The app asks with ?v=<content hash>, so that URL never changes meaning
+        return send(res, 200, { tracks: libraryIndex() }, get('v') ? 'public, max-age=31536000, immutable' : cached(5 * MIN, DAY, 7 * DAY));
+
+      case 'lyrics': {
+        const title = get('title');
+        const artist = get('artist');
+        if (!title) return missing('title');
+        const data = await getLyrics(artist, title, Math.max(0, Number(get('duration')) || 0), get('id'));
+        const found = data.match !== 'none' || data.instrumental;
+        return send(res, 200, data, found ? cached(DAY, 30 * DAY, 30 * DAY) : cached(HOUR, 6 * HOUR, DAY));
+      }
+
+      case 'home': {
+        const data = await getHome();
+        return send(res, 200, data, data.partial ? cached(MIN, 2 * MIN, DAY) : cached(5 * MIN, 30 * MIN, DAY));
+      }
+
+      case 'genre': {
+        const id = get('id');
+        if (!/^\d+$/.test(id)) return missing('id');
+        return send(res, 200, await getGenre(id), cached(30 * MIN, HOUR, 7 * DAY));
+      }
+
+      case 'search': {
+        const q = get('q', 100);
+        if (q.length < 2) return missing('q');
+        const limit = Math.min(50, Math.max(1, Number(get('limit')) || 24));
+        const type = get('type');
+        const items = type === 'artists' ? await searchArtists(q) : type === 'albums' ? await searchAlbums(q, limit) : await searchTracks(q, limit);
+        return send(res, 200, { items }, cached(30 * MIN, 6 * HOUR, 7 * DAY));
+      }
+
+      case 'artist': {
+        const name = get('name');
+        if (!name) return missing('name');
+        const data = await getArtist(name);
+        return send(res, 200, data, data.tracks.length ? cached(HOUR, DAY, 7 * DAY) : cached(MIN, 10 * MIN, HOUR));
+      }
+
+      case 'portrait': {
+        const name = get('name');
+        if (!name) return missing('name');
+        return send(res, 200, await getPortrait(name), cached(DAY, 7 * DAY, 30 * DAY));
+      }
+
+      case 'album': {
+        const id = get('id');
+        if (!/^(dz)?\d+$/.test(id)) return missing('id');
+        const data = await getAlbum(id);
+        return send(res, 200, data, data.tracks.length ? cached(DAY, 7 * DAY, 30 * DAY) : cached(MIN, 10 * MIN, HOUR));
+      }
+
+      default:
+        return missing('action');
+    }
+  } catch (err: any) {
+    console.error('[music]', get('action'), err?.message);
+    return send(res, err instanceof UpstreamError ? 502 : 500, { error: 'Music data is unreachable right now' }, 'no-store');
+  }
+}

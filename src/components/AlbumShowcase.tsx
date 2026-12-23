@@ -24,6 +24,9 @@ import { DEFAULT_FAVORITES_DESCRIPTION, type CustomPlaylistData } from '../hooks
 import type { UserPlaylist } from '../hooks/usePlaylists';
 import { TrackMenu } from './TrackMenu';
 import { FavoritesCover, PlaylistCover } from './PlaylistsHub';
+import { Button, StateMessage } from './Feedback';
+import { TrackRowSkeleton } from './TrackRow';
+import { formatDuration, sizedImage } from '../utils/format';
 import { CATALOG_ALBUMS, type PinnedServerItem } from './AddAlbumModal';
 import {
   fetchArtistPortraitPhoto,
@@ -66,6 +69,9 @@ interface AlbumShowcaseProps {
   onDeletePlaylist?: (id: string) => void;
   /** Artist pages: open an album from the Discography shelf. */
   onOpenAlbum?: (album: LiveAlbumItem) => void;
+  isLoadingTracks?: boolean;
+  hasLoadError?: boolean;
+  onRetryLoad?: () => void;
 }
 
 export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
@@ -93,14 +99,11 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
   onEditPlaylist,
   onDeletePlaylist,
   onOpenAlbum,
+  isLoadingTracks = false,
+  hasLoadError = false,
+  onRetryLoad,
 }) => {
-  const [isFollowing, setIsFollowing] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const isPlaylist = Boolean(playlist);
-
-  useEffect(() => {
-    setConfirmDelete(false);
-  }, [playlist?.id]);
 
   const isArtistsHub = activeAlbum === 'artists';
   const isFavorites = activeAlbum === 'favorites';
@@ -145,6 +148,8 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
     (tracks.length > 0 ? tracks[0].coverUrl : track?.coverUrl) ||
     '/covers/radiohead.jpg';
 
+  const savedArtist = pinnedServers.find((s) => s.id === activeAlbum || s.name.toLowerCase() === artistName.toLowerCase());
+
   // Resolve genuine artist portrait photo (avoiding album cover artwork in the Artist Detail hero)
   const [resolvedArtistPhoto, setResolvedArtistPhoto] = useState<string | null>(null);
 
@@ -178,11 +183,12 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
     let active = true;
     const controller = new AbortController();
     setResolvedArtistPhoto(null);
-    fetchArtistPortraitPhoto(artistName, controller.signal).then((portrait) => {
-      if (active && portrait) {
-        setResolvedArtistPhoto(portrait);
-      }
-    });
+    fetchArtistPortraitPhoto(artistName, controller.signal).then(
+      (portrait) => {
+        if (active && portrait) setResolvedArtistPhoto(portrait);
+      },
+      () => {} // the cover image stays
+    );
 
     return () => {
       active = false;
@@ -222,19 +228,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
 
   const artistHeroImage = resolvedArtistPhoto || (isArtistPortraitUrl(albumEntity?.imageUrl) ? albumEntity!.imageUrl : coverImage);
 
-  const releaseYear =
-    albumEntity?.year ||
-    (tracks.length > 0 ? tracks[0].year : track?.year) ||
-    new Date().getFullYear();
-
-
-  const formatDuration = (ms: number) => {
-    if (!ms || ms <= 0) return '3:45';
-    const totalSec = Math.floor(ms / 1000);
-    const min = Math.floor(totalSec / 60);
-    const sec = totalSec % 60;
-    return `${min}:${sec < 10 ? '0' : ''}${sec}`;
-  };
+  const releaseYear = albumEntity?.year || tracks[0]?.year;
 
   const songCountLabel = `${tracks.length} ${tracks.length === 1 ? 'song' : 'songs'}`;
 
@@ -267,32 +261,18 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
               </p>
             </div>
             {onOpenAddArtist && (
-              <button
-                type="button"
-                onClick={onOpenAddArtist}
-                className="h-10 px-4 rounded-xl bg-[#FF5E2B] text-[#050507] text-xs font-semibold flex-shrink-0"
-              >
-                + Add artist
-              </button>
+              <Button tone="primary" onClick={onOpenAddArtist} className="flex-shrink-0">
+                Add artist
+              </Button>
             )}
           </div>
 
           {pinnedServers.length === 0 ? (
-            <div className="py-16 text-center space-y-3">
-              <p className="text-sm font-medium text-[#FAFAFA]">No saved artists yet</p>
-              <p className="text-xs text-[#8E8E93]">
-                Add your favorite artists so you can jump back in anytime.
-              </p>
-              {onOpenAddArtist && (
-                <button
-                  type="button"
-                  onClick={onOpenAddArtist}
-                  className="h-10 px-5 rounded-xl bg-[#FF5E2B] text-[#050507] text-xs font-semibold"
-                >
-                  Find artists
-                </button>
-              )}
-            </div>
+            <StateMessage
+              title="No saved artists yet"
+              message="Save your favorite artists so you can jump back in anytime."
+              action={onOpenAddArtist && { label: 'Find artists', onClick: onOpenAddArtist }}
+            />
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6">
               {pinnedServers.map((srv) => (
@@ -305,8 +285,9 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                     <div className="k-card-art aspect-square rounded-full overflow-hidden bg-[#101015]">
                       {isValidImageUrl(srv.imageUrl) ? (
                         <img
-                          src={srv.imageUrl}
-                          alt={srv.name}
+                          src={sizedImage(srv.imageUrl, 260)}
+                          loading="lazy"
+                          alt=""
                           width={220}
                           height={220}
                           className="w-full h-full object-cover kasatune-photo"
@@ -332,7 +313,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                     <button
                       type="button"
                       onClick={() => onTogglePinArtist(srv)}
-                      className="k-press absolute top-1 right-1 w-8 h-8 rounded-full bg-black/70 backdrop-blur-md text-[#FAFAFA] hover:bg-[#FF5E2B] hover:text-[#050507] opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 focus-visible:opacity-100 focus-visible:scale-100 flex items-center justify-center"
+                      className="k-press absolute top-1 right-1 w-8 h-8 rounded-full bg-black/75 text-white hover:bg-[#FF5E2B] hover:text-[#050507] opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 focus-visible:opacity-100 focus-visible:scale-100 flex items-center justify-center"
                       title="Remove artist"
                       aria-label={`Remove ${srv.name}`}
                     >
@@ -383,7 +364,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
               {artistName}
             </h1>
             <p className="text-xs sm:text-sm font-medium text-white/85 pt-1">
-              {tracks.length > 0 ? `${tracks.length} popular ${tracks.length === 1 ? 'song' : 'songs'}` : 'Loading songs…'}
+              {tracks.length > 0 ? `${tracks.length} popular ${tracks.length === 1 ? 'song' : 'songs'}` : isLoadingTracks ? 'Loading songs…' : ' '}
             </p>
           </div>
         </section>
@@ -403,12 +384,6 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
             Phones: large centered artwork, text below. Desktop: artwork beside text. */}
         {!isArtistView && (
           <div className="flex flex-col sm:flex-row sm:items-end gap-4 sm:gap-7 pt-1 sm:pt-2">
-            {isFriend && friendStandbyInfo?.isStandby && (
-              <div className="px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/[0.07] text-xs text-[#FAFAFA]">
-                {friendStandbyInfo.friendName} is on standby
-              </div>
-            )}
-
             {(() => {
               const artCls =
                 'w-[56vw] max-w-[224px] sm:w-40 sm:max-w-none aspect-square rounded-[20px] sm:rounded-2xl overflow-hidden mx-auto sm:mx-0 flex-shrink-0 shadow-[0_24px_48px_-22px_rgba(0,0,0,0.75)]';
@@ -419,7 +394,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                 <FavoritesCover coverUrl={customPlaylist?.coverUrl} className="w-full h-full" />
               ) : (
                 <img
-                  src={coverImage}
+                  src={sizedImage(coverImage, 400)}
                   alt=""
                   width={224}
                   height={224}
@@ -467,43 +442,38 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                 <p className="text-[13px] sm:text-sm text-[#8E8E93] leading-snug break-words">{customPlaylist.description}</p>
               )}
               <p className="text-xs sm:text-sm text-[#8E8E93] tabular-nums">
-                {isPlaylist || isFavorites ? songCountLabel : `${artistName} · ${releaseYear} · ${songCountLabel}`}
+                {(isPlaylist || isFavorites ? [songCountLabel] : [artistName, releaseYear, tracks.length > 0 && songCountLabel]).filter(Boolean).join(' · ')}
               </p>
+              {isFriend && friendStandbyInfo?.isStandby && (
+                <p className="text-xs sm:text-sm text-[var(--k-ink)]">
+                  {friendStandbyInfo.friendName} isn’t playing anything right now
+                </p>
+              )}
             </div>
           </div>
         )}
 
         {/* 2. Action row: secondary actions left, big play button right */}
         <div className="flex items-center gap-2 min-h-[56px]">
-          {confirmDelete && isPlaylist && playlist && onDeletePlaylist ? (
-            <div className="k-page-in flex items-center gap-2 flex-1 min-w-0">
-              <span className="text-[13px] text-[#FAFAFA] mr-1 truncate">Delete this playlist?</span>
-              <button
-                type="button"
-                onClick={() => onDeletePlaylist(playlist.id)}
-                className="k-press h-10 px-4 rounded-full bg-[#E5484D] hover:bg-[#F2555A] text-white text-[13px] font-semibold flex-shrink-0"
-              >
-                Delete
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(false)}
-                className="k-press h-10 px-4 rounded-full border border-white/[0.08] text-[13px] font-medium text-[#8E8E93] hover:text-[#FAFAFA] flex-shrink-0"
-              >
-                Cancel
-              </button>
-            </div>
-          ) : (
             <div className="flex items-center gap-1 flex-1 min-w-0">
-              {isArtistView && (
+              {isArtistView && onTogglePinArtist && (
                 <button
                   type="button"
-                  onClick={() => setIsFollowing((v) => !v)}
-                  className={`k-press h-9 px-4 mr-1 rounded-full border text-[13px] font-medium ${
-                    isFollowing ? 'border-[#FF5E2B]/60 text-[#FF5E2B]' : 'border-white/[0.08] text-[#FAFAFA] hover:border-white/25'
+                  aria-pressed={Boolean(savedArtist)}
+                  onClick={() =>
+                    onTogglePinArtist(
+                      savedArtist || {
+                        ...(albumEntity || { id: activeAlbum, name: artistName, artist: artistName, albumTitle: '' }),
+                        imageUrl: artistHeroImage,
+                        type: 'artist',
+                      }
+                    )
+                  }
+                  className={`k-press h-10 px-4 mr-1 rounded-full border text-[13px] font-medium ${
+                    savedArtist ? 'border-[#FF5E2B]/60 text-[#FF5E2B]' : 'border-[var(--k-track)] text-[#FAFAFA] hover:bg-[var(--k-hover)]'
                   }`}
                 >
-                  {isFollowing ? 'Following' : 'Follow'}
+                  {savedArtist ? 'Following' : 'Follow'}
                 </button>
               )}
 
@@ -537,8 +507,8 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
               {isPlaylist && playlist && onDeletePlaylist && (
                 <button
                   type="button"
-                  onClick={() => setConfirmDelete(true)}
-                  className="k-press k-icon-btn w-11 h-11 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-[#E5484D]"
+                  onClick={() => onDeletePlaylist(playlist.id)}
+                  className="k-press k-icon-btn w-11 h-11 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-[var(--k-danger)]"
                   title="Delete playlist"
                   aria-label={`Delete playlist ${playlist.name}`}
                 >
@@ -546,7 +516,6 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                 </button>
               )}
             </div>
-          )}
 
           <button
             type="button"
@@ -577,24 +546,32 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
             )}
           </div>
 
-          {isPlaylist && tracks.length === 0 ? (
-            <div className="py-16 text-center space-y-1.5">
-              <p className="text-sm font-semibold text-[#FAFAFA]">This playlist is empty</p>
-              <p className="text-xs text-[#8E8E93]">
-                Tap <span className="font-semibold text-[#FAFAFA]">⋯</span> on any song, then choose Add to playlist.
-              </p>
-            </div>
-          ) : isFavorites && tracks.length === 0 ? (
-            <div className="py-16 text-center space-y-1.5">
-              <p className="text-sm font-semibold text-[#FAFAFA]">No liked songs yet</p>
-              <p className="text-xs text-[#8E8E93]">
-                Tap the heart on any song to save it here.
-              </p>
-            </div>
-          ) : tracks.length === 0 ? (
-            <div className="py-16 text-center text-xs text-[#8E8E93]">
-              Loading tracks...
-            </div>
+          {tracks.length === 0 ? (
+            isPlaylist ? (
+              <StateMessage
+                title="This playlist is empty"
+                message={
+                  <>
+                    Tap <span className="font-semibold text-[var(--k-ink)]">⋯</span> on any song, then choose Add to playlist.
+                  </>
+                }
+              />
+            ) : isFavorites ? (
+              <StateMessage title="No liked songs yet" message="Tap the heart on any song to save it here." />
+            ) : hasLoadError ? (
+              <StateMessage
+                error
+                title="Couldn’t load the songs"
+                message="Check your connection, then try again."
+                action={onRetryLoad && { label: 'Try again', onClick: onRetryLoad }}
+              />
+            ) : isLoadingTracks ? (
+              <ol role="status" aria-label="Loading songs">
+                <TrackRowSkeleton />
+              </ol>
+            ) : (
+              <StateMessage title="No songs found" message={isFriend ? 'Your friend’s song shows up here once they start listening.' : 'We couldn’t find songs for this page.'} />
+            )
           ) : (
             <ol className="space-y-0.5">
               {tracks.map((t, index) => {
@@ -634,7 +611,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                     <button type="button" onClick={play} className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1 text-left" tabIndex={-1}>
                       <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 bg-[#101015]">
                         <img
-                          src={t.coverUrl}
+                          src={sizedImage(t.coverUrl, 40)}
                           alt=""
                           width={40}
                           height={40}
@@ -698,7 +675,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
                   className="k-card k-press flex-shrink-0 w-[140px] sm:w-auto text-left rounded-2xl p-2.5 sm:p-3 hover:bg-white/[0.05] transition-colors"
                 >
                   <span className="block aspect-square rounded-xl overflow-hidden bg-[#101015]">
-                    <img src={a.imageUrl} alt="" loading="lazy" className="k-card-art w-full h-full object-cover" />
+                    <img src={sizedImage(a.imageUrl, 260)} alt="" loading="lazy" className="k-card-art w-full h-full object-cover" />
                   </span>
                   <span className="block mt-3 text-sm font-semibold text-[#FAFAFA] truncate">{a.name}</span>
                   <span className="block text-xs text-[#8E8E93] mt-0.5 tabular-nums">

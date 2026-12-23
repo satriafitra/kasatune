@@ -2,28 +2,26 @@
  * Multi-Layer Media & Lyrics Cache + Background Prefetcher
  * Makes rapid & random (shuffle) track switching near-instant:
  * - In-memory LRU Blob URL cache (instant 0ms playback & scrubbing)
- * - Persistent Browser Cache Storage API ('kasatune-audio-v1') across reloads
- * - Persistent Lyrics cache ('kasatune_lyrics_cache_v1') for instant synced lyrics
+ * - Persistent Browser Cache Storage API ('kasatune-audio-v2') across reloads
+ * - Persistent Lyrics cache ('kasatune_lyrics_cache_v2') for instant synced lyrics
  * - Persistent YouTube fallback videoIds cache ('kasatune_yt_vid_cache_v1')
  * - Deduplicated background Range-stitching fetcher (compatible with Vercel 4MB chunk cap)
  */
 
-import { fetchLyrics } from '../api/lrclib';
-import type { LyricLine } from './lrcParser';
-import { parseLrc } from './lrcParser';
+import { fetchLyrics, type LyricsResult } from '../api/lrclib';
 
-const AUDIO_CACHE_NAME = 'kasatune-audio-v1';
+// Older versions could hold another recording of a song than the lyrics were timed for
+if (typeof window !== 'undefined' && 'caches' in window) void caches.delete('kasatune-audio-v1').catch(() => {});
+const AUDIO_CACHE_NAME = 'kasatune-audio-v2';
 const MAX_RAM_BLOBS = 16;
 const MAX_PERSISTENT_AUDIO = 24;
 const MAX_AUDIO_BYTES = 14 * 1024 * 1024; // Safety cap: 14MB per track
-const LYRICS_STORAGE_KEY = 'kasatune_lyrics_cache_v1';
+const LYRICS_STORAGE_KEY = 'kasatune_lyrics_cache_v2';
 const YT_FALLBACK_STORAGE_KEY = 'kasatune_yt_vid_cache_v1';
 const MAX_LYRICS_ENTRIES = 140;
 const MAX_YT_ENTRIES = 120;
 
-export interface CachedLyricsEntry {
-  syncedLyrics: string | null;
-  plainLyrics: string | null;
+export interface CachedLyricsEntry extends LyricsResult {
   ts: number;
 }
 
@@ -61,7 +59,8 @@ export function normalizeAudioCacheKey(url: string): string {
       const id = (u.searchParams.get('id') || '').trim();
       if (id) return `${base}/api/stream?id=${encodeURIComponent(id)}`;
       if (artist || title) {
-        return `${base}/api/stream?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`;
+        const sec = u.searchParams.get('duration');
+        return `${base}/api/stream?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}${sec ? `&d=${sec}` : ''}`;
       }
       if (q) return `${base}/api/stream?q=${encodeURIComponent(q)}`;
     }
@@ -173,7 +172,7 @@ export interface ResolvedSource {
 }
 
 const RESOLVE_TTL_MS = 25 * 60 * 1000;
-const RESOLVE_STORAGE_KEY = 'kasatune_resolved_src_v1';
+const RESOLVE_STORAGE_KEY = 'kasatune_resolved_src_v2';
 const resolvedSources = new Map<string, ResolvedSource>();
 const inFlightResolves = new Map<string, Promise<ResolvedSource | null>>();
 
@@ -445,96 +444,62 @@ export function setCachedYtFallback(url: string, ids: string[]) {
   } catch {}
 }
 
-// 3. Lyrics Cache (RAM + localStorage) for instant synced lyrics on track switch
+// 3. Lyrics cache (RAM + localStorage) for instant lyrics on a track switch.
+// Keyed by song AND audio length: another recording needs another timing.
 let lyricsCacheMap: Record<string, CachedLyricsEntry> | null = null;
-const inFlightLyrics = new Map<string, Promise<CachedLyricsEntry | null>>();
+const inFlightLyrics = new Map<string, Promise<CachedLyricsEntry>>();
+const LYRICS_TTL = 14 * 24 * 60 * 60 * 1000;
+const NO_LYRICS_TTL = 6 * 60 * 60 * 1000;
 
-function makeLyricsKey(artist: string, title: string): string {
-  const a = (artist || '').toLowerCase().trim();
-  const t = (title || '').toLowerCase().trim();
-  return `${a}::${t}`;
+function makeLyricsKey(artist: string, title: string, durationMs?: number): string {
+  const sec = durationMs && durationMs > 1000 ? Math.round(durationMs / 1000) : 0;
+  return `${(artist || '').toLowerCase().trim()}::${(title || '').toLowerCase().trim()}::${sec}`;
 }
 
 function loadLyricsCacheMap(): Record<string, CachedLyricsEntry> {
   if (lyricsCacheMap) return lyricsCacheMap;
-  try {
-    const raw = localStorage.getItem(LYRICS_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') {
-        lyricsCacheMap = parsed;
-        return lyricsCacheMap!;
-      }
-    }
-  } catch {}
   lyricsCacheMap = {};
-  return lyricsCacheMap;
+  try {
+    localStorage.removeItem('kasatune_lyrics_cache_v1'); // older timings
+    const parsed = JSON.parse(localStorage.getItem(LYRICS_STORAGE_KEY) || '{}');
+    if (parsed && typeof parsed === 'object') lyricsCacheMap = parsed;
+  } catch {}
+  return lyricsCacheMap!;
 }
 
-export function getCachedLyrics(artist: string, title: string): CachedLyricsEntry | null {
-  const key = makeLyricsKey(artist, title);
-  const map = loadLyricsCacheMap();
-  return map[key] || null;
+export function getCachedLyrics(artist: string, title: string, durationMs?: number): CachedLyricsEntry | null {
+  const hit = loadLyricsCacheMap()[makeLyricsKey(artist, title, durationMs)];
+  if (!hit) return null;
+  return Date.now() - hit.ts < (hit.match === 'none' ? NO_LYRICS_TTL : LYRICS_TTL) ? hit : null;
 }
 
-export function setCachedLyrics(
-  artist: string,
-  title: string,
-  syncedLyrics: string | null,
-  plainLyrics: string | null
-) {
-  const key = makeLyricsKey(artist, title);
+function setCachedLyrics(key: string, entry: CachedLyricsEntry) {
   const map = loadLyricsCacheMap();
-  map[key] = { syncedLyrics, plainLyrics, ts: Date.now() };
+  map[key] = entry;
   const keys = Object.keys(map);
   if (keys.length > MAX_LYRICS_ENTRIES) {
     keys.sort((a, b) => (map[a].ts || 0) - (map[b].ts || 0));
-    for (let i = 0; i < keys.length - MAX_LYRICS_ENTRIES; i++) {
-      delete map[keys[i]];
-    }
+    for (const k of keys.slice(0, keys.length - MAX_LYRICS_ENTRIES)) delete map[k];
   }
   try {
     localStorage.setItem(LYRICS_STORAGE_KEY, JSON.stringify(map));
   } catch {}
 }
 
-export async function prefetchTrackLyrics(
-  title: string,
-  artist: string,
-  durationMs?: number
-): Promise<{ lyrics: LyricLine[]; plainLyrics: string | null }> {
-  const hit = getCachedLyrics(artist, title);
-  if (hit) {
-    return {
-      lyrics: hit.syncedLyrics ? parseLrc(hit.syncedLyrics) : [],
-      plainLyrics: hit.syncedLyrics ? null : hit.plainLyrics,
-    };
-  }
-
-  const key = makeLyricsKey(artist, title);
-  let pending = inFlightLyrics.get(key);
-  if (!pending) {
-    pending = fetchLyrics(title, artist, durationMs)
-      .then((res) => {
-        const entry: CachedLyricsEntry = {
-          syncedLyrics: res.syncedLyrics || null,
-          plainLyrics: res.plainLyrics || null,
-          ts: Date.now(),
-        };
-        setCachedLyrics(artist, title, entry.syncedLyrics, entry.plainLyrics);
-        return entry;
-      })
-      .catch(() => null)
-      .finally(() => {
-        inFlightLyrics.delete(key);
-      });
-    inFlightLyrics.set(key, pending);
-  }
-
-  const entry = await pending;
-  if (!entry) return { lyrics: [], plainLyrics: null };
-  return {
-    lyrics: entry.syncedLyrics ? parseLrc(entry.syncedLyrics) : [],
-    plainLyrics: entry.syncedLyrics ? null : entry.plainLyrics,
-  };
+/** Cached or fetched lyrics. Rejects when the backend cannot be reached. */
+export function loadLyrics(track: { id?: string; title: string; artist: string }, durationMs?: number): Promise<CachedLyricsEntry> {
+  const hit = getCachedLyrics(track.artist, track.title, durationMs);
+  if (hit) return Promise.resolve(hit);
+  const key = makeLyricsKey(track.artist, track.title, durationMs);
+  const running = inFlightLyrics.get(key);
+  if (running) return running;
+  const job = fetchLyrics(track.title, track.artist, durationMs, track.id)
+    .then((res) => {
+      const entry: CachedLyricsEntry = { ...res, ts: Date.now() };
+      setCachedLyrics(key, entry);
+      return entry;
+    })
+    .finally(() => inFlightLyrics.delete(key));
+  inFlightLyrics.set(key, job);
+  return job;
 }

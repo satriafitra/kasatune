@@ -101,6 +101,8 @@
   --k-hover: rgba(255, 255, 255, 0.05);
   --k-line: rgba(255, 255, 255, 0.07);
   --k-track: rgba(255, 255, 255, 0.14);
+  --k-danger: #E5484D;
+  --k-danger-soft: rgba(229, 72, 77, 0.14);
   --k-shadow-lift: 0 22px 44px -18px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.06);
   --k-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --k-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
@@ -114,6 +116,8 @@ html.theme-light {
   --k-hover: rgba(21, 21, 25, 0.05);
   --k-line: rgba(21, 21, 25, 0.09);
   --k-track: rgba(21, 21, 25, 0.14);
+  --k-danger: #CE2C31;
+  --k-danger-soft: rgba(206, 44, 49, 0.10);
   --k-shadow-lift: 0 22px 40px -20px rgba(40, 30, 20, 0.35), 0 0 0 1px rgba(21, 21, 25, 0.06);
 }
 
@@ -338,54 +342,40 @@ html.theme-light {
 
 @layer components {
 
-  /* Organic Film-Grain SVG Noise Texture (3.5% - 4.5% opacity over glows & canvas) */
-  .kasatune-grain {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
-    background-repeat: repeat;
-    background-size: 220px 220px;
-    opacity: 0.045;
-    mix-blend-mode: overlay;
-  }
 
   /* Neutral flat fallback lyrics surface (overridden inline by active album's extracted neutral color) */
   .kasatune-lyrics-bg {
     background-color: #17171C;
-    transition: background-color 500ms ease;
   }
 
-  /* Refined Floating Glassmorphism strictly for floating surfaces (Navbar, Player Pill, Drawers, Modals) */
+  /* Glass costs GPU time on every scrolled frame: only the player dock blurs, and only a little */
   .kasatune-glass {
-    background: rgba(16, 16, 20, 0.56);
-    -webkit-backdrop-filter: blur(24px) saturate(175%);
-    backdrop-filter: blur(24px) saturate(175%);
+    background: #0C0C10;
     border: 1px solid rgba(255, 255, 255, 0.09);
   }
 
   .kasatune-glass-drawer {
-    background: linear-gradient(180deg, rgba(18, 18, 24, 0.66) 0%, rgba(11, 11, 15, 0.74) 100%);
-    -webkit-backdrop-filter: blur(44px) saturate(185%);
-    backdrop-filter: blur(44px) saturate(185%);
+    background: linear-gradient(180deg, #16161B 0%, #0E0E12 100%);
     border: 1px solid rgba(255, 255, 255, 0.10);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.09),
-      -24px 0 64px rgba(0, 0, 0, 0.72);
+      -12px 0 36px rgba(0, 0, 0, 0.5);
   }
 
   .kasatune-glass-dock {
-    background: linear-gradient(135deg, rgba(20, 20, 26, 0.56) 0%, rgba(12, 12, 16, 0.66) 100%);
-    -webkit-backdrop-filter: blur(28px) saturate(185%);
-    backdrop-filter: blur(28px) saturate(185%);
+    background: linear-gradient(135deg, rgba(20, 20, 26, 0.86) 0%, rgba(12, 12, 16, 0.9) 100%);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
     border: 1px solid rgba(255, 255, 255, 0.11);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.10),
-      0 20px 50px rgba(0, 0, 0, 0.65);
+      0 14px 34px rgba(0, 0, 0, 0.5);
   }
 
   /* Smooth inside-frame artwork zoom */
   .kasatune-photo {
     transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1),
       opacity 260ms ease;
-    will-change: transform;
   }
 
   .group:hover .kasatune-photo {
@@ -401,23 +391,20 @@ html.theme-light {
   }
 
   .kasatune-lyric-line {
-    transition: all 500ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: opacity 320ms ease, transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
     transform-origin: left center;
-    will-change: transform, filter, opacity;
   }
 
   .kasatune-lyric-active {
     color: #FFFFFF;
     opacity: 1;
-    filter: blur(0px);
     transform: scale(1);
     font-weight: 800;
   }
 
   .kasatune-lyric-inactive {
     color: rgba(255, 255, 255, 0.92);
-    opacity: 0.52;
-    filter: blur(1.15px);
+    opacity: 0.46;
     transform: scale(0.975);
     font-weight: 700;
   }
@@ -425,7 +412,6 @@ html.theme-light {
   .kasatune-lyric-inactive:hover,
   .kasatune-lyric-inactive:focus-visible {
     opacity: 0.92;
-    filter: blur(0px);
     transform: scale(0.99);
   }
 
@@ -447,9 +433,7 @@ html.theme-light {
   }
 
   .kasatune-auth-glass {
-    background: rgba(16, 16, 20, 0.55);
-    -webkit-backdrop-filter: blur(24px) saturate(160%);
-    backdrop-filter: blur(24px) saturate(160%);
+    background: rgba(18, 18, 23, 0.92);
     border: 1px solid rgba(255, 255, 255, 0.08);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.06),
@@ -554,19 +538,13 @@ html.theme-light .kasatune-unified-canvas {
     linear-gradient(180deg, #F8F6F2 0%, #F4F1EA 55%, #EFECE4 100%);
 }
 
-html.theme-light .kasatune-grain {
-  opacity: 0.025;
-  mix-blend-mode: multiply;
-}
 
 html.theme-light .kasatune-lyrics-bg {
   background-color: #17171C;
 }
 
 html.theme-light .kasatune-glass {
-  background: rgba(255, 255, 255, 0.74);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  backdrop-filter: blur(24px) saturate(180%);
+  background: #FDFCFA;
   border: 1px solid rgba(21, 21, 25, 0.09);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.85),
@@ -581,9 +559,7 @@ html.theme-light header.kasatune-glass {
 }
 
 html.theme-light .kasatune-glass-drawer {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.84) 0%, rgba(248, 245, 240, 0.90) 100%);
-  -webkit-backdrop-filter: blur(44px) saturate(185%);
-  backdrop-filter: blur(44px) saturate(185%);
+  background: linear-gradient(180deg, #FFFFFF 0%, #F9F6F1 100%);
   border: 1px solid rgba(21, 21, 25, 0.10);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.92),
@@ -591,9 +567,7 @@ html.theme-light .kasatune-glass-drawer {
 }
 
 html.theme-light .kasatune-glass-dock {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.80) 0%, rgba(247, 244, 238, 0.88) 100%);
-  -webkit-backdrop-filter: blur(28px) saturate(185%);
-  backdrop-filter: blur(28px) saturate(185%);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.92) 0%, rgba(247, 244, 238, 0.94) 100%);
   border: 1px solid rgba(21, 21, 25, 0.10);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.92),
@@ -601,9 +575,7 @@ html.theme-light .kasatune-glass-dock {
 }
 
 html.theme-light .kasatune-auth-glass {
-  background: rgba(255, 255, 255, 0.78);
-  -webkit-backdrop-filter: blur(24px) saturate(175%);
-  backdrop-filter: blur(24px) saturate(175%);
+  background: rgba(255, 255, 255, 0.94);
   border: 1px solid rgba(21, 21, 25, 0.10);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.92),
@@ -803,10 +775,8 @@ html.theme-light .border-white\/\[0\.09\] {
 /* "⋯" on artwork cards: readable on any cover, revealed on hover/focus */
 @layer components {
   .k-card-menu > button {
-    background: rgba(0, 0, 0, 0.55) !important;
+    background: rgba(0, 0, 0, 0.62) !important;
     color: #fff !important;
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
   }
 }
 @media (hover: hover) and (pointer: fine) {
@@ -840,6 +810,30 @@ html.theme-light .border-white\/\[0\.09\] {
 }
 .k-fade-in {
   animation: k-fade-in 200ms ease both;
+}
+.k-toast {
+  animation: k-pop-in 240ms var(--k-ease-out) both;
+}
+@keyframes k-drawer-in {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: none; }
+}
+.k-drawer-in {
+  animation: k-drawer-in 300ms var(--k-ease-out) both;
+}
+/* Home sections below the fold are only laid out and painted when they come near */
+.k-section {
+  /* Room for shelves and hover effects: content-visibility clips at the box edge */
+  margin-inline: -1rem;
+  padding-inline: 1rem;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+@media (min-width: 640px) {
+  .k-section {
+    margin-inline: -2rem;
+    padding-inline: 2rem;
+  }
 }
 .k-sheet {
   animation: k-sheet-up 360ms var(--k-ease-out) backwards;
@@ -901,6 +895,8 @@ html.theme-light .border-white\/\[0\.09\] {
 
 @media (prefers-reduced-motion: reduce) {
   .k-fade-in,
+  .k-toast,
+  .k-drawer-in,
   .k-sheet {
     animation: none;
   }

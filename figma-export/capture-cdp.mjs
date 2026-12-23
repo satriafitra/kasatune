@@ -23,6 +23,7 @@ const SHOTS = [
   ['m11-lyrics', '/?player=lyrics&theme=dark'],
   ['m12-queue', '/?player=queue&theme=dark'],
   ['m13-home-light', '/?theme=light'],
+  ['m14-search-results', '/explore?q=Sora&theme=dark'],
 ];
 
 const profile = join(tmpdir(), 'kasatune-cdp-profile');
@@ -51,7 +52,8 @@ await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, devi
 await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 await send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' });
 
-for (const [name, path] of SHOTS) {
+const ONLY = process.argv[2];
+for (const [name, path] of SHOTS.filter(([n]) => !ONLY || n === ONLY)) {
   const sep = path.includes('?') ? '&' : '?';
   await send('Page.navigate', { url: `${BASE}${path}${sep}demo=true` });
   await sleep(4500);

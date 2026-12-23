@@ -12,6 +12,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import type { BackendRadioheadTrack } from '../api/backend';
 import { safeLocalSet } from '../utils/authStore';
+import { refreshTrack } from '../data/library';
 
 export interface CustomPlaylistData {
   id: string;
@@ -25,8 +26,8 @@ export interface CustomPlaylistData {
 
 const STORAGE_KEY = 'kasatune_user_custom_playlist';
 
-export const DEFAULT_FAVORITES_COVER =
-  'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop&q=80';
+/** No cover of its own: the app draws the heart tile. */
+export const DEFAULT_FAVORITES_COVER = '';
 
 export const DEFAULT_FAVORITES_NAME = 'Liked Songs';
 export const DEFAULT_FAVORITES_DESCRIPTION = 'Your favorite songs on Kasatune.';
@@ -52,6 +53,9 @@ const DEFAULT_PLAYLIST: CustomPlaylistData = {
   updatedAt: Date.now(),
 };
 
+const refreshSaved = (saved: Record<string, BackendRadioheadTrack> | undefined) =>
+  Object.fromEntries(Object.entries(saved || {}).map(([id, t]) => [id, refreshTrack(t)]));
+
 export function useCustomPlaylist(allLibraryTracks: BackendRadioheadTrack[], accountKey?: string | null) {
   const storageKey = accountKey
     ? `${STORAGE_KEY}::${accountKey.trim().toLowerCase()}`
@@ -67,7 +71,7 @@ export function useCustomPlaylist(allLibraryTracks: BackendRadioheadTrack[], acc
           ...DEFAULT_PLAYLIST,
           ...parsed,
           likedTrackIds: Array.isArray(parsed.likedTrackIds) ? parsed.likedTrackIds : [],
-          savedOnlineTracks: parsed.savedOnlineTracks || {},
+          savedOnlineTracks: refreshSaved(parsed.savedOnlineTracks),
         };
       }
     } catch (e) {
@@ -91,7 +95,7 @@ export function useCustomPlaylist(allLibraryTracks: BackendRadioheadTrack[], acc
         ...DEFAULT_PLAYLIST,
         ...incoming,
         likedTrackIds: Array.isArray(incoming.likedTrackIds) ? incoming.likedTrackIds : [],
-        savedOnlineTracks: incoming.savedOnlineTracks || {},
+        savedOnlineTracks: refreshSaved(incoming.savedOnlineTracks),
         updatedAt: Number(incoming.updatedAt) || Date.now(),
       };
       setPlaylist(merged);
@@ -122,7 +126,7 @@ export function useCustomPlaylist(allLibraryTracks: BackendRadioheadTrack[], acc
       } else {
         updatedIds = [track.id, ...prev.likedTrackIds];
         if (track.category === 'online' || track.category === 'scraped' || !allLibraryTracks.some((t) => t.id === track.id)) {
-          updatedSavedOnline[track.id] = track;
+          updatedSavedOnline[track.id] = refreshTrack(track);
         }
       }
 
@@ -145,7 +149,7 @@ export function useCustomPlaylist(allLibraryTracks: BackendRadioheadTrack[], acc
           ...prev,
           name: updates.name.trim() || prev.name,
           description: updates.description !== undefined ? updates.description.trim() : prev.description,
-          coverUrl: updates.coverUrl?.trim() || prev.coverUrl,
+          coverUrl: updates.coverUrl !== undefined ? updates.coverUrl.trim() : prev.coverUrl,
           updatedAt: Date.now(),
         };
         safeLocalSet(storageKey, JSON.stringify(next));

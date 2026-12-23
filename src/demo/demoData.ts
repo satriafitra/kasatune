@@ -7,7 +7,7 @@
  */
 
 import type { BackendRadioheadTrack } from '../api/backend';
-import type { LiveAlbumItem } from '../api/liveSearch';
+import type { GenreChart, GenreItem, LiveAlbumItem, LiveHomeDiscovery } from '../api/liveSearch';
 import type { PinnedServerItem } from '../components/AddAlbumModal';
 import type { UserPlaylist } from '../hooks/usePlaylists';
 
@@ -202,6 +202,7 @@ ALBUM_TABLE.forEach(([artistIdx, title, year, cover, songs], albumIdx) => {
       durationMs,
       bpm: 84 + ((n * 13) % 64),
       mood: `${MOODS[n % MOODS.length]} ${artist.genre}`,
+      synced: true,
       syncedLyrics: buildSyncedLyrics(LYRIC_SETS[(artistIdx + songIdx) % LYRIC_SETS.length], durationMs),
     });
   });
@@ -242,7 +243,7 @@ export function demoSearchTracks(query: string, limit = 15): BackendRadioheadTra
       t.title.toLowerCase().includes(q) ||
       t.artist.toLowerCase().includes(q) ||
       t.album.toLowerCase().includes(q) ||
-      t.mood.toLowerCase().includes(q)
+      (t.mood || '').toLowerCase().includes(q)
   ).slice(0, limit);
 }
 
@@ -255,8 +256,7 @@ export function demoArtistItem(a: DemoArtist): LiveAlbumItem {
     imageUrl: a.portrait,
     type: 'artist',
     genre: a.genre,
-    description: a.bio,
-    nb_fan: Math.round(a.listeners / 45),
+    nb_fan: a.listeners,
   };
 }
 
@@ -319,17 +319,39 @@ export function demoAlbumPinnedItem(a: DemoAlbum): PinnedServerItem {
   };
 }
 
-export const DEMO_GENRES = ['Synth-pop', 'Indie Rock', 'Dream Pop', 'R&B', 'Synthwave', 'Lo-fi', 'Alt Rock', 'Acoustic'];
+const DEMO_GENRES: GenreItem[] = (
+  [
+    ['Synth-pop', '1618005182384-a83a8bd57fbe'],
+    ['Indie Rock', '1506905925346-21bda4d32df4'],
+    ['Dream Pop', '1579546929518-9e396f3cc809'],
+    ['R&B', '1550859492-d5da9d8e45f3'],
+    ['Synthwave', '1614850523459-c2f4c699c52e'],
+    ['Lo-fi', '1470071459604-3b5ec3a7fe05'],
+    ['Alt Rock', '1541701494587-cb58502866ab'],
+    ['Acoustic', '1500530855697-b586d89ba3ee'],
+  ] as const
+).map(([name, photo], i) => ({ id: i + 1, name, imageUrl: img(photo, 400) }));
+
+export function demoGenreChart(id: number): GenreChart {
+  const genre = DEMO_GENRES.find((g) => g.id === id)?.name || '';
+  const artists = DEMO_ARTISTS.filter((a) => a.genre === genre);
+  return {
+    tracks: DEMO_TRACKS.filter((t) => artists.some((a) => a.name === t.artist)),
+    artists: artists.map(demoArtistItem),
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Home, library, queue
 // ---------------------------------------------------------------------------
-export function demoHomeDiscovery() {
+export function demoHomeDiscovery(): LiveHomeDiscovery {
   return {
     year: 2026,
     topGlobal: pick(1, 21, 13, 5, 17, 25, 30, 9, 2, 34, 41, 22, 14, 37, 26),
-    gtaTrending: pick(4, 18, 29),
-    recommendations: pick(10, 33, 6, 44, 38, 15),
+    topIndonesia: pick(4, 18, 29, 10, 33, 6, 44, 38, 15, 21, 30, 12),
+    topArtists: DEMO_ARTISTS.map(demoArtistItem),
+    newAlbums: demoSearchAlbums(''),
+    genres: DEMO_GENRES,
     fetchedAt: Date.now(),
   };
 }

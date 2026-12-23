@@ -231,15 +231,15 @@ export default async function handler(req: any, res: any) {
       const name = String(body.name || '').trim() || email.split('@')[0] || 'Pengguna';
 
       if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        return sendJson(res, 400, { error: 'Format email tidak valid.' });
+        return sendJson(res, 400, { error: 'Enter a valid email address.' });
       }
       if (password.length < 6) {
-        return sendJson(res, 400, { error: 'Password minimal 6 karakter.' });
+        return sendJson(res, 400, { error: 'Password must be at least 6 characters.' });
       }
 
       const existing = warmAccounts.get(email);
       if (existing) {
-        return sendJson(res, 409, { error: 'Email sudah terdaftar. Silakan masuk.' });
+        return sendJson(res, 409, { error: 'This email is already registered. Please log in.' });
       }
 
       const salt = crypto.randomBytes(16).toString('hex');
@@ -277,19 +277,19 @@ export default async function handler(req: any, res: any) {
       const clientVerified = Boolean(body.clientVerified);
 
       if (!email || !password) {
-        return sendJson(res, 400, { error: 'Email dan password wajib diisi.' });
+        return sendJson(res, 400, { error: 'Email and password are required.' });
       }
 
       const existing = warmAccounts.get(email);
       if (existing) {
         if (existing.provider === 'google' && !existing.passwordHash) {
           return sendJson(res, 400, {
-            error: 'Akun ini terdaftar lewat Google. Silakan masuk dengan Google.',
+            error: 'This account uses Google sign-in. Click Continue with Google.',
           });
         }
         const computed = hashPassword(password, existing.salt || '');
         if (computed !== existing.passwordHash) {
-          return sendJson(res, 401, { error: 'Email atau password salah.' });
+          return sendJson(res, 401, { error: 'Wrong email or password.' });
         }
         existing.lastLoginAt = Date.now();
         const user: AuthUserPayload = {
@@ -333,7 +333,7 @@ export default async function handler(req: any, res: any) {
         return sendJson(res, 200, { user });
       }
 
-      return sendJson(res, 404, { error: 'Akun belum terdaftar. Silakan daftar terlebih dahulu.' });
+      return sendJson(res, 404, { error: 'No account found for this email. Please sign up first.' });
     }
 
     // 5. Google OAuth Token Verification (from Google Identity Services popup)
@@ -352,11 +352,11 @@ export default async function handler(req: any, res: any) {
           `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`
         );
         if (!infoRes.ok) {
-          return sendJson(res, 401, { error: 'Token Google tidak valid.' });
+          return sendJson(res, 401, { error: 'Google sign-in has expired. Please try again.' });
         }
         const info: any = await infoRes.json();
         if (info.aud !== getGoogleClientId()) {
-          return sendJson(res, 401, { error: 'Client ID Google tidak cocok.' });
+          return sendJson(res, 401, { error: 'Google sign-in isn’t set up for this site.' });
         }
         email = String(info.email || '').toLowerCase();
         name = String(info.name || info.given_name || email.split('@')[0]);
@@ -367,7 +367,7 @@ export default async function handler(req: any, res: any) {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
         if (!profileRes.ok) {
-          return sendJson(res, 401, { error: 'Gagal memverifikasi akun Google. Silakan coba lagi.' });
+          return sendJson(res, 401, { error: 'Couldn’t verify your Google account. Please try again.' });
         }
         const profile: any = await profileRes.json();
         email = String(profile.email || '').toLowerCase();
@@ -375,11 +375,11 @@ export default async function handler(req: any, res: any) {
         avatarUrl = String(profile.picture || '');
         sub = String(profile.sub || '');
       } else {
-        return sendJson(res, 400, { error: 'Token Google tidak ditemukan.' });
+        return sendJson(res, 400, { error: 'Google sign-in didn’t finish. Please try again.' });
       }
 
       if (!email) {
-        return sendJson(res, 400, { error: 'Email akun Google tidak tersedia.' });
+        return sendJson(res, 400, { error: 'No email found on this Google account.' });
       }
 
       const now = Date.now();
@@ -501,7 +501,7 @@ export default async function handler(req: any, res: any) {
       if (req.method === 'GET') {
         const queryEmail = String(urlObj.searchParams.get('email') || '').trim().toLowerCase();
         const email = sessionUser?.email || queryEmail;
-        if (!email) return sendJson(res, 401, { error: 'Belum masuk.' });
+        if (!email) return sendJson(res, 401, { error: 'Not logged in.' });
         const data = warmUserData.get(email) || null;
         return sendJson(res, 200, { data });
       }
@@ -510,10 +510,10 @@ export default async function handler(req: any, res: any) {
         const body = await readJsonBody(req);
         const bodyEmail = String(body?.email || '').trim().toLowerCase();
         const email = sessionUser?.email || bodyEmail;
-        if (!email) return sendJson(res, 401, { error: 'Belum masuk.' });
+        if (!email) return sendJson(res, 401, { error: 'Not logged in.' });
         const snapshot = body?.snapshot;
         if (!snapshot || typeof snapshot !== 'object') {
-          return sendJson(res, 400, { error: 'Snapshot tidak valid.' });
+          return sendJson(res, 400, { error: 'Invalid snapshot.' });
         }
         const existing = warmUserData.get(email);
         const incomingTs = Number(snapshot.updatedAt) || Date.now();
@@ -539,6 +539,6 @@ export default async function handler(req: any, res: any) {
     return sendJson(res, 405, { error: 'Unsupported auth action.' });
   } catch (err: any) {
     console.error('Auth API error:', err?.message || err);
-    return sendJson(res, 500, { error: 'Terjadi kesalahan autentikasi.' });
+    return sendJson(res, 500, { error: 'Something went wrong while signing in. Please try again.' });
   }
 }

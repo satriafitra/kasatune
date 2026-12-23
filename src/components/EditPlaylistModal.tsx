@@ -5,8 +5,8 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Camera, Loader2, Trash2, X } from 'lucide-react';
+import { Camera, Loader2, Trash2 } from 'lucide-react';
+import { Button, Notice, Sheet } from './Feedback';
 import { fileToSquareCover } from '../utils/imageResize';
 
 interface EditPlaylistModalProps {
@@ -49,19 +49,6 @@ export const EditPlaylistModal: React.FC<EditPlaylistModalProps> = ({
     setIsProcessing(false);
   }, [isOpen, initialName, initialDescription, initialCoverUrl]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('keydown', onKey);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
 
   const pickFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -88,38 +75,9 @@ export const EditPlaylistModal: React.FC<EditPlaylistModalProps> = ({
     onSave({ name: name.trim(), description: description.trim(), coverUrl: coverUrl || null });
   };
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-[2px] k-fade-in"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="edit-playlist-title"
-        onClick={(e) => e.stopPropagation()}
-        className="k-sheet w-full sm:max-w-[460px] max-h-[92dvh] overflow-y-auto bg-[var(--k-surface)] text-[var(--k-ink)] rounded-t-[28px] sm:rounded-[24px] border border-[var(--k-line)] shadow-[0_-20px_60px_-20px_rgba(0,0,0,0.6)] pb-[max(1.25rem,env(safe-area-inset-bottom))]"
-      >
-        {/* grabber (phones) */}
-        <div className="sm:hidden flex justify-center pt-2.5" aria-hidden="true">
-          <span className="w-10 h-1 rounded-full bg-[var(--k-track)]" />
-        </div>
-
-        <div className="flex items-center justify-between px-5 pt-3 sm:pt-5 pb-2">
-          <h2 id="edit-playlist-title" className="text-[17px] font-semibold tracking-tight">
-            {title}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="k-press k-icon-btn w-10 h-10 -mr-2 rounded-full flex items-center justify-center text-[var(--k-muted)] hover:text-[var(--k-ink)]"
-            aria-label="Close"
-          >
-            <X className="w-5 h-5" aria-hidden="true" />
-          </button>
-        </div>
-
-        <form onSubmit={submit} className="px-5 pt-2 space-y-5">
+  return (
+    <Sheet open={isOpen} onClose={onClose} title={title}>
+        <form onSubmit={submit} className="px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-5 overflow-y-auto custom-scrollbar">
           {/* Cover */}
           <div className="flex items-center gap-4">
             <button
@@ -145,7 +103,7 @@ export const EditPlaylistModal: React.FC<EditPlaylistModalProps> = ({
                     <Camera className="w-6 h-6" aria-hidden="true" />
                     Change photo
                   </span>
-                  <span className="sm:hidden absolute bottom-2 right-2 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center backdrop-blur-sm">
+                  <span className="sm:hidden absolute bottom-2 right-2 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center">
                     <Camera className="w-4 h-4" aria-hidden="true" />
                   </span>
                 </>
@@ -185,6 +143,7 @@ export const EditPlaylistModal: React.FC<EditPlaylistModalProps> = ({
             <span className="text-xs font-medium text-[var(--k-muted)]">Name</span>
             <input
               ref={nameRef}
+              data-autofocus={initialName ? undefined : true}
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={80}
@@ -205,31 +164,17 @@ export const EditPlaylistModal: React.FC<EditPlaylistModalProps> = ({
             />
           </label>
 
-          {error && (
-            <p role="alert" className="text-xs text-[#FF5A4E]">
-              {error}
-            </p>
-          )}
+          {error && <Notice>{error}</Notice>}
 
           <div className="flex gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={onClose}
-              className="k-press flex-1 h-12 rounded-full border border-[var(--k-line)] text-sm font-medium text-[var(--k-ink)]"
-            >
+            <Button className="flex-1" onClick={onClose}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isProcessing}
-              className="k-press flex-1 h-12 rounded-full bg-[#FF5E2B] hover:bg-[#FF7A4F] text-[#050507] text-sm font-semibold disabled:opacity-50"
-            >
+            </Button>
+            <Button type="submit" tone="primary" className="flex-1" disabled={isProcessing}>
               Save
-            </button>
+            </Button>
           </div>
         </form>
-      </div>
-    </div>,
-    document.body
+    </Sheet>
   );
 };

@@ -278,7 +278,6 @@ export const TrackListSidebar: React.FC<TrackListSidebarProps> = ({
       {/* Real-time Friend Spotify Presence Card with Mode Switcher & Autonomous Option */}
       <FriendSpotifyCard
         playbackState={friendPlayback}
-        liveProgressMs={friendLiveProgressMs}
         isLoading={isLoadingFriend}
         isConnecting={isConnectingFriend}
         isConnected={isFriendSyncConnected}

@@ -15,8 +15,10 @@ export interface BackendRadioheadTrack {
   coverUrl: string;
   previewUrl: string;
   durationMs: number;
-  bpm: number;
-  mood: string;
+  bpm?: number;
+  mood?: string;
+  /** Catalogue songs: synced lyrics are available. */
+  synced?: boolean;
   syncedLyrics?: string;
   plainLyrics?: string;
   dominantColors?: string[];

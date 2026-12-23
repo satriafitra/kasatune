@@ -8,6 +8,7 @@ import React from 'react';
 import { Trash2, X, ChevronUp, ChevronDown } from 'lucide-react';
 import type { BackendRadioheadTrack } from '../api/backend';
 import { TrackMenu } from './TrackMenu';
+import { formatDuration, sizedImage } from '../utils/format';
 
 interface QueuePanelProps {
   activeTrack: BackendRadioheadTrack;
@@ -41,13 +42,7 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
   variant = 'card',
 }) => {
   const isBare = variant === 'bare';
-  const formatDuration = (ms: number) => {
-    if (!ms || ms <= 0) return '3:45';
-    const totalSec = Math.floor(ms / 1000);
-    const min = Math.floor(totalSec / 60);
-    const sec = totalSec % 60;
-    return `${min}:${sec < 10 ? '0' : ''}${sec}`;
-  };
+
 
   return (
     <section
@@ -96,7 +91,7 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
           <div className="p-2.5 rounded-xl bg-white/[0.05] flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg overflow-hidden bg-[#101015] flex-shrink-0">
               <img
-                src={activeTrack.coverUrl}
+                src={sizedImage(activeTrack.coverUrl, 40)}
                 alt={activeTrack.title}
                 width={40}
                 height={40}
@@ -146,7 +141,8 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
                     >
                       <div className="w-9 h-9 rounded-lg overflow-hidden bg-[#101015] flex-shrink-0">
                         <img
-                          src={item.coverUrl}
+                          src={sizedImage(item.coverUrl, 36)}
+                          loading="lazy"
                           alt={item.title}
                           width={36}
                           height={36}
@@ -224,7 +220,8 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
                     </span>
                     <div className="w-9 h-9 rounded-lg overflow-hidden bg-[#101015] flex-shrink-0">
                       <img
-                        src={item.coverUrl}
+                        src={sizedImage(item.coverUrl, 36)}
+                        loading="lazy"
                         alt={item.title}
                         width={36}
                         height={36}

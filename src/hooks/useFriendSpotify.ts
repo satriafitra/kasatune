@@ -7,24 +7,20 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import friendTracksData from '../data/friend_tracks.json';
-import musicLibraryData from '../data/music_library.json';
-import { fetchLyrics } from '../api/lrclib';
 import { GO_BACKEND_URL } from '../api/backend';
+import { buildStreamUrl } from '../api/liveSearch';
+import { LIBRARY_TRACKS } from '../data/library';
+import { friendClock } from '../utils/clock';
 import { DEMO } from '../demo/demoMode';
 import { DEMO_FRIENDS, DEMO_FRIEND_TRACK } from '../demo/demoData';
 
-const ALL_LOCAL_LIBRARY: any[] = [
-  ...(friendTracksData as any[]),
-  ...(musicLibraryData as any[]),
-];
 
 function findLocalTrackMatch(songTitle: string, songArtist: string, trackId?: string) {
   const clean = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   const cTitle = clean(songTitle || '');
   const cArtist = clean(songArtist || '');
 
-  return ALL_LOCAL_LIBRARY.find((t) => {
+  return LIBRARY_TRACKS.find((t) => {
     if (trackId && t.id === trackId) return true;
     const tTitle = clean(t.title || '');
     const tArtist = clean(t.artist || '');
@@ -125,52 +121,17 @@ function getSpotifyRedirectUri() {
   return 'http://127.0.0.1:5174';
 }
 
-// Dynamic preview audio finder from iTunes Search API (CORS friendly, instant)
-const audioPreviewCache = new Map<string, string>();
-const audioPreviewInFlight = new Map<string, Promise<string>>();
+const setLiveProgressMs = friendClock.set;
+const LANYARD = 'https://api.lanyard.rest/v1/users';
+const FRIENDS_POLL_MS = 15_000;
+// The socket pushes every change; REST only covers for it while it is down
+const FALLBACK_POLL_MS = 5_000;
+const CLOCK_TICK_MS = 250;
+const INTRO_MS = 8000;
 
-async function getPreviewAudio(artist: string, title: string): Promise<string> {
-  const cleanTitle = title.replace(/\([^)]*\)/g, '').trim();
-  const primaryArtist = artist.split(';')[0].split(',')[0].trim();
-  const key = `${primaryArtist}-${cleanTitle}`.toLowerCase();
-  if (audioPreviewCache.has(key)) return audioPreviewCache.get(key)!;
-
-  const fullStreamUrl = `/api/stream?q=${encodeURIComponent(`${primaryArtist} ${cleanTitle}`)}`;
-  audioPreviewCache.set(key, fullStreamUrl);
-  return fullStreamUrl;
-}
-
-// Dynamic synced lyrics finder using LRCLIB smart query engine
-const lyricsCache = new Map<string, string>();
-const lyricsInFlight = new Map<string, Promise<string>>();
-
-async function getSyncedLyrics(artist: string, title: string, durationMs?: number): Promise<string> {
-  const key = `${artist}-${title}`.toLowerCase();
-  if (lyricsCache.has(key)) return lyricsCache.get(key)!;
-  if (lyricsInFlight.has(key)) return lyricsInFlight.get(key)!;
-
-  const fetchPromise = (async () => {
-    try {
-      const res = await fetchLyrics(title, artist, durationMs);
-      if (res.syncedLyrics && res.syncedLyrics.length > 20) {
-        lyricsCache.set(key, res.syncedLyrics);
-        return res.syncedLyrics;
-      }
-    } catch {
-      // Ignore fetch failure
-    }
-    return '';
-  })();
-
-  lyricsInFlight.set(key, fetchPromise);
-  const result = await fetchPromise;
-  lyricsInFlight.delete(key);
-  return result;
-}
-
-function useRealFriendSpotify() {
+/** `enabled`: nothing is fetched until the Live screen or the sync is in use. */
+function useRealFriendSpotify(enabled: boolean) {
   const [playbackState, setPlaybackState] = useState<FriendPlaybackState | null>(null);
-  const [liveProgressMs, setLiveProgressMs] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isConnecting, setIsConnecting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -195,12 +156,14 @@ function useRealFriendSpotify() {
 
   // Poll status for all known friends periodically so UI shows live status indicators
   useEffect(() => {
+    if (!enabled) return;
     const pollAllFriends = async () => {
+      if (document.hidden) return;
       const results: Record<string, FriendLiveInfo> = {};
       await Promise.all(
         KNOWN_FRIENDS.map(async (friend) => {
           try {
-            const res = await fetch(`https://api.lanyard.rest/v1/users/${friend.id}`);
+            const res = await fetch(`${LANYARD}/${friend.id}`);
             if (res.ok) {
               const j = await res.json();
               if (j.success && j.data) {
@@ -225,13 +188,15 @@ function useRealFriendSpotify() {
     };
 
     pollAllFriends();
-    const interval = setInterval(pollAllFriends, 3500);
+    const interval = setInterval(pollAllFriends, FRIENDS_POLL_MS);
     return () => clearInterval(interval);
-  }, []);
+  }, [enabled]);
 
   const lastFetchTimeRef = useRef<number>(Date.now());
-  const baseProgressRef = useRef<number>(43000);
-  const isPlayingRef = useRef<boolean>(true);
+  const baseProgressRef = useRef<number>(0);
+  const isPlayingRef = useRef<boolean>(false);
+  // A song caught in its first seconds plays from 0:00, and stays that far behind
+  const introRef = useRef<{ key: string; offsetMs: number }>({ key: '', offsetMs: 0 });
   const isUsingLanyardRef = useRef<boolean>(false);
 
   // 1. Fetch friend's real-time now-playing state from Go Backend Hub
@@ -272,7 +237,7 @@ function useRealFriendSpotify() {
 
   // 2. Lanyard Real-Time Discord Activity Engine (WebSocket + REST Polling)
   useEffect(() => {
-    if (!discordUserId) {
+    if (!discordUserId || !enabled) {
       isUsingLanyardRef.current = false;
       return;
     }
@@ -310,39 +275,15 @@ function useRealFriendSpotify() {
 
         const timestamps = act?.timestamps || sp?.timestamps;
         const startMs = timestamps?.start || Date.now();
-        const endMs = timestamps?.end || startMs + 200000;
-        const durationMs = endMs - startMs;
-        const rawProgressMs = Math.max(0, Math.min(durationMs, Date.now() - startMs));
-        // Always preserve full intro: if friend is within the first 8 seconds, start cleanly from 00:00!
-        const currentProgressMs = rawProgressMs < 8000 ? 0 : rawProgressMs;
-
         const localMatch = findLocalTrackMatch(songTitle, songArtist, trackId);
-
-        let previewUrl = localMatch?.previewUrl || '';
-        let syncedLyrics = localMatch?.syncedLyrics || '';
-
-        // If currently playing track is the same song, preserve previously resolved audio and lyrics
-        if (playbackState?.track) {
-          const prev = playbackState.track;
-          if (
-            prev.id === trackId ||
-            (prev.title.toLowerCase() === songTitle.toLowerCase() && prev.artist.toLowerCase() === songArtist.toLowerCase())
-          ) {
-            if (!previewUrl && prev.previewUrl) previewUrl = prev.previewUrl;
-            if (!syncedLyrics && prev.syncedLyrics) syncedLyrics = prev.syncedLyrics;
-          }
+        const durationMs = timestamps?.end ? timestamps.end - startMs : localMatch?.durationMs || 0;
+        const rawProgressMs = Math.max(0, Math.min(durationMs || Infinity, Date.now() - startMs));
+        const introKey = `${trackId}:${startMs}`;
+        if (introRef.current.key !== introKey) {
+          introRef.current = { key: introKey, offsetMs: rawProgressMs < INTRO_MS ? rawProgressMs : 0 };
         }
-
-        if (!previewUrl || !syncedLyrics) {
-          const [foundAudio, foundLyrics] = await Promise.all([
-            !previewUrl ? getPreviewAudio(songArtist, songTitle) : Promise.resolve(''),
-            !syncedLyrics ? getSyncedLyrics(songArtist, songTitle, durationMs) : Promise.resolve(''),
-          ]);
-          if (foundAudio) previewUrl = foundAudio;
-          if (foundLyrics) syncedLyrics = foundLyrics;
-        }
-
-        if (!isSubscribed) return;
+        const currentProgressMs = Math.max(0, rawProgressMs - introRef.current.offsetMs);
+        const previewUrl = localMatch?.previewUrl || buildStreamUrl(songArtist.split(';')[0].trim(), songTitle, durationMs);
 
         const friendTrack: FriendTrack = {
           id: trackId,
@@ -353,7 +294,6 @@ function useRealFriendSpotify() {
           durationMs: durationMs,
           spotifyUrl: `https://open.spotify.com/track/${trackId}`,
           previewUrl: previewUrl,
-          syncedLyrics: syncedLyrics,
         };
 
         const avatarHash = d?.discord_user?.avatar;
@@ -431,7 +371,7 @@ function useRealFriendSpotify() {
     // REST Polling as fallback
     const pollLanyard = async () => {
       try {
-        const res = await fetch(`https://api.lanyard.rest/v1/users/${discordUserId}`);
+        const res = await fetch(`${LANYARD}/${discordUserId}`);
         if (res.ok) {
           const json = await res.json();
           if (json.success && json.data) {
@@ -440,11 +380,15 @@ function useRealFriendSpotify() {
         }
       } catch {
         // Ignore poll error
+      } finally {
+        if (isSubscribed) setIsLoading(false);
       }
     };
 
     pollLanyard();
-    pollInterval = setInterval(pollLanyard, 1200);
+    pollInterval = setInterval(() => {
+      if (ws?.readyState !== WebSocket.OPEN) pollLanyard();
+    }, FALLBACK_POLL_MS);
 
     // WebSocket Connection
     try {
@@ -491,12 +435,12 @@ function useRealFriendSpotify() {
       if (heartbeatTimer) clearInterval(heartbeatTimer);
       if (ws) ws.close();
     };
-  }, [discordUserId]);
+  }, [discordUserId, enabled]);
 
   // 3. High-precision SSE from Go Backend if not using Discord Lanyard
   useEffect(() => {
     let eventSource: EventSource | null = null;
-    if (!API_BASE) return;
+    if (!API_BASE || !enabled) return;
     try {
       eventSource = new EventSource(`${API_BASE}/api/spotify/friend/events`);
 
@@ -526,32 +470,28 @@ function useRealFriendSpotify() {
     return () => {
       if (eventSource) eventSource.close();
     };
-  }, []);
+  }, [enabled]);
 
   // 4. High-precision interpolated client-side playtime clock (advances ONLY if playing)
+  const friendDurationMs = playbackState?.track?.durationMs || 0;
+  const hasFriendTrack = Boolean(playbackState?.track);
   useEffect(() => {
+    if (!enabled || !hasFriendTrack) return;
     const timer = setInterval(() => {
-      if (isPlayingRef.current && playbackState?.track) {
-        const elapsedSinceLastFetch = Date.now() - lastFetchTimeRef.current;
-        const currentMs = Math.min(
-          playbackState.track.durationMs,
-          baseProgressRef.current + elapsedSinceLastFetch
-        );
-        setLiveProgressMs(currentMs);
-      } else {
-        setLiveProgressMs(baseProgressRef.current);
-      }
-    }, 100);
-
+      if (!isPlayingRef.current) return setLiveProgressMs(baseProgressRef.current);
+      const ms = baseProgressRef.current + Date.now() - lastFetchTimeRef.current;
+      setLiveProgressMs(friendDurationMs > 0 ? Math.min(friendDurationMs, ms) : ms);
+    }, CLOCK_TICK_MS);
     return () => clearInterval(timer);
-  }, [playbackState?.track]);
+  }, [enabled, hasFriendTrack, friendDurationMs]);
 
-  // 5. Regular Fast Polling every 1000ms
+  // 5. Optional Go backend: regular polling
   useEffect(() => {
+    if (!API_BASE || !enabled) return;
     fetchNowPlaying();
     const poll = setInterval(fetchNowPlaying, 1000);
     return () => clearInterval(poll);
-  }, [fetchNowPlaying]);
+  }, [fetchNowPlaying, enabled]);
 
   // 6. Catch OAuth authorization code callback (?code=...) on boot
   useEffect(() => {
@@ -670,7 +610,6 @@ function useRealFriendSpotify() {
 
   return {
     playbackState,
-    liveProgressMs,
     isLoading,
     isConnecting,
     error,
@@ -689,15 +628,16 @@ function useRealFriendSpotify() {
 export const KNOWN_FRIENDS: DiscordFriendPreset[] = DEMO ? DEMO_FRIENDS : REAL_FRIENDS;
 
 /** Showcase mode: a fictional friend who is always mid-song. */
-function useDemoFriendSpotify(): ReturnType<typeof useRealFriendSpotify> {
+function useDemoFriendSpotify(_enabled: boolean): ReturnType<typeof useRealFriendSpotify> {
   const t = DEMO_FRIEND_TRACK;
   const startedAtRef = useRef(Date.now() - 52_000);
   const [isPlaying, setIsPlaying] = useState(true);
   const pausedAtRef = useRef<number | null>(null);
-  const [liveProgressMs, setLiveProgressMs] = useState(52_000);
+
   const [discordUserId, setDiscordUserIdState] = useState(DEMO_FRIENDS[0].id);
 
   useEffect(() => {
+    setLiveProgressMs(52_000);
     const timer = setInterval(() => {
       if (pausedAtRef.current !== null) return;
       const ms = (Date.now() - startedAtRef.current) % t.durationMs;
@@ -710,7 +650,7 @@ function useDemoFriendSpotify(): ReturnType<typeof useRealFriendSpotify> {
   const playbackState: FriendPlaybackState = {
     isConnected: true,
     isPlaying,
-    progressMs: liveProgressMs,
+    progressMs: friendClock.get(),
     timestamp: Date.now(),
     deviceName: 'MacBook Pro',
     deviceType: 'Computer',
@@ -746,7 +686,6 @@ function useDemoFriendSpotify(): ReturnType<typeof useRealFriendSpotify> {
 
   return {
     playbackState,
-    liveProgressMs,
     isLoading: false,
     isConnecting: false,
     error: null,

@@ -26,10 +26,28 @@ import {
 import type { FriendPlaybackState, FriendLiveInfo } from '../hooks/useFriendSpotify';
 import { KNOWN_FRIENDS } from '../hooks/useFriendSpotify';
 import { formatTime } from '../utils/lrcParser';
+import { formatDuration } from '../utils/format';
+import { friendClock, useClock } from '../utils/clock';
+
+/** Position of the friend's song (re-renders once a second, not the whole card). */
+const FriendProgress: React.FC<{ durationMs: number }> = ({ durationMs }) => {
+  const sec = useClock(friendClock, (ms) => Math.floor(ms / 1000));
+  const ratio = durationMs > 0 ? Math.min(1, (sec * 1000) / durationMs) : 0;
+  return (
+    <div className="space-y-1 pt-0.5">
+      <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden relative">
+        <div className="h-full bg-gradient-to-r from-[#CE7F20] to-[#EEDFC7]" style={{ width: `${ratio * 100}%` }} />
+      </div>
+      <div className="flex items-center justify-between text-[10px] font-mono text-[#756E68]">
+        <span className="text-[#EEDFC7] font-semibold">{formatTime(sec * 1000)}</span>
+        <span>{formatDuration(durationMs)}</span>
+      </div>
+    </div>
+  );
+};
 
 interface FriendSpotifyCardProps {
   playbackState: FriendPlaybackState | null;
-  liveProgressMs: number;
   isLoading: boolean;
   isConnecting: boolean;
   isConnected: boolean;
@@ -44,7 +62,6 @@ interface FriendSpotifyCardProps {
 
 export const FriendSpotifyCard: React.FC<FriendSpotifyCardProps> = ({
   playbackState,
-  liveProgressMs,
   isLoading,
   isConnecting,
   isConnected,
@@ -62,8 +79,7 @@ export const FriendSpotifyCard: React.FC<FriendSpotifyCardProps> = ({
 
   const track = playbackState?.track;
   const isPlaying = Boolean(playbackState?.isPlaying && track);
-  const durationMs = track?.durationMs || 296000;
-  const progressRatio = Math.max(0, Math.min(1, liveProgressMs / durationMs));
+  const durationMs = track?.durationMs || 0;
 
   const handleSaveDiscordId = () => {
     onSetDiscordUserId(inputDiscordId);
@@ -399,20 +415,7 @@ export const FriendSpotifyCard: React.FC<FriendSpotifyCardProps> = ({
                 )}
               </div>
 
-              <div className="space-y-1 pt-0.5">
-                <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden relative">
-                  <div
-                    className="h-full bg-gradient-to-r from-[#CE7F20] to-[#EEDFC7] transition-all duration-200"
-                    style={{ width: `${progressRatio * 100}%` }}
-                  />
-                </div>
-                <div className="flex items-center justify-between text-[10px] font-mono text-[#756E68]">
-                  <span className="text-[#EEDFC7] font-semibold">
-                    {formatTime(liveProgressMs)}
-                  </span>
-                  <span>{formatTime(durationMs)}</span>
-                </div>
-              </div>
+              <FriendProgress durationMs={durationMs} />
 
               <button
                 onClick={onToggleConnect}
