@@ -635,19 +635,24 @@ async function deezerArtist(name: string, id = '', ask = deezer): Promise<{ id: 
 // ---------------------------------------------------------------------------
 // Similar songs: what plays after a song that was not started from a list
 // ---------------------------------------------------------------------------
-/** Scenes Deezer knows no "related artists" for, with Deezer ids. `words` recognises other artists by their song titles. */
+/**
+ * Scenes Deezer knows no "related artists" for, with Apple Music ids
+ * (0 = only in our own catalogue). Deezer hides songs that are not sold where the server
+ * runs, and Vercel runs in the US; Apple answers for the country that is asked.
+ * `words` recognises other artists by their song titles.
+ */
 const SCENES: Array<{ artists: Record<string, number>; genre?: RegExp; words: RegExp }> = [
   {
-    artists: { 'Rita Tila': 5543003, Darso: 4562454, 'Detty Kurnia': 9857182, 'Doel Sumbang': 4458212, 'Nining Meida': 4562447, 'Yayan Jatnika': 13633077, 'Abiel Jatnika': 14345309, 'Gasentra Pajampangan': 99771662 },
+    artists: { 'Rita Tila': 734368291, Darso: 674987969, 'Detty Kurnia': 1084773468, 'Doel Sumbang': 540117061, 'Nining Meida': 1166498258, 'Yayan Jatnika': 1363587497, 'Abiel Jatnika': 1744846113 },
     words: /\b(sunda|kabogoh|duriat|bogoh|nyaah|teuing|hilap\w*|sesah|asih|urang|mawar bodas|cinulang|kapalang|kumaha|anjeun|geulis)\b/i,
   },
   {
-    artists: { 'vander!': 284438941, 'Riski Inrahim': 196677037, NozoK: 337505821, 'Imam Bondol': 408874442, 'Tuan Tigabelas': 14594867, BASBOI: 11617519, Ramengvrl: 11589163, 'Iwa K': 2126621, Saykoji: 5246162, 'Young Lex': 4900732, 'Ecko Show': 10180756, 'Jogja Hip Hop Foundation': 12645427 },
+    artists: { 'vander!': 0, 'Riski Inrahim': 0, NozoK: 1827918434, 'Tuan Tigabelas': 1276539512, BASBOI: 1189236812, Ramengvrl: 1188336506, 'Iwa K': 284032333, Saykoji: 489728682, 'Young Lex': 446845648, 'Ecko Show': 1103070117, 'Jogja Hip Hop Foundation': 943485199 },
     genre: /hip.?hop|rap|drill|trap/i,
     words: /\b(yang|aku|kamu|kau|gue|gua|lu|lagu|cinta|hati|tak|tidak|bukan|dan|di|ini|itu|akhir|zaman|semua\w*|buka|sumpah|malam|anak|orang|jalan|hidup|mati)\b/i,
   },
   {
-    artists: { Hindia: 53171212, Bernadya: 183486337, 'Juicy Luicy': 7062765, Tulus: 1619043, 'Sal Priadi': 13808249, 'Nadin Amizah': 51162782, Pamungkas: 9927150, 'Sheila On 7': 173714, 'Dewa 19': 12799, 'Fabio Asher': 158084952 },
+    artists: { Hindia: 1440146558, Bernadya: 1644649172, 'Juicy Luicy': 939713271, Tulus: 1001681665, 'Sal Priadi': 1323414491, 'Nadin Amizah': 1231077996, Pamungkas: 1088228936, 'Sheila On 7': 299830776, 'Dewa 19': 118204259, 'Fabio Asher': 1605932377 },
     words: /\b(yang|aku|kamu|kau|cinta|hati|tak|tidak|bukan|dan|di|ini|itu|rindu|kasih|untuk|dengan|selalu|malam|sayang|jangan)\b/i,
   },
 ];
@@ -689,6 +694,7 @@ async function getSimilar(artist: string, title: string, genre: string) {
   const own = seed ? await top(seed.id, 12) : [];
   let artists: Array<{ id: number; name: string }> = related.map((a) => ({ id: a.id, name: a.name }));
   let chart = 0;
+  let sceneSongs: Track[] = [];
   if (artists.length < 3) {
     if (!genre) {
       const rows = (await itunes(`search?term=${enc(`${name} ${parseTitle(title).text}`)}&entity=song&country=id&limit=5`, 7 * DAY).catch(() => null))?.results || [];
@@ -698,13 +704,19 @@ async function getSimilar(artist: string, title: string, genre: string) {
     const scene =
       SCENES.find((s) => Object.keys(s.artists).some((a) => sameArtist(a, name))) ||
       SCENES.find((s) => (!s.genre || s.genre.test(genre)) && s.words.test(titles));
-    if (scene) artists = [...artists, ...Object.entries(scene.artists).filter(([a]) => !sameArtist(a, name)).map(([a, id]) => ({ id, name: a }))];
-    else chart = GENRE_CHARTS.find(([rx]) => rx.test(genre))?.[1] || 132;
+    if (scene) {
+      artists = [...artists, ...Object.keys(scene.artists).map((a) => ({ id: 0, name: a }))];
+      const ids = Object.values(scene.artists).filter(Boolean).join(',');
+      sceneSongs = await itunes(`lookup?id=${ids}&entity=song&limit=9&country=id`, DAY)
+        // Their own songs, not the pop songs they are a guest on
+        .then((d) => cleanAppleSongs(d.results || []).filter((t) => Object.keys(scene.artists).some((a) => sameArtist(t.artist.split(/\s*[,&]\s*/)[0], a))))
+        .catch(() => ((failed = true), []));
+    } else chart = GENRE_CHARTS.find(([rx]) => rx.test(genre))?.[1] || 132;
   }
 
   const lists = await Promise.all([
     ...artists.slice(0, 12).map(async (a) => {
-      return a.id ? (await top(a.id, 6)).filter((t) => sameArtist(t.artist?.name, a.name)) : []; // no id: only in our own catalogue
+      return a.id ? (await top(a.id, 6)).filter((t) => sameArtist(t.artist?.name, a.name)) : [];
     }),
     chart ? deezerInTurn(`chart/${chart}/tracks?limit=40`, HOUR).then((d) => d.data || []).catch(() => ((failed = true), [])) : [],
   ]);
@@ -713,7 +725,7 @@ async function getSimilar(artist: string, title: string, genre: string) {
   const ours = getLibrary().filter((t) => artists.some((a) => sameArtist(mainArtist(t.artist), a.name)));
   const light = ({ syncedLyrics: _s, plainLyrics: _p, sources: _src, ...t }: any) => t as Track;
   const library = getLibrary();
-  const pool = [...[...own, ...lists.flat()].map((t) => fromDeezer(t)), ...mine, ...ours]
+  const pool = [...[...own, ...lists.flat()].map((t) => fromDeezer(t)), ...sceneSongs, ...mine, ...ours]
     .filter((t) => t.title && t.artist && !NOT_ORIGINAL.test(`${t.title} ${t.album}`) && !/originally performed|tv size/i.test(`${t.title} ${t.album}`))
     .map((t) => light(library.find((m) => sameSong(m, t)) || t));
   // A few songs per artist, so nobody fills the station
