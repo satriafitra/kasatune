@@ -98,6 +98,31 @@ async function getJson(url: string, ttlSec: number): Promise<any> {
 }
 
 const deezer = (p: string, ttl: number) => getJson(`https://api.deezer.com/${p}`, ttl);
+
+/**
+ * Deezer allows about 50 requests in 5 seconds. Similar songs need a dozen at once, so
+ * they take turns (40 per 5 seconds) and leave room for Home, search and artist pages.
+ */
+const turns: number[] = [];
+async function deezerInTurn(p: string, ttl: number): Promise<any> {
+  const url = `https://api.deezer.com/${p}`;
+  const isReady = () => pending.has(url) || Date.now() - (memory.get(url)?.at ?? 0) < ttl * 1000;
+  for (let attempt = 0; ; attempt++) {
+    if (!isReady()) {
+      const now = Date.now();
+      const at = turns.length < 40 ? now : Math.max(now, turns[turns.length - 40] + 5000);
+      turns.push(at);
+      if (turns.length > 60) turns.splice(0, turns.length - 60);
+      if (at > now) await new Promise((r) => setTimeout(r, at - now));
+    }
+    try {
+      return await getJson(url, ttl);
+    } catch (err: any) {
+      if (attempt >= 2 || !/quota/i.test(err?.message || '')) throw err;
+      await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+    }
+  }
+}
 const itunes = (p: string, ttl: number) => getJson(`https://itunes.apple.com/${p}`, ttl);
 const enc = encodeURIComponent;
 
@@ -601,28 +626,28 @@ const cleanAppleSongs = (rows: any[]) =>
   );
 
 /** The Deezer artist with exactly this name (the most followed one when several share it). */
-async function deezerArtist(name: string, id = ''): Promise<{ id: number; name: string } | null> {
-  if (id) return deezer(`artist/${id}`, 7 * DAY).catch(() => null);
-  const rows: any[] = (await deezer(`search/artist?q=${enc(name)}&limit=10`, DAY)).data || [];
+async function deezerArtist(name: string, id = '', ask = deezer): Promise<{ id: number; name: string } | null> {
+  if (id) return ask(`artist/${id}`, 7 * DAY).catch(() => null);
+  const rows: any[] = (await ask(`search/artist?q=${enc(name)}&limit=10`, DAY)).data || [];
   return rows.filter((a) => squash(a.name) === squash(name)).sort((a, b) => (b.nb_fan || 0) - (a.nb_fan || 0))[0] || null;
 }
 
 // ---------------------------------------------------------------------------
 // Similar songs: what plays after a song that was not started from a list
 // ---------------------------------------------------------------------------
-/** Scenes Deezer knows no "related artists" for. `words` recognises other artists by their song titles. */
-const SCENES: Array<{ artists: string[]; genre?: RegExp; words: RegExp }> = [
+/** Scenes Deezer knows no "related artists" for, with Deezer ids. `words` recognises other artists by their song titles. */
+const SCENES: Array<{ artists: Record<string, number>; genre?: RegExp; words: RegExp }> = [
   {
-    artists: ['Rita Tila', 'Darso', 'Detty Kurnia', 'Doel Sumbang', 'Nining Meida', 'Yayan Jatnika', 'Abiel Jatnika', 'Gasentra Pajampangan'],
+    artists: { 'Rita Tila': 5543003, Darso: 4562454, 'Detty Kurnia': 9857182, 'Doel Sumbang': 4458212, 'Nining Meida': 4562447, 'Yayan Jatnika': 13633077, 'Abiel Jatnika': 14345309, 'Gasentra Pajampangan': 99771662 },
     words: /\b(sunda|kabogoh|duriat|bogoh|nyaah|teuing|hilap\w*|sesah|asih|urang|mawar bodas|cinulang|kapalang|kumaha|anjeun|geulis)\b/i,
   },
   {
-    artists: ['vander!', 'Riski Inrahim', 'NozoK', 'Imam Bondol', 'Tuan Tigabelas', 'BASBOI', 'Ramengvrl', 'Iwa K', 'Saykoji', 'Young Lex', 'Ecko Show', 'Jogja Hip Hop Foundation'],
+    artists: { 'vander!': 284438941, 'Riski Inrahim': 196677037, NozoK: 337505821, 'Imam Bondol': 408874442, 'Tuan Tigabelas': 14594867, BASBOI: 11617519, Ramengvrl: 11589163, 'Iwa K': 2126621, Saykoji: 5246162, 'Young Lex': 4900732, 'Ecko Show': 10180756, 'Jogja Hip Hop Foundation': 12645427 },
     genre: /hip.?hop|rap|drill|trap/i,
     words: /\b(yang|aku|kamu|kau|gue|gua|lu|lagu|cinta|hati|tak|tidak|bukan|dan|di|ini|itu|akhir|zaman|semua\w*|buka|sumpah|malam|anak|orang|jalan|hidup|mati)\b/i,
   },
   {
-    artists: ['Hindia', 'Bernadya', 'Juicy Luicy', 'Tulus', 'Sal Priadi', 'Nadin Amizah', 'Pamungkas', 'Sheila On 7', 'Dewa 19', 'Fabio Asher'],
+    artists: { Hindia: 53171212, Bernadya: 183486337, 'Juicy Luicy': 7062765, Tulus: 1619043, 'Sal Priadi': 13808249, 'Nadin Amizah': 51162782, Pamungkas: 9927150, 'Sheila On 7': 173714, 'Dewa 19': 12799, 'Fabio Asher': 158084952 },
     words: /\b(yang|aku|kamu|kau|cinta|hati|tak|tidak|bukan|dan|di|ini|itu|rindu|kasih|untuk|dengan|selalu|malam|sayang|jangan)\b/i,
   },
 ];
@@ -643,7 +668,7 @@ async function getSimilar(artist: string, title: string, genre: string) {
   const isOurs = byName.some((t) => sameSong(t, { artist, title }));
   const mine = isOurs || !hasNamesake(name) ? byName : [];
   const findBySong = async () => {
-    const rows: any[] = (await deezer(`search?q=${enc(`${name} ${parseTitle(title).text}`)}&limit=15`, 7 * DAY)).data || [];
+    const rows: any[] = (await deezerInTurn(`search?q=${enc(`${name} ${parseTitle(title).text}`)}&limit=15`, 7 * DAY)).data || [];
     return rows.find((r) => sameSong({ artist: String(r.artist?.name || ''), title: String(r.title || '') }, { artist: name, title }))?.artist || null;
   };
   // The song tells artists with the same name apart
@@ -651,18 +676,18 @@ async function getSimilar(artist: string, title: string, genre: string) {
   let failed = false;
   const seed: { id: number; name: string } | null = ownId
     ? { id: ownId, name }
-    : (await findBySong().catch(() => ((failed = true), null))) || (hasNamesake(name) ? null : await deezerArtist(name).catch(() => ((failed = true), null)));
+    : (await findBySong().catch(() => ((failed = true), null))) || (hasNamesake(name) ? null : await deezerArtist(name, '', deezerInTurn).catch(() => ((failed = true), null)));
 
   const related: any[] = seed
-    ? (await deezer(`artist/${seed.id}/related?limit=12`, 7 * DAY).catch(() => ((failed = true), { data: [] }))).data || []
+    ? (await deezerInTurn(`artist/${seed.id}/related?limit=12`, 7 * DAY).catch(() => ((failed = true), { data: [] }))).data || []
     : [];
   const top = (id: number, limit: number) =>
-    deezer(`artist/${id}/top?limit=${limit}`, DAY)
+    deezerInTurn(`artist/${id}/top?limit=${limit}`, DAY)
       .then((d) => (d.data || []) as any[])
       .catch(() => ((failed = true), [] as any[]));
 
   const own = seed ? await top(seed.id, 12) : [];
-  let artists: Array<{ id?: number; name: string }> = related.map((a) => ({ id: a.id, name: a.name }));
+  let artists: Array<{ id: number; name: string }> = related.map((a) => ({ id: a.id, name: a.name }));
   let chart = 0;
   if (artists.length < 3) {
     if (!genre) {
@@ -671,18 +696,17 @@ async function getSimilar(artist: string, title: string, genre: string) {
     }
     const titles = [title, ...own.map((t) => String(t.title))].join(' / ');
     const scene =
-      SCENES.find((s) => s.artists.some((a) => sameArtist(a, name))) ||
+      SCENES.find((s) => Object.keys(s.artists).some((a) => sameArtist(a, name))) ||
       SCENES.find((s) => (!s.genre || s.genre.test(genre)) && s.words.test(titles));
-    if (scene) artists = [...artists, ...scene.artists.filter((a) => !sameArtist(a, name)).map((a) => ({ name: a }))];
+    if (scene) artists = [...artists, ...Object.entries(scene.artists).filter(([a]) => !sameArtist(a, name)).map(([a, id]) => ({ id, name: a }))];
     else chart = GENRE_CHARTS.find(([rx]) => rx.test(genre))?.[1] || 132;
   }
 
   const lists = await Promise.all([
     ...artists.slice(0, 12).map(async (a) => {
-      const id = a.id || CATALOGUE_ARTISTS[artistCredits(a.name)[0]] || (await deezerArtist(a.name).catch(() => null))?.id;
-      return id ? (await top(id, 6)).filter((t) => sameArtist(t.artist?.name, a.name)) : [];
+      return a.id ? (await top(a.id, 6)).filter((t) => sameArtist(t.artist?.name, a.name)) : []; // no id: only in our own catalogue
     }),
-    chart ? deezer(`chart/${chart}/tracks?limit=40`, HOUR).then((d) => d.data || []).catch(() => ((failed = true), [])) : [],
+    chart ? deezerInTurn(`chart/${chart}/tracks?limit=40`, HOUR).then((d) => d.data || []).catch(() => ((failed = true), [])) : [],
   ]);
 
   // Songs of ours by these artists are included with our own, checked audio
@@ -702,7 +726,8 @@ async function getSimilar(artist: string, title: string, genre: string) {
     count.set(who, n);
     return n <= (sameArtist(who, name) ? 10 : 7);
   });
-  if (failed && tracks.length < 5) throw new UpstreamError('similar songs unreachable');
+  // A short answer would be remembered for a day; the app has its own fallback until the next try
+  if (failed && tracks.length < 20) throw new UpstreamError('similar songs unreachable');
   return { tracks, partial: failed };
 }
 
