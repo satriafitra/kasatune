@@ -73,8 +73,12 @@ function fetchFresh<T>(url: string): Promise<T> {
       throw new MusicApiError(res ? `HTTP ${res.status}` : 'network');
     }
     const entry: Entry = { at: Date.now(), data: await res.json() };
-    memory.set(url, entry);
-    void writeDisk(url, entry);
+    // One service did not answer: use it now, but ask again next time
+    const isIncomplete = /action=(search|similar)/.test(url) && (entry.data as { partial?: boolean } | null)?.partial;
+    if (!isIncomplete) {
+      memory.set(url, entry);
+      void writeDisk(url, entry);
+    }
     return entry.data as T;
   })().finally(() => inFlight.delete(url));
   inFlight.set(url, job);

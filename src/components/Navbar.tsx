@@ -11,6 +11,7 @@ import { KasatuneLogoIcon } from './KasatuneLogo';
 import type { BackendRadioheadTrack } from '../api/backend';
 import type { AuthUser } from '../utils/authStore';
 import { isSameTrack } from '../api/liveSearch';
+import { matchLevel, rankSongs } from '../utils/searchRank';
 import { formatDuration, sizedImage } from '../utils/format';
 import { StateMessage } from './Feedback';
 import type { AlbumFilterType } from './DiscordServerRail';
@@ -31,6 +32,8 @@ interface NavbarProps {
   mobileSearchOpen?: boolean;
   onMobileSearchOpenChange?: (open: boolean) => void;
   tracks?: BackendRadioheadTrack[];
+  /** Songs the listener saved or played. */
+  ownTracks?: BackendRadioheadTrack[];
   liveTracks?: BackendRadioheadTrack[];
   isLoadingLive?: boolean;
   hasLiveError?: boolean;
@@ -60,6 +63,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   mobileSearchOpen = false,
   onMobileSearchOpenChange,
   tracks = [],
+  ownTracks,
   liveTracks = [],
   isLoadingLive = false,
   hasLiveError = false,
@@ -119,34 +123,22 @@ export const Navbar: React.FC<NavbarProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const localMatches = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+  // Own songs and the catalogue answer while typing, the online answer joins them
+  const matches = useMemo(() => {
+    const q = searchQuery.trim();
     if (q.length < 1) return [];
-    const isVanderSearch = q.includes('vander') || q.includes('vender');
-
-    return (tracks || [])
-      .filter((t) => {
-        return (
-          t.title.toLowerCase().includes(q) ||
-          t.artist.toLowerCase().includes(q) ||
-          (t.album && t.album.toLowerCase().includes(q)) ||
-          (isVanderSearch &&
-            (t.category === 'vander' ||
-              t.artist.toLowerCase().includes('vander') ||
-              t.artist.toLowerCase().includes('vender')))
-        );
-      })
-      .slice(0, 12);
-  }, [tracks, searchQuery]);
-
-  const deduplicatedLiveMatches = useMemo(() => {
-    const localIds = new Set(localMatches.map((t) => t.id));
-    return (liveTracks || []).filter((lt) => !localIds.has(lt.id)).slice(0, 12);
-  }, [liveTracks, localMatches]);
-
-  const totalMatches = localMatches.length + deduplicatedLiveMatches.length;
-
-
+    const fits = (t: BackendRadioheadTrack) => matchLevel(q, t) >= 1;
+    return rankSongs(
+      q,
+      [
+        { songs: (ownTracks || []).filter(fits), bonus: 1 },
+        { songs: (tracks || []).filter(fits), bonus: 0.6 },
+        { songs: liveTracks || [] },
+      ],
+      50
+    );
+  }, [tracks, ownTracks, liveTracks, searchQuery]);
+  const totalMatches = matches.length;
 
   // What the result list says when there is nothing (more) to show
   const liveNotice = isLoadingLive ? null : hasLiveError ? (
@@ -306,7 +298,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-2 space-y-1 custom-scrollbar">
-                  {[...localMatches, ...deduplicatedLiveMatches].map((t) => {
+                  {matches.map((t) => {
                     const isActive = t.id === activeTrackId || isSameTrack(t, tracks.find((lt) => lt.id === activeTrackId));
                     const isLiked = isLikedTrack ? isLikedTrack(t.id) : false;
 
@@ -503,7 +495,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <p className="px-3 pt-1 pb-2 text-[13px] font-semibold text-[var(--k-muted)]">Songs</p>
                   )}
                   <ul>
-                    {[...localMatches, ...deduplicatedLiveMatches].map((t) => {
+                    {matches.map((t) => {
                       const isActive = t.id === activeTrackId;
                       return (
                         <li key={t.id} className="flex items-center gap-1 pr-1">

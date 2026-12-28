@@ -20,8 +20,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { artistCredits, hasNamesake, mainArtist, parseTitle, sameArtist, sameSong, sameTitle, songKey, squash } from '../src/utils/songIdentity.js';
+import { matchLevel, rankSongs } from '../src/utils/searchRank.js';
 
 interface Track {
+  /** 0 to 1, from Deezer. */
+  popularity?: number;
   id: string;
   title: string;
   artist: string;
@@ -358,6 +361,7 @@ function fromDeezer(item: any, category = 'online', album?: any): Track {
     coverUrl: alb.cover_xl || alb.cover_big || alb.cover_medium || '',
     previewUrl: streamUrl(artist, title, durationMs),
     durationMs,
+    ...(item.rank ? { popularity: Math.min(1, Math.round(item.rank / 1e4) / 100) } : {}),
   };
 }
 
@@ -521,28 +525,46 @@ const ALIASES: Array<[RegExp, string, number?]> = [
 ];
 const aliasOf = (q: string) => ALIASES.find(([rx]) => rx.test(q.trim()));
 
-async function searchTracks(q: string, limit: number) {
-  const words = q.toLowerCase().replace(/vender/g, 'vander').split(/\s+/).map(squash).filter(Boolean);
+/** Songs of an Apple artist or album: the Indonesian catalogue first, then the US one. */
+async function appleLookup(id: number | string, limit: number, ttl: number): Promise<any[]> {
+  for (const country of ['id', 'us']) {
+    const rows: any[] = (await itunes(`lookup?id=${id}&entity=song&limit=${limit}&country=${country}`, ttl)).results || [];
+    if (rows.some((r) => r.trackName)) return rows;
+  }
+  return [];
+}
+
+async function searchTracks(q: string, limit: number): Promise<{ items: Track[]; partial: boolean }> {
   const local = getLibrary()
-    .filter((t) => {
-      const hay = squash(`${t.artist} ${t.title}`);
-      return words.length > 0 && words.every((w) => hay.includes(w));
-    })
-    .slice(0, 8)
-    .map(({ syncedLyrics: _s, plainLyrics: _p, sources: _src, ...t }) => t);
+    .filter((t) => matchLevel(q, t) >= 1)
+    .map(({ syncedLyrics: _s, plainLyrics: _p, sources: _src, ...t }) => t as Track);
 
   const wantsCover = NOT_ORIGINAL.test(q);
-  const online: Track[] = await itunes(`search?term=${enc(q)}&entity=song&limit=${Math.min(50, limit + 10)}`, 6 * HOUR)
-    .then((d) => (d.results || []).filter((i: any) => i.trackName).map((i: any) => fromApple(i)))
-    .catch(() => [] as Track[])
-    .then(async (list) =>
-      list.length > 0 ? list : ((await deezer(`search?q=${enc(q)}&limit=${limit + 10}`, 6 * HOUR)).data || []).map((t: any) => fromDeezer(t))
-    )
-    .catch((err) => {
-      if (local.length > 0) return [];
-      throw err;
-    });
-  return dedupe([...local, ...online.filter((t) => wantsCover || !NOT_ORIGINAL.test(`${t.title} ${t.album} ${t.artist}`))], false).slice(0, limit);
+  const usable = (t: Track) => Boolean(t.title && t.artist) && (wantsCover || !NOT_ORIGINAL.test(`${t.title} ${t.album} ${t.artist}`));
+  const apple = (country: string) =>
+    itunes(`search?term=${enc(q)}&entity=song&limit=50&country=${country}`, 6 * HOUR).then((d) =>
+      ((d.results || []) as any[]).filter((i) => i.trackName).map((i) => fromApple(i)).filter(usable)
+    );
+  // Some songs are only on one of the two services
+  const jobs = [
+    apple('id'),
+    deezer(`search?q=${enc(q)}&limit=50`, 6 * HOUR).then((d) => ((d.data || []) as any[]).map((t) => fromDeezer(t)).filter(usable)),
+  ];
+  // When one has answered, a slow one gets two more seconds
+  const late = Promise.any(jobs).then(() => new Promise<never>((_, no) => setTimeout(() => no(new UpstreamError('slow')), 2000)));
+  const [indonesia, dz] = await Promise.allSettled(jobs.map((job) => Promise.race([job, late])));
+  const partial = indonesia.status === 'rejected' || dz.status === 'rejected';
+  const sources = [
+    { songs: local, bonus: 0.6 },
+    { songs: ok(indonesia, [] as Track[]) },
+    { songs: ok(dz, [] as Track[]) },
+  ];
+  // Songs that are not sold in Indonesia
+  const isClear = sources.some((s) => s.songs.some((t) => matchLevel(q, t) >= 2));
+  const abroad = isClear ? null : await apple('us').catch(() => null);
+  if (abroad) sources.push({ songs: abroad });
+  if (indonesia.status === 'rejected' && dz.status === 'rejected' && !abroad && local.length === 0) throw indonesia.reason;
+  return { items: rankSongs(q, sources, limit), partial };
 }
 
 async function searchArtists(q: string) {
@@ -573,7 +595,7 @@ async function searchArtists(q: string) {
 }
 
 async function searchAlbums(q: string, limit: number) {
-  const fromItunes = await itunes(`search?term=${enc(q)}&entity=album&limit=${limit}`, 6 * HOUR)
+  const fromItunes = await itunes(`search?term=${enc(q)}&entity=album&limit=50&country=id`, 6 * HOUR)
     .then((d) =>
       (d.results || [])
         .filter((i: any) => i.collectionName && i.collectionId)
@@ -591,7 +613,10 @@ async function searchAlbums(q: string, limit: number) {
         }))
     )
     .catch(() => []);
-  if (fromItunes.length > 0) return fromItunes;
+  if (fromItunes.length > 0) {
+    const level = (a: any) => matchLevel(q, { title: a.name, artist: a.artist });
+    return fromItunes.map((a: any) => ({ a, l: level(a) })).sort((x: any, y: any) => y.l - x.l).slice(0, limit).map((x: any) => x.a);
+  }
   const d = await deezer(`search/album?q=${enc(q)}&limit=${limit}`, 6 * HOUR);
   return (d.data || []).map((a: any) => ({
     id: `online-album-dz${a.id}`,
@@ -778,10 +803,10 @@ async function getArtist(name: string, deezerId = '') {
     try {
       let ids: number[] = alias?.[2] ? [alias[2]] : [];
       if (ids.length === 0) {
-        const found = await itunes(`search?term=${enc(term)}&entity=musicArtist&limit=10`, DAY);
+        const found = await itunes(`search?term=${enc(term)}&entity=musicArtist&limit=10&country=id`, DAY);
         ids = (found.results || []).filter((a: any) => a.artistId && squash(a.artistName) === squash(term)).slice(0, 3).map((a: any) => a.artistId);
       }
-      const lists = await Promise.all(ids.map((i) => itunes(`lookup?id=${i}&entity=song&limit=100`, DAY).then((d) => cleanAppleSongs(d.results || []))));
+      const lists = await Promise.all(ids.map((i) => appleLookup(i, 100, DAY).then(cleanAppleSongs)));
       // Several artists can share one name: take the one that has the songs we know
       const reference = [...top, ...local];
       const ranked = lists
@@ -851,9 +876,7 @@ async function getAlbum(id: string) {
     const a = await deezer(`album/${id.slice(2)}`, 7 * DAY);
     return { tracks: (a.tracks?.data || []).map((t: any) => ({ ...fromDeezer({ ...t, album: a }, `online-album-${id}`), year: yearOf(a.release_date) })) };
   }
-  let data = await itunes(`lookup?id=${id}&entity=song&limit=200`, 7 * DAY);
-  if (!(data.results || []).length) data = await itunes(`lookup?id=${id}&entity=song&limit=200&country=id`, 7 * DAY);
-  return { tracks: (data.results || []).filter((i: any) => i.wrapperType === 'track' && i.trackName).map((i: any) => fromApple(i, `online-album-${id}`)) };
+  return { tracks: (await appleLookup(id, 200, 7 * DAY)).filter((i: any) => i.wrapperType === 'track' && i.trackName).map((i: any) => fromApple(i, `online-album-${id}`)) };
 }
 
 // ---------------------------------------------------------------------------
@@ -905,7 +928,11 @@ export default async function handler(req: any, res: any) {
         if (q.length < 2) return missing('q');
         const limit = Math.min(50, Math.max(1, Number(get('limit')) || 24));
         const type = get('type');
-        const items = type === 'artists' ? await searchArtists(q) : type === 'albums' ? await searchAlbums(q, limit) : await searchTracks(q, limit);
+        if (type !== 'artists' && type !== 'albums') {
+          const { items, partial } = await searchTracks(q, limit);
+          return send(res, 200, { items, partial }, partial ? cached(MIN, 2 * MIN, HOUR) : cached(30 * MIN, 6 * HOUR, 7 * DAY));
+        }
+        const items = type === 'artists' ? await searchArtists(q) : await searchAlbums(q, limit);
         return send(res, 200, { items }, cached(30 * MIN, 6 * HOUR, 7 * DAY));
       }
 
@@ -922,7 +949,7 @@ export default async function handler(req: any, res: any) {
         const title = get('title');
         if (!artist || !title) return missing('artist/title');
         const { tracks, partial } = await getSimilar(artist, title, get('genre'));
-        return send(res, 200, { tracks }, partial ? cached(MIN, 10 * MIN, DAY) : cached(6 * HOUR, DAY, 14 * DAY));
+        return send(res, 200, { tracks, partial }, partial ? cached(MIN, 10 * MIN, DAY) : cached(6 * HOUR, DAY, 14 * DAY));
       }
 
       case 'artistid': {

@@ -414,7 +414,7 @@ const AuthenticatedApp: React.FC<{
 
     const timeoutId = setTimeout(async () => {
       try {
-        const results = await searchLiveMusic(query, 12, controller.signal);
+        const results = await searchLiveMusic(query, 50, controller.signal);
         if (controller.signal.aborted) return;
         setLiveTracks(results);
       } catch {
@@ -1128,6 +1128,12 @@ const AuthenticatedApp: React.FC<{
     }
   }, [activeTrack, togglePlay, playTrack, startStation, kPlaySection]);
 
+  // Songs this listener saved or played: search always finds them
+  const ownTracks = useMemo(
+    () => [...likedTracks, ...recentTracks, ...playlists.flatMap((p) => p.tracks), ...manualQueue],
+    [likedTracks, recentTracks, playlists, manualQueue]
+  );
+
   // From a playlist, album or artist page: that page keeps playing in its order
   const handleSelectFromPage = useCallback(
     (track: BackendRadioheadTrack) =>
@@ -1644,6 +1650,7 @@ const AuthenticatedApp: React.FC<{
         mobileSearchOpen={isMobileSearchOpen}
         onMobileSearchOpenChange={setIsMobileSearchOpen}
         tracks={tracks}
+        ownTracks={ownTracks}
         liveTracks={liveTracks}
         isLoadingLive={isLoadingLive}
         hasLiveError={hasLiveError}
@@ -1883,6 +1890,7 @@ const AuthenticatedApp: React.FC<{
               onRetryGenres={() => void loadHomeFeed(false)}
               query={exploreQuery}
               genre={exploreGenre}
+              ownTracks={ownTracks}
               onQueryChange={setExploreQuery}
               onGenreChange={setExploreGenre}
               activeTrack={activeTrack}

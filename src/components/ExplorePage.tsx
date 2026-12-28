@@ -9,6 +9,7 @@ import { GenreTile } from './HomeFeed';
 import { hideBrokenImage, TrackRow } from './TrackRow';
 import { StateMessage } from './Feedback';
 import { sizedImage } from '../utils/format';
+import { matchLevel, rankSongs } from '../utils/searchRank';
 import type { BackendRadioheadTrack } from '../api/backend';
 import {
   searchLiveMusic,
@@ -21,6 +22,8 @@ import {
 } from '../api/liveSearch';
 
 interface ExplorePageProps {
+  /** Songs the listener saved or played. */
+  ownTracks: BackendRadioheadTrack[];
   /** Genres of the music service (empty while Home data is loading). */
   genres: GenreItem[];
   hasGenreError: boolean;
@@ -45,6 +48,7 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
   onRetryGenres,
   query,
   genre,
+  ownTracks,
   onQueryChange,
   onGenreChange,
   activeTrack,
@@ -92,7 +96,7 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
           setAlbums([]);
           setHasError(!chart);
         } else {
-          const [s, ar, al] = await Promise.allSettled([searchLiveMusic(q, 24, signal), searchLiveArtists(q, signal), searchLiveAlbums(q, 12, signal)]);
+          const [s, ar, al] = await Promise.allSettled([searchLiveMusic(q, 50, signal), searchLiveArtists(q, signal), searchLiveAlbums(q, 12, signal)]);
           if (signal.aborted) return;
           setSongs(s.status === 'fulfilled' ? s.value : []);
           setArtists(ar.status === 'fulfilled' ? ar.value : []);
@@ -110,8 +114,13 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
   }, [term, q, isGenreView, genreId, attempt]);
 
   const topArtist = isGenreView ? undefined : artists[0];
-  const hasResults = songs.length + artists.length + albums.length > 0;
-  const visibleSongs = isGenreView ? songs : songs.slice(0, 6);
+  const visibleSongs = useMemo(() => {
+    if (isGenreView) return songs;
+    const own = ownTracks.filter((t) => matchLevel(q, t) >= 2);
+    return rankSongs(q, [{ songs: own, bonus: 1 }, { songs }], 20);
+  }, [isGenreView, songs, ownTracks, q]);
+
+  const hasResults = visibleSongs.length + artists.length + albums.length > 0;
 
   const chips = useMemo(() => ['All', ...genres.map((g) => g.name)], [genres]);
 
@@ -222,7 +231,7 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
               </section>
             )}
 
-            {songs.length > 0 && (
+            {visibleSongs.length > 0 && (
               <section className="space-y-2 sm:space-y-3 min-w-0">
                 <h2 className="text-[19px] sm:text-xl font-bold sm:font-semibold tracking-tight text-[var(--k-ink)]">
                   {isGenreView ? `Top ${genre} songs` : 'Songs'}
