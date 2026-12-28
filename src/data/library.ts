@@ -5,6 +5,7 @@
  */
 import type { BackendRadioheadTrack } from '../api/backend';
 import { DEMO } from '../demo/demoMode';
+import { songKey } from '../utils/songIdentity';
 
 declare const __LIBRARY_VERSION__: string;
 
@@ -12,16 +13,14 @@ export let LIBRARY_TRACKS: BackendRadioheadTrack[] = [];
 const byId = new Map<string, BackendRadioheadTrack>();
 const byKey = new Map<string, BackendRadioheadTrack>();
 
-const squash = (s: string) => (s || '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '');
-const keyOf = (t: { artist: string; title: string }) => `${squash(t.artist)}|${squash(t.title)}`;
-
 export function setLibrary(tracks: BackendRadioheadTrack[]) {
   LIBRARY_TRACKS = tracks;
   byId.clear();
   byKey.clear();
   for (const t of tracks) {
     byId.set(t.id, t);
-    if (!byKey.has(keyOf(t))) byKey.set(keyOf(t), t);
+    for (const id of (t as { otherIds?: string[] }).otherIds || []) byId.set(id, t);
+    if (!byKey.has(songKey(t))) byKey.set(songKey(t), t);
   }
 }
 
@@ -47,12 +46,14 @@ export async function loadLibrary(): Promise<void> {
 
 /**
  * Saved copies (liked songs, playlists, the queue, the last played song) can be
- * older than the catalogue. Take the audio source and length from the catalogue
- * and drop lyrics that were stored inside the song.
+ * older than the catalogue. The catalogue decides everything about its own songs
+ * (names, cover, audio, length); lyrics stored inside a song are dropped.
  */
 export function refreshTrack<T extends BackendRadioheadTrack>(track: T): T {
   if (!track || DEMO) return track;
   const { syncedLyrics: _s, plainLyrics: _p, ...rest } = track;
-  const own = byId.get(track.id) || byKey.get(keyOf(track));
-  return (own ? { ...rest, previewUrl: own.previewUrl, durationMs: own.durationMs } : rest) as T;
+  const own = byId.get(track.id) || byKey.get(songKey(track));
+  if (!own) return rest as T;
+  // Keep the saved id: likes and playlists refer to it
+  return { ...rest, ...own, id: track.id } as unknown as T;
 }

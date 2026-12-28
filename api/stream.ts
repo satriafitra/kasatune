@@ -2,6 +2,7 @@ import { Ytdl, Client, chooseFormat } from '@distube/ytdl-core';
 import { parseScript } from 'meriyah';
 import crypto from 'node:crypto';
 import vm from 'node:vm';
+import { mainArtist, parseTitle, sameArtist, scoreSource } from '../src/utils/songIdentity.js';
 
 const ANDROID_USER_AGENT =
   'com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip';
@@ -57,7 +58,7 @@ function getLocalizedAliases(artist: string, title: string): {
   for (const [rx, jp] of JP_ARTIST_ALIASES) {
     if (rx.test(artist)) artistAliases.push(jp);
   }
-  const cleanTitle = title.replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/\s+/g, ' ').trim();
+  const cleanTitle = parseTitle(title).text;
   const titleAliases: string[] = [];
   for (const [rx, alts] of JP_TITLE_ALIASES) {
     if (rx.test(cleanTitle)) titleAliases.push(...alts);
@@ -297,120 +298,69 @@ async function fetchSoundCloudTrackBuffer(
   return null;
 }
 
+/** What every source is checked against (see scoreSource). */
+function wantedSong(artist: string, title: string, rawQuery: string, durationSec: number) {
+  const { artistAliases, titleAliases } = getLocalizedAliases(artist, title || rawQuery);
+  return { artist, title: title || rawQuery, durationSec, artistNames: artistAliases, titleNames: titleAliases };
+}
+
+/** Search texts for a song, most precise first. */
+function searchQueries(want: ReturnType<typeof wantedSong>): string[] {
+  const text = parseTitle(want.title).text;
+  const versioned = parseTitle(want.title).version ? want.title.replace(/[()[\]]/g, ' ').replace(/\s+/g, ' ').trim() : text;
+  const list = [`${want.artist} ${versioned}`, `${mainArtist(want.artist)} ${versioned}`];
+  for (const a of want.artistNames) for (const t of want.titleNames) list.push(`${a} ${t}`);
+  return [...new Set(list.map((q) => q.trim()).filter(Boolean))];
+}
+
 async function resolveViaSoundCloud(
   artist: string,
   title: string,
   rawQuery: string,
-  durationSec: number
+  durationSec: number,
+  pinnedId = ''
 ): Promise<Omit<CachedFormat, 'expires'> | null> {
   try {
     const cid = await getSoundCloudClientId();
     if (!cid) return null;
 
-    const cleanTitleStr = (title || rawQuery)
-      .replace(/\(.*?\)|\[.*?\]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-    const cleanArtistStr = artist.trim();
-    const { artistAliases, titleAliases } = getLocalizedAliases(cleanArtistStr, cleanTitleStr);
-
-    const stopArtist = new Set(['the', 'and', 'feat', 'ft', 'official']);
-    const artistTokens = cleanArtistStr
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-      .split(/\s+/)
-      .filter((w) => w.length >= 2 && !stopArtist.has(w));
-    const allArtistChecks = [
-      ...artistTokens,
-      ...artistAliases.map((a) => a.toLowerCase()),
-    ];
-
-    const searchJobs: Array<{ query: string; matchWords: string[] }> = [];
-    const titleWords = cleanTitleStr
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-      .split(/\s+/)
-      .filter((w) => w.length >= 2);
-    const primaryQuery = cleanArtistStr ? `${cleanArtistStr} ${cleanTitleStr}` : rawQuery;
-    searchJobs.push({ query: primaryQuery, matchWords: titleWords });
-
-    if (artistAliases.length > 0 && titleAliases.length > 0) {
-      for (const ja of artistAliases) {
-        for (const jt of titleAliases) {
-          searchJobs.push({
-            query: `${ja} ${jt}`,
-            matchWords: [jt.toLowerCase()],
-          });
-        }
-      }
+    if (pinnedId) {
+      const track: any = await fetch(`https://api-v2.soundcloud.com/tracks/${pinnedId}?client_id=${cid}`, {
+        headers: { 'User-Agent': WEB_USER_AGENT },
+        signal: AbortSignal.timeout(4000),
+      }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const audio = track ? await fetchSoundCloudTrackBuffer(track, cid) : null;
+      if (audio) return audio;
     }
 
-    const qLower = rawQuery.toLowerCase();
-    const allowLive = qLower.includes('live') || qLower.includes('acoustic') || qLower.includes('unplugged');
-    const forbidden = [
-      'cover', 'remix', 'flip', 'slowed', 'reverb', 'low pitch', 'karaoke', 'off vocal',
-      'minus one', 'instrumental', 'nightcore', 'sped up', 'speed up', 'sped', 'dj ',
-      'mashup', 'edit', 'amapiano', 'fanmade', 'fan made', 'fan-made', 'tribute',
-      'gym', 'motivation', 'podcast', 'tutorial', 'tv size', '8d ', '3d ', 'piano',
-      'guitar', 'drum', 'violin', 'cello', 'music box', 'lofi', 'lo-fi',
-      'bass boosted', 'synthesia', '1 hour', 'tik tok', 'tiktok',
-    ];
-
-    for (const job of searchJobs) {
-      const sr = await fetch(
-        `https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(job.query)}&limit=15&client_id=${cid}`,
+    const want = wantedSong(artist, title, rawQuery, durationSec);
+    for (const query of searchQueries(want)) {
+      const sr: any = await fetch(
+        `https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(query)}&limit=20&client_id=${cid}`,
         { headers: { 'User-Agent': WEB_USER_AGENT }, signal: AbortSignal.timeout(4000) }
       ).then((r) => r.json()).catch(() => null);
 
-      const candidates = (sr?.collection || []).filter((t: any) => {
-        if (!t?.duration || t.duration < 45000 || t.duration > 600000) return false;
-        const hasAudio = t.media?.transcodings?.some(
-          (x: any) =>
-            !x.snipped &&
-            (x.format?.mime_type?.includes('audio/mp4') || x.format?.mime_type?.includes('audio/mpeg'))
-        );
-        if (!hasAudio) return false;
+      const candidates = ((sr?.collection || []) as any[])
+        .filter((t) =>
+          t?.media?.transcodings?.some(
+            (x: any) => !x.snipped && (x.format?.mime_type?.includes('audio/mp4') || x.format?.mime_type?.includes('audio/mpeg'))
+          )
+        )
+        .map((t) => {
+          const sec = (t.duration || 0) / 1000;
+          // Anyone can upload "Song - Artist" here, and most of those are covers or altered
+          // copies: only the artist's own account counts (checked uploads come in as pinnedId)
+          const by = String(t.user?.username || '');
+          const own = [want.artist, ...want.artistNames].some((n) => sameArtist(by.replace(/\bofficial\b/gi, ' '), n));
+          const score = own ? scoreSource(want, { title: t.title, by, sec }) : -1;
+          return { t, score: score < 0 ? -1 : score + (t.user?.verified ? 30 : 0) + Math.min(20, Math.log10((t.playback_count || 1) + 1) * 3) };
+        })
+        .filter((c) => c.score >= 0)
+        .sort((a, b) => b.score - a.score);
 
-        const tLower = `${t.title || ''}`.toLowerCase();
-        const metaLower = `${t.title || ''} ${t.user?.username || ''} ${t.user?.permalink || ''} ${t.publisher_metadata?.artist || ''} ${t.tag_list || ''}`.toLowerCase();
-        if (forbidden.some((f) => tLower.includes(f))) return false;
-        if (!allowLive && (tLower.includes('live') || tLower.includes('unplugged') || tLower.includes('acoustic'))) return false;
-        if (job.matchWords.length > 0 && !job.matchWords.every((w) => tLower.includes(w))) return false;
-        if (allArtistChecks.length > 0 && !allArtistChecks.some((a) => metaLower.includes(a))) return false;
-
-        if (durationSec > 30) {
-          const diff = Math.abs(t.duration / 1000 - durationSec);
-          if (diff > 22) return false;
-        }
-        return true;
-      });
-
-      if (candidates.length === 0) continue;
-
-      candidates.sort((a: any, b: any) => {
-        const scoreSc = (x: any) => {
-          let s = 0;
-          const uLower = `${x.user?.username || ''}`.toLowerCase();
-          if (x.user?.verified) s += 80;
-          if (cleanArtistStr && uLower.includes(cleanArtistStr.toLowerCase())) s += 60;
-          if (x.publisher_metadata?.artist?.toLowerCase()?.includes(cleanArtistStr.toLowerCase())) s += 50;
-          if (durationSec > 30) {
-            // Lyrics are timed to one exact recording: a matching length beats
-            // popularity, otherwise every line drifts by the difference
-            const diff = Math.abs(x.duration / 1000 - durationSec);
-            if (diff <= 2.5) s += 110;
-            else if (diff <= 5) s += 45;
-            s -= diff * 6;
-          }
-          s += Math.min(30, Math.log10((x.playback_count || 1) + 1) * 4);
-          return s;
-        };
-        return scoreSc(b) - scoreSc(a);
-      });
-
-      // Iterate top candidates so DRM-encrypted tracks (enca/#EXT-X-KEY) fall through cleanly
-      for (const cand of candidates.slice(0, 5)) {
-        const cleanAudio = await fetchSoundCloudTrackBuffer(cand, cid);
+      // DRM-encrypted uploads give no audio: go on with the next one
+      for (const { t } of candidates.slice(0, 5)) {
+        const cleanAudio = await fetchSoundCloudTrackBuffer(t, cid);
         if (cleanAudio) return cleanAudio;
       }
     }
@@ -440,11 +390,9 @@ async function resolveViaArchiveOrg(
   durationSec: number = 0
 ): Promise<Omit<CachedFormat, 'expires'> | null> {
   try {
-    const cleanTitleStr = (title || rawQuery)
-      .replace(/\(.*?\)|\[.*?\]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-    const cleanArtistStr = artist.trim();
+    const want = wantedSong(artist, title, rawQuery, durationSec);
+    const cleanTitleStr = parseTitle(want.title).text;
+    const cleanArtistStr = mainArtist(artist);
     if (!cleanArtistStr || !cleanTitleStr) return null;
 
     const qLower = `${artist} ${title} ${rawQuery}`.toLowerCase();
@@ -454,7 +402,7 @@ async function resolveViaArchiveOrg(
       .toLowerCase()
       .replace(/[^\p{L}\p{N}\s]/gu, ' ')
       .split(/\s+/)
-      .filter((w) => w.length >= 2);
+      .filter(Boolean);
     if (titleWords.length === 0) return null;
 
     const artistWords = cleanArtistStr
@@ -488,7 +436,7 @@ async function resolveViaArchiveOrg(
         const creatorStr = Array.isArray(doc.creator) ? doc.creator.join(' ') : String(doc.creator || '');
         const s = `${doc.identifier} ${doc.title || ''} ${creatorStr}`.toLowerCase();
         if (badDocWords.some((w) => s.includes(w))) continue;
-        if (artistWords.length > 0 && !artistWords.some((w) => s.includes(w))) continue;
+        if (!artistWords.every((w) => s.includes(w))) continue;
         seenIds.add(doc.identifier);
         candidateDocs.push(doc);
       }
@@ -552,42 +500,15 @@ async function resolveViaArchiveOrg(
       for (const f of files) {
         const name = (f.name || '').toLowerCase();
         if (!name.endsWith('.mp3') && !name.endsWith('.m4a') && !name.endsWith('.ogg')) continue;
-        if (
-          name.includes('64kb') ||
-          name.includes('cover') ||
-          name.includes('demo') ||
-          name.includes('instrumental') ||
-          name.includes('karaoke') ||
-          name.includes('remix') ||
-          name.includes('mashup') ||
-          name.includes('fanmade') ||
-          name.includes('sample')
-        ) {
-          continue;
-        }
-        if (Number(f.size || 0) < minBytes) continue;
-        if (!titleWords.every((w) => name.includes(w))) continue;
+        if (name.includes('64kb') || name.includes('sample') || Number(f.size || 0) < minBytes) continue;
 
-        const fileSec = parseArchiveLengthSec(f.length);
-        if (fileSec > 0 && durationSec > 30 && Math.abs(fileSec - durationSec) > 32) {
-          continue;
-        }
-
-        const fMetaArtist = `${f.artist || ''} ${f.creator || ''} ${docCreator} ${name} ${ident}`.toLowerCase();
-        if (artistWords.length > 0 && !artistWords.some((w) => fMetaArtist.includes(w))) {
-          continue;
-        }
-
-        let sc = 0;
-        const fArtistStr = `${f.artist || ''} ${f.creator || ''}`.toLowerCase();
-        if (artistWords.length > 0 && artistWords.every((w) => fArtistStr.includes(w))) sc += 40;
-        if (docCreator && artistWords.every((w) => docCreator.includes(w))) sc += 30;
-        if (!allowLive && (name.includes('live') || name.includes('unplugged') || ident.toLowerCase().includes('live'))) {
-          sc -= 50;
-        }
-        if (fileSec > 0 && durationSec > 30) {
-          sc -= Math.abs(fileSec - durationSec);
-        }
+        const fileTitle = String(f.title || (f.name || '').split('/').pop().replace(/\.\w+$/, '').replace(/_/g, ' '));
+        const by = String(f.artist || f.creator || docCreator);
+        const sec = parseArchiveLengthSec(f.length);
+        if (durationSec > 30 && !sec) continue;
+        let sc = scoreSource(want, { title: fileTitle, by, sec });
+        if (sc < 0) continue;
+        if (!allowLive && /live|unplugged|concert/i.test(`${name} ${ident} ${doc.title || ''}`)) sc -= 50;
         validMatches.push({ ident, file: f, score: sc });
       }
     }
@@ -703,47 +624,9 @@ async function resolveViaBilibili(
     };
     if (cookie) biliHeaders['Cookie'] = cookie;
 
-    const cleanTitleStr = (title || rawQuery)
-      .replace(/\(.*?\)|\[.*?\]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-    const cleanArtistStr = artist.trim();
-    const { artistAliases, titleAliases } = getLocalizedAliases(cleanArtistStr, cleanTitleStr);
-
-    const titleWords = cleanTitleStr
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-      .split(/\s+/)
-      .filter((w) => w.length >= 2);
-
-    const searchJobs: Array<{ query: string; artistChecks: string[]; titleChecks: string[] }> = [];
-    if (artistAliases.length > 0 && titleAliases.length > 0) {
-      for (const ja of artistAliases) {
-        for (const jt of titleAliases) {
-          searchJobs.push({
-            query: `${ja} ${jt}`,
-            artistChecks: [ja.toLowerCase(), 'ユリイ', ...(cleanArtistStr ? [cleanArtistStr.toLowerCase()] : [])],
-            titleChecks: [jt.toLowerCase(), ...titleWords],
-          });
-        }
-      }
-    } else if (cleanArtistStr && cleanTitleStr) {
-      searchJobs.push({
-        query: `${cleanArtistStr} ${cleanTitleStr}`,
-        artistChecks: [cleanArtistStr.toLowerCase()],
-        titleChecks: titleWords,
-      });
-    }
-
-    const bad = [
-      'ニコカラ', 'on vocal', 'off vocal', 'カラオケ', 'karaoke', 'cover', '翻唱',
-      '歌ってみた', 'piano', 'ピアノ', 'instrumental', '伴奏', '鼓谱', '譜面', '钢琴',
-      'drum', 'bass', 'guitar', 'tab', 'midi', '反応', 'reaction', 'nightcore',
-      'sped up', 'slowed', 'mad', 'amv', '夢ノ結唱', 'cevio', 'synthesizer', 'utau',
-      'fanmade', 'fan made', '饭制', '自制', '二创', 'remix', '现场', '演唱会', 'concert',
-    ];
-    const qLower = rawQuery.toLowerCase();
-    const allowLive = qLower.includes('live') || qLower.includes('acoustic');
+    const want = wantedSong(artist, title, rawQuery, durationSec);
+    if (!artist.trim()) return null;
+    const searchJobs = searchQueries(want).map((query) => ({ query }));
 
     for (const job of searchJobs) {
       let rawItems: any[] = [];
@@ -774,37 +657,22 @@ async function resolveViaBilibili(
         diag?.push(`bili(${job.query}):wbi=${wbiCode},ssr=${rawItems.length}`);
       }
 
-      const candidates = rawItems.filter((item: any) => {
-        const tClean = String(item.title || '').replace(/<[^>]+>/g, '').toLowerCase();
-        const d = parseBiliDuration(item.duration);
-        if (d < 60 || d > 480) return false;
-        if (durationSec > 30 && Math.abs(d - durationSec) > 38) return false;
-        if (bad.some((b) => tClean.includes(b))) return false;
-        if (job.artistChecks.length > 0 && !job.artistChecks.some((a) => tClean.includes(a))) return false;
-        if (job.titleChecks.length > 0 && !job.titleChecks.some((w) => tClean.includes(w))) return false;
-        return true;
-      });
+      const scoreOf = (item: any) =>
+        scoreSource(want, {
+          title: String(item.title || '').replace(/<[^>]+>/g, ''),
+          by: String(item.author || ''),
+          sec: parseBiliDuration(item.duration),
+        });
+      const candidates = rawItems
+        .map((item: any) => ({ item, score: scoreOf(item) }))
+        .filter((c) => c.score >= 0)
+        .sort((a, b) => b.score - a.score)
+        .map((c) => c.item);
 
       if (candidates.length === 0) {
         diag?.push(`bili_cand0(${job.query},raw=${rawItems.length})`);
         continue;
       }
-
-      candidates.sort((a: any, b: any) => {
-        const scoreB = (it: any) => {
-          const t = String(it.title || '').replace(/<[^>]+>/g, '').toLowerCase();
-          let s = 0;
-          if (t.includes('官方') || t.includes('official')) s += 80;
-          if (t.includes('mv') || t.includes('music video')) s += 50;
-          if (t.includes('完整版') || t.includes('op')) s += 20;
-          if (!allowLive && t.includes('live')) s -= 60;
-          if (durationSec > 30) {
-            s -= Math.abs(parseBiliDuration(it.duration) - durationSec);
-          }
-          return s;
-        };
-        return scoreB(b) - scoreB(a);
-      });
 
       for (const top of candidates.slice(0, 3)) {
         try {
@@ -1147,15 +1015,24 @@ async function resolveViaEmbeddedInProcess(videoId: string): Promise<Omit<Cached
 }
 
 async function isStreamUrlPlayable(url: string, userAgent?: string, referer?: string): Promise<boolean> {
-  try {
-    const headers: Record<string, string> = { Range: 'bytes=0-1024' };
-    if (userAgent) headers['User-Agent'] = userAgent;
-    if (referer) headers['Referer'] = referer;
-    const check = await fetch(url, { headers, signal: AbortSignal.timeout(3500) });
-    return check.status === 200 || check.status === 206;
-  } catch {
-    return false;
-  }
+  // YouTube hands some clients addresses that stop with 403 after the first
+  // megabyte: the song would break off after a minute, so ask for its end too.
+  const size = /googlevideo\.com$/i.test(new URL(url).hostname) ? Number(new URL(url).searchParams.get('clen') || 0) : 0;
+  const ranges = size > 2 ? ['bytes=0-1', `bytes=${size - 2}-${size - 1}`] : ['bytes=0-1'];
+  const headers: Record<string, string> = {};
+  if (userAgent) headers['User-Agent'] = userAgent;
+  if (referer) headers['Referer'] = referer;
+  const answers = await Promise.all(
+    ranges.map((Range) =>
+      fetch(url, { headers: { ...headers, Range }, signal: AbortSignal.timeout(4000) })
+        .then(async (r) => {
+          await r.body?.cancel().catch(() => {});
+          return r.status === 200 || r.status === 206;
+        })
+        .catch(() => false)
+    )
+  );
+  return answers.every(Boolean);
 }
 
 async function resolveViaVisionOS(
@@ -1191,39 +1068,36 @@ async function resolveViaVisionOS(
   return null;
 }
 
+async function resolveYouTube(videoId: string, visionYtdl: Ytdl): Promise<Omit<CachedFormat, 'expires'> | null> {
+  // Run VisionOS / ANDROID / IOS / Embedded-VM concurrently so AWS IP blocks fail fast in <=3.5s
+  const [visionRes, androidRes, iosRes, embeddedRes] = await Promise.all([
+    resolveViaVisionOS(videoId, visionYtdl),
+    resolveViaAndroidInnerTube(videoId).then(async (r) => (r?.url && (await isStreamUrlPlayable(r.url, r.userAgent)) ? r : null)),
+    resolveViaIosInnerTube(videoId).then(async (r) => (r?.url && (await isStreamUrlPlayable(r.url, r.userAgent)) ? r : null)),
+    resolveViaEmbeddedInProcess(videoId).then(async (r) => (r?.url && (await isStreamUrlPlayable(r.url, r.userAgent)) ? r : null)),
+  ]);
+  return visionRes || androidRes || iosRes || embeddedRes;
+}
+
 async function resolveAudioFormat(
-  videoId: string,
+  videoIds: string[],
   visionYtdl: Ytdl,
   artist: string,
   title: string,
   rawQuery: string,
   durationSec: number,
   diag?: string[],
-  skipSoundCloud = false
+  skipSoundCloud = false,
+  scId = ''
 ): Promise<Omit<CachedFormat, 'expires'> | null> {
-  if (videoId) {
-    // Run VisionOS / ANDROID / IOS / Embedded-VM concurrently so AWS IP blocks fail fast in <=3.5s
-    const [visionRes, androidRes, iosRes, embeddedRes] = await Promise.all([
-      resolveViaVisionOS(videoId, visionYtdl),
-      resolveViaAndroidInnerTube(videoId).then(async (r) =>
-        r?.url && (await isStreamUrlPlayable(r.url, r.userAgent)) ? r : null
-      ),
-      resolveViaIosInnerTube(videoId).then(async (r) =>
-        r?.url && (await isStreamUrlPlayable(r.url, r.userAgent)) ? r : null
-      ),
-      resolveViaEmbeddedInProcess(videoId).then(async (r) =>
-        r?.url && (await isStreamUrlPlayable(r.url, r.userAgent)) ? r : null
-      ),
-    ]);
-    if (visionRes) return visionRes;
-    if (androidRes) return androidRes;
-    if (iosRes) return iosRes;
-    if (embeddedRes) return embeddedRes;
+  for (const videoId of videoIds.slice(0, 2)) {
+    const found = await resolveYouTube(videoId, visionYtdl);
+    if (found) return found;
     diag?.push('yt=blocked');
   }
 
   // Tier 4: SoundCloud Strict Artist+Title Non-DRM HLS/Progressive Fallback
-  const scResult = skipSoundCloud ? null : await resolveViaSoundCloud(artist, title, rawQuery, durationSec);
+  const scResult = skipSoundCloud ? null : await resolveViaSoundCloud(artist, title, rawQuery, durationSec, scId);
   if (scResult) {
     // If SoundCloud fMP4 exceeds single-response 4MB cap, check if Archive.org has a direct single-hop MP3 first
     if (scResult.buffer && scResult.buffer.length > DEFAULT_MAX_CHUNK_BYTES) {
@@ -1239,226 +1113,41 @@ async function resolveAudioFormat(
   if (archiveResult) return archiveResult;
   diag?.push('ia=0');
 
+  // The app can still play the right YouTube video in its embedded player: that beats a re-upload
+  if (videoIds.length > 0) return null;
+
   // Tier 6: Bilibili Official MV MP4 Fallback (J-Pop / Asian / Anime tracks)
   return await resolveViaBilibili(artist, title, rawQuery, durationSec, diag);
 }
 
 
 // ---------------------------------------------------------------------------
-// YouTube search: pick the most likely studio recording for artist + title
+// YouTube search: only results that are this very song (see scoreSource)
 // ---------------------------------------------------------------------------
 async function searchYouTubeCandidates(
   y: Ytdl,
-  artistParam: string,
-  titleParam: string,
+  artist: string,
+  title: string,
   rawQuery: string,
-  durationParam: number
-): Promise<{ videoId: string; candidateVideoIds: string[] }> {
-  let videoId = '';
-  let candidateVideoIds: string[] = [];
-  {
-    {
-        const stopWords = new Set([
-          'feat', 'ft', 'the', 'and', 'for', 'with', 'official',
-          'audio', 'video', 'lyric', 'lyrics', 'remaster', 'remastered', 'version',
-        ]);
-        const normalizeTokens = (str: string): string[] =>
-          (str || '')
-            .toLowerCase()
-            .replace(/\(.*?\)|\[.*?\]/g, ' ')
-            .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-            .split(/\s+/)
-            .filter((w) => w.length >= 2 && !stopWords.has(w));
-
-        const cleanTitleStr = (titleParam || rawQuery)
-          .replace(/\(.*?\)|\[.*?\]/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim();
-        const cleanArtistStr = artistParam.trim();
-        const baseSearch = cleanArtistStr ? `${cleanArtistStr} ${cleanTitleStr}`.trim() : rawQuery;
-
-        // Search multiple studio-oriented queries to bypass YouTube's karaoke/DJ/reaction clutter
-        const queriesToTry = [
-          `${baseSearch} official audio`,
-          `${baseSearch} topic`,
-          baseSearch,
-        ];
-
-        const seenIds = new Set<string>();
-        const searchResults: any[] = [];
-        const titleTokens = normalizeTokens(titleParam || rawQuery);
-        const artistTokens = normalizeTokens(cleanArtistStr);
-
-        for (const target of queriesToTry) {
-          try {
-            const resBatch = await y.search(target);
-            for (const item of resBatch || []) {
-              if (item?.id && !seenIds.has(item.id)) {
-                seenIds.add(item.id);
-                searchResults.push(item);
-              }
-            }
-
-            // Early exit ONLY if we already have an exact Topic/Artist match close to expected duration
-            const hasStrongStudioHit = searchResults.some((item: any) => {
-              const tLower = (item.title || '').toLowerCase();
-              const aLower = (item.author?.name || '').toLowerCase();
-              const sec = item.lengthSeconds || 0;
-              if (sec < 45 || sec > 600) return false;
-              if (tLower.includes('karaoke') || tLower.includes('tv size') || tLower.includes('remix') || tLower.includes('cover')) {
-                return false;
-              }
-              const allTitleMatched = titleTokens.length > 0 && titleTokens.every((w) => tLower.includes(w));
-              const artistMatched = artistTokens.length === 0 || artistTokens.some((w) => aLower.includes(w));
-              const durationClose = !durationParam || Math.abs(sec - durationParam) <= 15;
-              return allTitleMatched && artistMatched && durationClose && (aLower.includes('topic') || artistTokens.some((w) => aLower.includes(w)));
-            });
-
-            if (hasStrongStudioHit) break;
-          } catch {
-            // Continue next search query variant
-          }
-        }
-
-        const qLower = rawQuery.toLowerCase();
-        const allowLive =
-          qLower.includes('live') || qLower.includes('acoustic') || qLower.includes('unplugged');
-
-        const forbiddenKeywords = [
-          'karaoke',
-          'instrumental',
-          'backing track',
-          'minus one',
-          'off vocal',
-          'tanpa vokal',
-          'no vocal',
-          'cover',
-          'remix',
-          'slowed',
-          'reverb',
-          'sped up',
-          'speed up',
-          'nightcore',
-          'parody',
-          'reaction',
-          'fingerstyle',
-          'bass tab',
-          'tutorial',
-          'how to play',
-          'best of',
-          'full album',
-          'playlist',
-          'compilation',
-          'medley',
-          'mashup',
-          'tv size',
-          'short ver',
-          'osu!',
-          'amv',
-          'qnf',
-          'dj ',
-          'dj-',
-          'teaser',
-          'ringtone',
-          'fanmade',
-          'fan made',
-          'fan-made',
-          'tribute',
-        ];
-
-        const isForbidden = (title: string, authorName?: string) => {
-          const lower = `${title || ''} ${authorName || ''}`.toLowerCase();
-          return forbiddenKeywords.some((word) => lower.includes(word));
-        };
-
-        let validMatches = searchResults.filter((item: any) => {
-          const sec = item.lengthSeconds || 0;
-          return sec >= 45 && sec <= 660 && !isForbidden(item.title, item.author?.name);
-        });
-
-        if (validMatches.length === 0) {
-          validMatches = searchResults.filter((item: any) => {
-            const lower = `${item.title || ''} ${item.author?.name || ''}`.toLowerCase();
-            return (
-              !lower.includes('karaoke') &&
-              !lower.includes('instrumental') &&
-              !lower.includes('minus one') &&
-              !lower.includes('off vocal')
-            );
-          });
-        }
-
-        const scoreCandidate = (item: any) => {
-          let score = 0;
-          const t = (item.title || '').toLowerCase();
-          const a = (item.author?.name || '').toLowerCase();
-          const sec = item.lengthSeconds || 0;
-
-          // 1. Strict Title Token Match (Prevents returning a completely different song by the same artist)
-          if (titleTokens.length > 0) {
-            const matchedCount = titleTokens.filter((w) => t.includes(w)).length;
-            const ratio = matchedCount / titleTokens.length;
-            if (matchedCount === 0) score -= 500;
-            else if (ratio === 1) score += 320;
-            else score += Math.round(ratio * 180) - 90;
-          }
-          if (cleanTitleStr.length >= 2 && t.includes(cleanTitleStr.toLowerCase())) {
-            score += 120;
-          }
-
-          // Penalize multi-song titles / mashup pipes
-          if ((t.includes('||') || t.split(' - ').length >= 3) && !cleanTitleStr.includes('-')) {
-            score -= 180;
-          }
-
-          // 2. Artist match on channel/title
-          if (artistTokens.length > 0) {
-            if (artistTokens.some((w) => a.includes(w))) score += 120;
-            if (artistTokens.some((w) => t.includes(w))) score += 60;
-          } else {
-            const qWords = normalizeTokens(rawQuery);
-            if (qWords.some((w) => a.includes(w))) score += 70;
-          }
-
-          // 3. Official Studio / Topic Priority
-          if (a.includes('- topic') || a.endsWith('topic')) score += 150;
-          if (t.includes('official audio')) score += 75;
-          if (t.includes('official track') || t.includes('(audio)')) score += 55;
-          if (t.includes('official lyric') || t.includes('lyric video') || t.includes('lirik')) score += 45;
-          if (t.includes('official music video') || t.includes('official video')) score += 25;
-
-          // 4. Live/Concert/Mix penalties unless requested
-          if (!allowLive) {
-            if (t.includes('live') || t.includes('concert') || t.includes('blank canvas') || t.includes('awards')) {
-              score -= 180;
-            }
-            if (t.includes('acoustic')) score -= 80;
-          }
-          if (t.includes('mix') && !qLower.includes('mix')) score -= 40;
-
-          // 5. Duration closeness bonus for 1:1 lyric timing match
-          if (durationParam > 30 && sec > 0) {
-            const diff = Math.abs(sec - durationParam);
-            if (diff <= 8) score += 110;
-            else if (diff <= 20) score += 55;
-            else if (diff > 60) score -= 100;
-          }
-
-          return score;
-        };
-
-        const sortedMatches = [...validMatches].sort(
-          (a: any, b: any) => scoreCandidate(b) - scoreCandidate(a)
-        );
-        const match = sortedMatches[0] || validMatches[0] || searchResults[0];
-        videoId = match?.id || '';
-        candidateVideoIds = [...sortedMatches, ...validMatches, ...searchResults]
-          .map((m: any) => m?.id)
-          .filter((vid: any, idx: number, arr: any[]) => typeof vid === 'string' && vid && arr.indexOf(vid) === idx)
-          .slice(0, 3);
+  durationSec: number
+): Promise<string[]> {
+  const want = wantedSong(artist, title, rawQuery, durationSec);
+  const found = new Map<string, number>();
+  const [first, ...others] = searchQueries(want);
+  for (const query of [`${first} topic`, `${first} official audio`, first, ...others]) {
+    try {
+      for (const item of (await y.search(query)) as any[]) {
+        if (!item?.id || found.has(item.id)) continue;
+        const score = scoreSource(want, { title: item.title, by: item.author?.name, sec: item.lengthSeconds });
+        if (score >= 0) found.set(item.id, score);
+      }
+    } catch {
+      // Go on with the next search text
     }
+    // The artist's own upload with the right length: no need to search on
+    if (Math.max(0, ...found.values()) >= 230) break;
   }
-  return { videoId, candidateVideoIds };
+  return [...found.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id).slice(0, 3);
 }
 
 // ---------------------------------------------------------------------------
@@ -1482,6 +1171,8 @@ interface StreamToken {
   a?: string; // artist (for re-resolve on upstream 403)
   t?: string; // title
   d?: number; // duration sec
+  y?: string; // verified YouTube id of the song
+  s?: string; // verified SoundCloud id of the song
 }
 
 const TOKEN_SECRET = process.env.STREAM_TOKEN_SECRET || 'kasatune-stream-token-v1';
@@ -1531,12 +1222,7 @@ function decodeStreamToken(raw: string): StreamToken | null {
   }
 }
 
-function tokenFromFormat(
-  format: CachedFormat,
-  artist: string,
-  title: string,
-  durationSec: number
-): string | null {
+function tokenFromFormat(format: CachedFormat, { artist, title, durationSec, id, sc }: ResolveParams): string | null {
   if (format.scRef) {
     return encodeStreamToken({
       sc: format.scRef.tr,
@@ -1549,6 +1235,8 @@ function tokenFromFormat(
       a: artist || undefined,
       t: title || undefined,
       d: durationSec || undefined,
+      y: id || undefined,
+      s: sc || undefined,
     });
   }
   if (!format.url || !isAllowedUpstream(format.url)) return null;
@@ -1564,6 +1252,8 @@ function tokenFromFormat(
     a: artist || undefined,
     t: title || undefined,
     d: durationSec || undefined,
+    y: id || undefined,
+    s: sc || undefined,
   });
 }
 
@@ -1571,7 +1261,8 @@ function tokenFromFormat(
 // Resolution (search + format lookup) with per-instance caches
 // ---------------------------------------------------------------------------
 interface ResolveParams {
-  id: string;
+  id: string; // verified YouTube id
+  sc: string; // verified SoundCloud id
   artist: string;
   title: string;
   rawQuery: string;
@@ -1591,9 +1282,7 @@ const PREFER_SOUNDCLOUD = process.env.STREAM_PREFER_SOUNDCLOUD
   : Boolean(process.env.VERCEL);
 
 function makeCacheKey(p: ResolveParams): string {
-  return p.id
-    ? `v5:id:${p.id}`
-    : `v5:q:${p.rawQuery.toLowerCase()}|${p.artist.toLowerCase()}|${p.title.toLowerCase()}|${Math.round(p.durationSec || 0)}`;
+  return `v6:${p.id}|${p.sc}|${p.artist.toLowerCase()}|${p.title.toLowerCase()}|${Math.round(p.durationSec || 0)}|${p.artist || p.title ? '' : p.rawQuery.toLowerCase()}`;
 }
 
 async function resolveTrack(p: ResolveParams, cacheKey: string): Promise<ResolveOutcome> {
@@ -1622,40 +1311,30 @@ async function resolveTrack(p: ResolveParams, cacheKey: string): Promise<Resolve
     // Datacenter IPs (Vercel) are blocked by YouTube: try SoundCloud first and
     // skip the YouTube search + resolvers that would only time out.
     let triedSoundCloud = false;
-    if (PREFER_SOUNDCLOUD && !p.id && (p.artist || p.title)) {
+    if (PREFER_SOUNDCLOUD && (p.artist || p.title) && (p.sc || !p.id)) {
       triedSoundCloud = true;
-      const sc = await resolveViaSoundCloud(p.artist, p.title, p.rawQuery, p.durationSec).catch(() => null);
+      const sc = await resolveViaSoundCloud(p.artist, p.title, p.rawQuery, p.durationSec, p.sc).catch(() => null);
       if (sc) return remember(sc);
     }
 
     // VisionOS-only Ytdl for search & metadata (never triggers worker.js crash on Vercel)
     const y = new Ytdl({ clients: [Client.VisionOS] });
-    let videoId = p.id;
-    let candidateVideoIds: string[] = p.id ? [p.id] : [];
-
-    if (!videoId) {
-      const found = await searchYouTubeCandidates(y, p.artist, p.title, p.rawQuery, p.durationSec);
-      videoId = found.videoId;
-      candidateVideoIds = found.candidateVideoIds;
-    }
-
     const diag: string[] = [];
-    const resolved = await resolveAudioFormat(
-      videoId || '',
-      y,
-      p.artist,
-      p.title,
-      p.rawQuery,
-      p.durationSec,
-      diag,
-      triedSoundCloud
-    );
+    // A verified upload needs no search, unless it is gone
+    const verified = p.id ? (await resolveYouTube(p.id, y)) || (PREFER_SOUNDCLOUD ? null : await resolveYouTube(p.id, y)) : null;
+    if (verified) return remember(verified);
+    if (p.id) diag.push('yt=blocked');
+    // Where YouTube blocks the server, the app plays the verified video in its own player.
+    // Searching elsewhere could only find a copy nobody checked.
+    const found = p.id && PREFER_SOUNDCLOUD ? [] : await searchYouTubeCandidates(y, p.artist, p.title, p.rawQuery, p.durationSec);
+    const videoIds = p.id ? [p.id, ...found.filter((v) => v !== p.id)] : found;
+    const resolved = p.id ? null : await resolveAudioFormat(videoIds, y, p.artist, p.title, p.rawQuery, p.durationSec, diag, triedSoundCloud, p.sc);
 
     if (!resolved || (!resolved.url && !resolved.buffer)) {
       const body = JSON.stringify({
-        error: 'No audio stream format found for ' + (videoId || p.rawQuery),
-        videoId: videoId || candidateVideoIds[0] || null,
-        videoIds: candidateVideoIds,
+        error: 'No matching audio found for ' + p.rawQuery,
+        videoId: videoIds[0] || null,
+        videoIds,
         trace: diag,
       });
       if (notFoundCache.size >= 50) {
@@ -1836,7 +1515,8 @@ export default async function handler(req: any, res: any) {
     const artist = String(tokenFallback?.a || param('artist'));
     const title = String(tokenFallback?.t || param('title'));
     const durationSec = Number(tokenFallback?.d || param('duration') || 0);
-    const id = String(param('id'));
+    const id = String(tokenFallback?.y || param('yt') || param('id')).replace(/[^\w-]/g, '').slice(0, 11);
+    const sc = String(tokenFallback?.s || param('sc')).replace(/\D/g, '');
     const rawQuery = String(param('q') || `${artist} ${title}`).trim();
 
     if (!rawQuery && !id) {
@@ -1844,7 +1524,7 @@ export default async function handler(req: any, res: any) {
       return;
     }
 
-    const params: ResolveParams = { id, artist, title, rawQuery, durationSec };
+    const params: ResolveParams = { id, sc, artist, title, rawQuery, durationSec };
     const cacheKey = makeCacheKey(params);
     if (tokenFallback) urlCache.delete(cacheKey);
 
@@ -1864,8 +1544,8 @@ export default async function handler(req: any, res: any) {
         sendJson(res, 200, { ok: true, src: fmt.url, direct: true, mimeType: fmt.mimeType }, 'public, max-age=900, s-maxage=3600, stale-while-revalidate=600');
         return;
       }
-      const token = fmt.buffer && !fmt.scRef ? null : tokenFromFormat(fmt, artist, title, durationSec);
-      const legacy = `/api/stream?${new URLSearchParams({ q: rawQuery, artist, title, ...(durationSec ? { duration: String(durationSec) } : {}) }).toString()}`;
+      const token = fmt.buffer && !fmt.scRef ? null : tokenFromFormat(fmt, params);
+      const legacy = `/api/stream?${new URLSearchParams({ q: rawQuery, artist, title, ...(durationSec ? { duration: String(durationSec) } : {}), ...(id ? { yt: id } : {}), ...(sc ? { sc } : {}) }).toString()}`;
       sendJson(
         res,
         200,

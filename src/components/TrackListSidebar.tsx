@@ -23,6 +23,28 @@ import type { BackendRadioheadTrack } from '../api/backend';
 import type { AlbumFilterType } from './DiscordServerRail';
 import type { FriendPlaybackState, FriendLiveInfo } from '../hooks/useFriendSpotify';
 import { FriendSpotifyCard } from './FriendSpotifyCard';
+import { sameArtist } from '../utils/songIdentity';
+
+/** Whose songs a built-in section shows. Credits are compared by full name. */
+export const SECTION_ARTISTS: Record<string, string> = {
+  friend: 'Liella!, OxT, Yorushika, Kanaria, YOASOBI, Eve, Roselia, IKIZULIVE!, Tsukuyomi',
+  sheilaon7: 'Sheila On 7',
+  radiohead: 'Radiohead',
+  jkt48: 'JKT48',
+  leserafim: 'LE SSERAFIM',
+  twice: 'TWICE',
+  aespa: 'aespa',
+  h2h: 'Hearts2Hearts',
+  RUNW: 'Lady Gaga, Doechii',
+  riskiinrahim: 'Riski Inrahim',
+  vander: 'vander!',
+  vender: 'vander!',
+  richbrian: 'Rich Brian',
+  playboicarti: 'Playboi Carti',
+  drake: 'Drake',
+  brunomars: 'Bruno Mars',
+  akumanoko: 'Ai Higuchi',
+};
 
 export const matchesAlbumFilter = (
   track: BackendRadioheadTrack,
@@ -33,55 +55,10 @@ export const matchesAlbumFilter = (
     return likedTrackIds ? likedTrackIds.includes(track.id) : false;
   }
 
-  const isFriendTrack =
-    track.artist.toLowerCase().includes('liella') ||
-    track.album.toLowerCase().includes('shine') ||
-    track.album.toLowerCase().includes('mirai') ||
-    track.album.toLowerCase().includes('overlord') ||
-    track.album.toLowerCase().includes('hideri') ||
-    track.album.toLowerCase().includes('book') ||
-    track.album.toLowerCase().includes('負け犬') ||
-    track.artist.toLowerCase() === 'oxt' ||
-    track.artist.toLowerCase() === 'yorushika' ||
-    track.artist.toLowerCase().includes('kanaria') ||
-    track.artist.toLowerCase() === 'yoasobi' ||
-    track.artist.toLowerCase() === 'eve' ||
-    track.artist.toLowerCase().includes('roselia') ||
-    track.artist.toLowerCase().includes('ikizulive') ||
-    track.artist.toLowerCase().includes('いきづらい部') ||
-    track.title.toLowerCase().includes('what is my life') ||
-    track.title.toLowerCase().includes('proud of oneself');
-
-  if (activeAlbum === 'friend') return isFriendTrack;
   if (activeAlbum === 'all') return true;
   if (activeAlbum.startsWith('online-')) return false; // Managed exclusively via onlineAlbumTracks
-  if (activeAlbum === 'sheilaon7') return track.category === 'sheilaon7' || track.artist.toLowerCase().includes('sheila');
-  if (activeAlbum === 'radiohead') return track.artist.toLowerCase() === 'radiohead';
-  if (activeAlbum === 'jkt48') return track.artist.toLowerCase().includes('jkt48');
-  if (activeAlbum === 'leserafim') return track.artist.toLowerCase().includes('serafim');
-  if (activeAlbum === 'twice') return track.artist.toLowerCase().includes('twice');
-  if (activeAlbum === 'aespa') return track.artist.toLowerCase().includes('aespa');
-  if (activeAlbum === 'h2h') return track.artist.toLowerCase().includes('heart') || track.artist.toLowerCase().includes('h2h');
-  if (activeAlbum === 'RUNW') return track.title.toLowerCase().includes('runway') || track.album.toLowerCase().includes('runway');
-  if (activeAlbum === 'riskiinrahim') return track.category === 'riskiinrahim' || track.artist.toLowerCase().includes('inrahim') || track.album.toLowerCase().includes('kematian');
-  if (activeAlbum === 'vander' || activeAlbum === 'vender') {
-    return (
-      track.category === 'vander' ||
-      track.category === 'vender' ||
-      track.artist.toLowerCase().includes('vander') ||
-      track.artist.toLowerCase().includes('vender') ||
-      track.title.toLowerCase().includes('vander') ||
-      track.title.toLowerCase().includes('vender') ||
-      track.album.toLowerCase().includes('vander') ||
-      track.album.toLowerCase().includes('vender') ||
-      track.album.toLowerCase().includes('vandereism')
-    );
-  }
-  if (activeAlbum === 'richbrian') return track.category === 'richbrian' || track.artist.toLowerCase().includes('brian');
-  if (activeAlbum === 'playboicarti') return track.category === 'playboicarti' || track.artist.toLowerCase().includes('carti');
-  if (activeAlbum === 'drake') return track.category === 'drake' || track.artist.toLowerCase().includes('drake');
-  if (activeAlbum === 'brunomars') return track.category === 'brunomars' || track.artist.toLowerCase().includes('bruno mars');
-  if (activeAlbum === 'akumanoko') return track.category === 'akumanoko' || track.artist.toLowerCase().includes('higuchi') || track.title.toLowerCase().includes('akuma no ko') || track.title.includes('悪魔の子');
+  const artist = SECTION_ARTISTS[activeAlbum];
+  if (artist) return sameArtist(track.artist, artist);
 
   return track.album.toLowerCase() === activeAlbum.toLowerCase();
 };

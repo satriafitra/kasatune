@@ -11,35 +11,13 @@ import { GO_BACKEND_URL } from '../api/backend';
 import { buildStreamUrl } from '../api/liveSearch';
 import { LIBRARY_TRACKS } from '../data/library';
 import { friendClock } from '../utils/clock';
+import { sameSong } from '../utils/songIdentity';
 import { DEMO } from '../demo/demoMode';
 import { DEMO_FRIENDS, DEMO_FRIEND_TRACK } from '../demo/demoData';
 
 
-function findLocalTrackMatch(songTitle: string, songArtist: string, trackId?: string) {
-  const clean = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-  const cTitle = clean(songTitle || '');
-  const cArtist = clean(songArtist || '');
-
-  return LIBRARY_TRACKS.find((t) => {
-    if (trackId && t.id === trackId) return true;
-    const tTitle = clean(t.title || '');
-    const tArtist = clean(t.artist || '');
-
-    // Exact title match:
-    if (tTitle.length > 1 && tTitle === cTitle) {
-      if (!cArtist || !tArtist || tArtist.includes(cArtist) || cArtist.includes(tArtist)) {
-        return true;
-      }
-    }
-
-    // Both artist and title match:
-    const artistMatch = tArtist && cArtist && (tArtist.includes(cArtist) || cArtist.includes(tArtist));
-    if (artistMatch && tTitle.length > 1 && cTitle.length > 1) {
-      if (tTitle.includes(cTitle) || cTitle.includes(tTitle)) return true;
-    }
-
-    return false;
-  });
+function findLocalTrackMatch(title: string, artist: string, trackId?: string) {
+  return LIBRARY_TRACKS.find((t) => (trackId && t.id === trackId) || sameSong(t, { title: title || '', artist: artist || '' }));
 }
 
 // Optional Go backend (Spotify friend hub). Discord presence via Lanyard works without it.

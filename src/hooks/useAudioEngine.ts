@@ -119,6 +119,8 @@ export function useAudioEngine(options?: UseAudioEngineOptions): AudioEngine {
   const ytContainerRef = useRef<HTMLDivElement | null>(null);
   const ytQueueRef = useRef<string[]>([]);
   const ytIdxRef = useRef(0);
+  // What the YouTube player should have loaded; it can become ready after the song changed
+  const ytWantRef = useRef<{ videoId: string; start: number; play: boolean } | null>(null);
 
   const onEndedRef = useRef(options?.onEnded);
   onEndedRef.current = options?.onEnded;
@@ -176,6 +178,7 @@ export function useAudioEngine(options?: UseAudioEngineOptions): AudioEngine {
 
       const first = videoIds[0];
       const start = Math.floor(seekSec);
+      ytWantRef.current = { videoId: first, start, play: shouldPlay };
       if (ytPlayerRef.current?.loadVideoById) {
         try {
           ytPlayerRef.current.setVolume(Math.round(volumeRef.current * 100));
@@ -185,12 +188,14 @@ export function useAudioEngine(options?: UseAudioEngineOptions): AudioEngine {
         } catch {}
       }
 
+      if (ytPlayerRef.current) return; // still starting up: onReady loads the wanted video
+
       ytPlayerRef.current = new YT.Player(ytContainerRef.current.firstElementChild as HTMLElement, {
         height: '2',
         width: '2',
         videoId: first,
         playerVars: {
-          autoplay: shouldPlay ? 1 : 0,
+          autoplay: 0, // started in onReady, only if this is still the current song
           controls: 0,
           disablekb: 1,
           fs: 0,
@@ -201,18 +206,24 @@ export function useAudioEngine(options?: UseAudioEngineOptions): AudioEngine {
         },
         events: {
           onReady: (ev: any) => {
-            if (loadTokenRef.current !== token || !isYtRef.current) return;
+            const want = ytWantRef.current;
+            if (!isYtRef.current || !want) return;
             try {
               ev.target.unMute?.();
               ev.target.setVolume?.(Math.round(volumeRef.current * 100));
-              if (seekSec > 0) ev.target.seekTo?.(seekSec, true);
-              if (shouldPlay) ev.target.playVideo?.();
+              const target = { videoId: want.videoId, startSeconds: want.start };
+              if (desiredPlayRef.current) ev.target.loadVideoById(target);
+              else ev.target.cueVideoById(target);
             } catch {}
           },
           onStateChange: (ev: any) => {
-            if (!isYtRef.current) return;
             const S = (window as any).YT?.PlayerState;
             if (!S) return;
+            if (!isYtRef.current) {
+              // Another song took over: this one must not play underneath it
+              if (ev.data === S.PLAYING || ev.data === S.BUFFERING) ev.target.stopVideo?.();
+              return;
+            }
             if (ev.data === S.PLAYING) {
               setIsPlaying(true);
               setIsBuffering(false);
@@ -250,6 +261,7 @@ export function useAudioEngine(options?: UseAudioEngineOptions): AudioEngine {
   const stopYt = useCallback(() => {
     if (!isYtRef.current) return;
     isYtRef.current = false;
+    ytWantRef.current = null;
     try {
       ytPlayerRef.current?.stopVideo?.();
     } catch {}

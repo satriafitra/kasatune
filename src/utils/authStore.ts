@@ -46,6 +46,7 @@ const EVICTABLE_CACHE_KEYS = [
   'kasatune_online_tracks_cache_v3',
   'kasatune_lyrics_cache_v1',
   'kasatune_lyrics_cache_v2',
+  'kasatune_lyrics_cache_v3',
   'kasatune_yt_fallback_cache_v1',
 ];
 

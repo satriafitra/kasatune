@@ -44,20 +44,23 @@ import { TrackActionsContext, type TrackActions } from './components/TrackMenu';
 import { PlaylistsHub, PlaylistCover, FavoritesCover, isCustomFavoritesCover } from './components/PlaylistsHub';
 import { EditPlaylistModal } from './components/EditPlaylistModal';
 import type { BackendRadioheadTrack } from './api/backend';
+import { hasNamesake, mainArtist, sameArtist, squash } from './utils/songIdentity';
 import {
   searchLiveMusic,
   fetchAlbumTracks,
   fetchArtistTracks,
+  fetchArtistIdOf,
   buildStreamUrl,
   searchLiveArtists,
   isValidImageUrl,
+  indexOfTrack,
   isSameTrack,
   fetchHomeDiscovery,
   peekHomeDiscovery,
   type LiveAlbumItem,
   type LiveHomeDiscovery,
 } from './api/liveSearch';
-import { refreshTrack } from './data/library';
+import { LIBRARY_TRACKS, refreshTrack } from './data/library';
 import { audioClock, displayClock, friendClock } from './utils/clock';
 import { sizedImage } from './utils/format';
 import { lazyPage } from './utils/lazyPage';
@@ -370,7 +373,7 @@ const AuthenticatedApp: React.FC<{
       }
       try {
         const artists = await searchLiveArtists(srv.artist || srv.name);
-        const match = artists.find((a) => isValidImageUrl(a.imageUrl));
+        const match = artists.find((a) => isValidImageUrl(a.imageUrl) && sameArtist(a.name, srv.artist || srv.name));
         if (match?.imageUrl) {
           repairServerImage(srv.id, match.imageUrl);
           return;
@@ -745,23 +748,7 @@ const AuthenticatedApp: React.FC<{
 
   // Safe Track Matcher: Prioritizes full studio recordings from library, preventing accidental cross-artist matches
   const resolveTargetTrack = useCallback((friendTrack: FriendTrack, tracksList: BackendRadioheadTrack[]): BackendRadioheadTrack => {
-    const cleanA = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-    const fTitle = cleanA(friendTrack.title);
-    const fArtist = cleanA(friendTrack.artist);
-
-    const matched = tracksList.find((t) => {
-      if (friendTrack.id && t.id === friendTrack.id) return true;
-      const tTitle = cleanA(t.title);
-      const tArtist = cleanA(t.artist);
-      if (tTitle.length > 1 && tTitle === fTitle) {
-        if (!fArtist || !tArtist || tArtist.includes(fArtist) || fArtist.includes(tArtist)) return true;
-      }
-      const artistMatch = tArtist && fArtist && (tArtist.includes(fArtist) || fArtist.includes(tArtist));
-      if (artistMatch && tTitle.length > 1 && fTitle.length > 1) {
-        if (tTitle.includes(fTitle) || fTitle.includes(tTitle)) return true;
-      }
-      return false;
-    });
+    const matched = tracksList.find((t) => isSameTrack(t, friendTrack));
 
     // Another version of the song would drift away from the friend's position
     const isSameLength =
@@ -929,11 +916,7 @@ const AuthenticatedApp: React.FC<{
     setIsLoadingOnlineAlbum(true);
     (async () => {
       try {
-        let songs = entity?.collectionId ? await fetchAlbumTracks(entity.collectionId) : await fetchArtistTracks(artist);
-        const primaryArtist = artist.split(/\s*(?:,|&|\bfeat\.?|\bft\.?|\sx\s)\s*/i)[0]?.trim();
-        if (songs.length === 0 && !entity?.collectionId && primaryArtist && primaryArtist.toLowerCase() !== artist.toLowerCase()) {
-          songs = await fetchArtistTracks(primaryArtist);
-        }
+        const songs = entity?.collectionId ? await fetchAlbumTracks(entity.collectionId) : await fetchArtistTracks(artist, /^online-artist-dz-(\d+)$/.exec(activeAlbum)?.[1]);
         if (!isSubscribed) return;
         setIsLoadingOnlineAlbum(false);
         updateOnlineAlbumTracks(activeAlbum, songs);
@@ -1006,13 +989,29 @@ const AuthenticatedApp: React.FC<{
       const cleanName = (rawArtistName || '').trim();
       if (!cleanName) return;
 
-      const normalized = cleanName.toLowerCase();
-      const matchedPinned = pinnedServers.find(
-        (s) => s.artist.trim().toLowerCase() === normalized || s.name.trim().toLowerCase() === normalized
-      );
-      const matchedCatalog = CATALOG_ALBUMS.find(
-        (c) => c.artist.trim().toLowerCase() === normalized || c.name.trim().toLowerCase() === normalized
-      );
+      // Another artist with the same name as one of ours: the song tells who is meant
+      const song = fallbackTrack && refreshTrack(fallbackTrack);
+      if (!DEMO && song && hasNamesake(cleanName) && !LIBRARY_TRACKS.some((t) => t.previewUrl === song.previewUrl)) {
+        const name = mainArtist(cleanName);
+        fetchArtistIdOf(name, song.title)
+          .catch(() => null)
+          .then((id) => {
+            if (!id) return handleOpenArtistPage(name);
+            const page = `online-artist-dz-${id}`;
+            handleSelectAlbum(page, { id: page, name, artist: name, albumTitle: '', imageUrl: song.coverUrl, type: 'artist' });
+            setMobileView('player');
+            setIsLyricsExpanded(false);
+            leaveSettingsRef.current();
+          });
+        return;
+      }
+
+      // Songs can credit several artists: a known page for the whole line wins, then the main artist's
+      const findPage = (list: PinnedServerItem[], name: string) =>
+        list.find((s) => s.type !== 'album' && (squash(s.artist) === squash(name) || squash(s.name) === squash(name)));
+      const matchedPinned = findPage(pinnedServers, cleanName);
+      const matchedCatalog =
+        findPage(CATALOG_ALBUMS, cleanName) || CATALOG_ALBUMS.find((c) => c.type !== 'album' && sameArtist(c.artist, mainArtist(cleanName)));
       const demoArtist = DEMO ? demoArtistByName(cleanName) : null;
 
       const targetAlbumId =
@@ -1043,7 +1042,7 @@ const AuthenticatedApp: React.FC<{
         safeLocalSet(kActiveEntity, JSON.stringify(resolvedEntity));
       } catch {}
     },
-    [pinnedServers, kActiveAlbum, kActiveEntity]
+    [pinnedServers, kActiveAlbum, kActiveEntity, handleSelectAlbum]
   );
 
   // Synchronous Track Change Handler: Guarantees audio & lyrics stay 100% in sync, AUTOPLAYS, and opens Now Playing drawer
@@ -1137,7 +1136,7 @@ const AuthenticatedApp: React.FC<{
     if (isShuffle && shuffleOrder.length > 0) {
       return shuffleOrder.filter((t) => !isSameTrack(t, activeTrack));
     }
-    const currentIdx = source.findIndex((t) => isSameTrack(t, activeTrack));
+    const currentIdx = indexOfTrack(source, activeTrack);
     if (currentIdx === -1) return source;
     return [...source.slice(currentIdx + 1), ...source.slice(0, currentIdx)];
   }, [displayTracks, tracks, isShuffle, shuffleOrder, activeTrack]);
@@ -1225,7 +1224,7 @@ const AuthenticatedApp: React.FC<{
     }
 
     // 3. Sequential next track
-    const currentIdx = source.findIndex((t) => isSameTrack(t, activeTrack));
+    const currentIdx = indexOfTrack(source, activeTrack);
     const nextIndex = ((currentIdx >= 0 ? currentIdx : -1) + 1) % source.length;
     const nextTrk = source[nextIndex];
     playTrack(nextTrk);
@@ -1240,7 +1239,7 @@ const AuthenticatedApp: React.FC<{
       return;
     }
 
-    const currentIdx = queue.findIndex((t) => isSameTrack(t, activeTrack));
+    const currentIdx = indexOfTrack(queue, activeTrack);
     const prevIndex = ((currentIdx >= 0 ? currentIdx : 0) - 1 + queue.length) % queue.length;
     const prevTrk = queue[prevIndex];
     playTrack(prevTrk);
@@ -1454,7 +1453,14 @@ const AuthenticatedApp: React.FC<{
           if (demoArtist) handleSelectAlbum(demoArtist.id as AlbumFilterType, demoPinnedItem(demoArtist));
           else if (pinned) handleSelectAlbum(pinned.id as AlbumFilterType, pinned);
           else if (CATALOG_ALBUMS.some((c) => c.id === id)) handleSelectAlbum(id as AlbumFilterType);
-          else handleOpenArtistPage(id.replace(/^online-artist-/, ''));
+          else if (/^online-artist-dz-\d+$/.test(id)) {
+            // An artist opened by id: the saved page has the name, otherwise the loaded songs give it
+            let saved: PinnedServerItem | null = null;
+            try {
+              saved = JSON.parse(localStorage.getItem(kActiveEntity) || 'null');
+            } catch {}
+            handleSelectAlbum(id, saved?.id === id ? saved : { id, name: '', artist: '', albumTitle: '', imageUrl: '', type: 'artist' });
+          } else handleOpenArtistPage(id.replace(/^online-artist-/, ''));
           break;
         }
         case 'album': {

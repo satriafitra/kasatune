@@ -9,6 +9,7 @@ import type { BackendRadioheadTrack } from './backend';
 import { DEMO } from '../demo/demoMode';
 import * as demo from '../demo/demoData';
 import { getMusic, musicUrl, peekMusic, POLICY } from './musicApi';
+import { sameSong } from '../utils/songIdentity';
 
 export function isValidImageUrl(url?: string | null): boolean {
   if (!url) return false;
@@ -33,31 +34,21 @@ export function isArtistPortraitUrl(url?: string | null): boolean {
   return false;
 }
 
-const normalizeMatchText = (str?: string): string =>
-  (str || '')
-    .toLowerCase()
-    .replace(/\(.*?\)|\[.*?\]/g, ' ')
-    .replace(/\b(feat|ft)\.?\b.*/i, ' ')
-    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-/**
- * Matches tracks reliably across local library, search results, and artist discography views.
- */
+/** The same recording: same id, or same credited artist, title and version ("Song (Live)" is another one). */
 export function isSameTrack(
   a?: Partial<BackendRadioheadTrack> | null,
   b?: Partial<BackendRadioheadTrack> | null
 ): boolean {
   if (!a || !b) return false;
-  if (a.id && b.id && a.id === b.id) return true;
-  const at = normalizeMatchText(a.title);
-  const bt = normalizeMatchText(b.title);
-  if (!at || !bt || at !== bt) return false;
-  const aa = normalizeMatchText(a.artist);
-  const ba = normalizeMatchText(b.artist);
-  if (!aa || !ba) return true;
-  return aa === ba || aa.includes(ba) || ba.includes(aa);
+  if (a.id && a.id === b.id) return true;
+  if (!a.title || !b.title || !a.artist || !b.artist) return false;
+  return sameSong({ title: a.title, artist: a.artist }, { title: b.title, artist: b.artist });
+}
+
+/** Position of a song in a list. The exact entry wins over an equal song elsewhere in the list. */
+export function indexOfTrack(list: BackendRadioheadTrack[], track: BackendRadioheadTrack): number {
+  const exact = list.findIndex((t) => t.id === track.id);
+  return exact >= 0 ? exact : list.findIndex((t) => isSameTrack(t, track));
 }
 
 /**
@@ -113,12 +104,12 @@ export interface GenreChart {
 
 const tidy = (q: string) => q.trim().replace(/\s+/g, ' ').toLowerCase();
 
-export async function fetchArtistPortraitPhoto(artistName: string, signal?: AbortSignal): Promise<string | null> {
+export async function fetchArtistPortraitPhoto(artistName: string, signal?: AbortSignal, deezerId?: string): Promise<string | null> {
   if (DEMO) return demo.demoArtistByName(artistName)?.banner || null;
   const name = tidy(artistName || '');
   if (!name) return null;
   try {
-    return (await getMusic<{ imageUrl: string | null }>(musicUrl('portrait', { name }), POLICY.portrait, { signal })).imageUrl;
+    return (await getMusic<{ imageUrl: string | null }>(musicUrl('portrait', { name, id: deezerId }), POLICY.portrait, { signal })).imageUrl;
   } catch {
     return null; // the page falls back to the cover
   }
@@ -150,11 +141,23 @@ export async function fetchAlbumTracks(collectionId: number | string): Promise<B
   return (await getMusic<{ tracks: BackendRadioheadTrack[] }>(musicUrl('album', { id: collectionId }), POLICY.album)).tracks;
 }
 
-export async function fetchArtistTracks(artistName: string): Promise<BackendRadioheadTrack[]> {
+/** `deezerId` tells artists with the same name apart. */
+/** Albums of exactly this artist, newest first. */
+export async function fetchArtistAlbums(name: string, deezerId?: string, signal?: AbortSignal): Promise<LiveAlbumItem[]> {
+  if (DEMO) return (await searchLiveAlbums(name, 24, signal)).filter((a) => a.type === 'album' && a.artist.trim().toLowerCase() === name.trim().toLowerCase());
+  return (await getMusic<{ items: LiveAlbumItem[] }>(musicUrl('discography', { name, id: deezerId }), POLICY.artist, { signal })).items;
+}
+
+/** The Deezer id of the artist who sings this song, for names that several artists share. */
+export async function fetchArtistIdOf(name: string, song: string): Promise<string | null> {
+  return (await getMusic<{ id: string | null }>(musicUrl('artistid', { name, song }), POLICY.artist)).id;
+}
+
+export async function fetchArtistTracks(artistName: string, deezerId?: string): Promise<BackendRadioheadTrack[]> {
   if (DEMO) return demo.demoArtistTracks(artistName);
   const name = tidy(decodeURIComponent(artistName.replace(/^online-artist-/, '')));
   if (!name) return [];
-  return (await getMusic<{ tracks: BackendRadioheadTrack[] }>(musicUrl('artist', { name }), POLICY.artist)).tracks;
+  return (await getMusic<{ tracks: BackendRadioheadTrack[] }>(musicUrl('artist', { name, id: deezerId }), POLICY.artist)).tracks;
 }
 
 /** Last known Home data, for an instant first paint. */

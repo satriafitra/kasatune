@@ -22,6 +22,8 @@ import type { AlbumColors } from '../hooks/useAlbumColor';
 import type { AlbumFilterType } from './DiscordServerRail';
 import { DEFAULT_FAVORITES_DESCRIPTION, type CustomPlaylistData } from '../hooks/useCustomPlaylist';
 import type { UserPlaylist } from '../hooks/usePlaylists';
+import { SECTION_ARTISTS } from './TrackListSidebar';
+import { mainArtist, sameArtist } from '../utils/songIdentity';
 import { TrackMenu } from './TrackMenu';
 import { FavoritesCover, PlaylistCover } from './PlaylistsHub';
 import { Button, StateMessage } from './Feedback';
@@ -33,7 +35,7 @@ import {
   isArtistPortraitUrl,
   isSameTrack,
   isValidImageUrl,
-  searchLiveAlbums,
+  fetchArtistAlbums,
   type LiveAlbumItem,
 } from '../api/liveSearch';
 
@@ -129,11 +131,13 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
       activeAlbum === 'vander' ||
       activeAlbum === 'akumanoko' ||
       activeAlbum.startsWith('online-artist-') ||
-      (tracks.length > 2 && tracks.every((t) => t.artist.toLowerCase() === tracks[0].artist.toLowerCase())));
+      (tracks.length > 2 && tracks.every((t) => sameArtist(mainArtist(t.artist), mainArtist(tracks[0].artist)))));
 
   const artistName =
     albumEntity?.name ||
     albumEntity?.artist ||
+    // One song's credit line can name guests: the page belongs to the main artist
+    (isArtistView ? SECTION_ARTISTS[activeAlbum] || (tracks.length > 0 ? mainArtist(tracks[0].artist) : '') : '') ||
     (tracks.length > 0 ? tracks[0].artist : track?.artist) ||
     'Artist';
 
@@ -149,6 +153,9 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
     '/covers/radiohead.jpg';
 
   const savedArtist = pinnedServers.find((s) => s.id === activeAlbum || s.name.toLowerCase() === artistName.toLowerCase());
+
+  // Pages opened by id belong to exactly that artist, whoever else has the name
+  const artistDeezerId = /^online-artist-dz-(\d+)$/.exec(activeAlbum)?.[1];
 
   // Resolve genuine artist portrait photo (avoiding album cover artwork in the Artist Detail hero)
   const [resolvedArtistPhoto, setResolvedArtistPhoto] = useState<string | null>(null);
@@ -167,7 +174,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
 
     // 2. Match built-in catalog artist portraits (upgrades legacy saved /covers/... paths instantly)
     const lowerName = artistName.trim().toLowerCase();
-    const catalogMatch = CATALOG_ALBUMS.find(
+    const catalogMatch = !artistDeezerId && CATALOG_ALBUMS.find(
       (c) =>
         isArtistPortraitUrl(c.imageUrl) &&
         (c.id === activeAlbum ||
@@ -183,7 +190,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
     let active = true;
     const controller = new AbortController();
     setResolvedArtistPhoto(null);
-    fetchArtistPortraitPhoto(artistName, controller.signal).then(
+    fetchArtistPortraitPhoto(artistName, controller.signal, artistDeezerId).then(
       (portrait) => {
         if (active && portrait) setResolvedArtistPhoto(portrait);
       },
@@ -194,7 +201,7 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
       active = false;
       controller.abort();
     };
-  }, [isArtistView, artistName, activeAlbum, albumEntity?.imageUrl]);
+  }, [isArtistView, artistName, artistDeezerId, activeAlbum, albumEntity?.imageUrl]);
 
   // Artist pages: their albums (Discography shelf)
   const [discography, setDiscography] = useState<LiveAlbumItem[]>([]);
@@ -204,27 +211,14 @@ export const AlbumShowcase: React.FC<AlbumShowcaseProps> = ({
       return;
     }
     const controller = new AbortController();
-    const wanted = artistName.trim().toLowerCase();
-    searchLiveAlbums(artistName, 24, controller.signal)
+    setDiscography([]);
+    fetchArtistAlbums(artistName, artistDeezerId, controller.signal)
       .then((items) => {
-        if (controller.signal.aborted) return;
-        const seen = new Set<string>();
-        setDiscography(
-          items
-            .filter((a) => a.type === 'album' && a.artist.trim().toLowerCase() === wanted)
-            .filter((a) => {
-              const key = a.name.trim().toLowerCase();
-              if (seen.has(key)) return false;
-              seen.add(key);
-              return true;
-            })
-            .sort((a, b) => (b.year || 0) - (a.year || 0))
-            .slice(0, 12)
-        );
+        if (!controller.signal.aborted) setDiscography(items.slice(0, 12));
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [isArtistView, artistName]);
+  }, [isArtistView, artistName, artistDeezerId]);
 
   const artistHeroImage = resolvedArtistPhoto || (isArtistPortraitUrl(albumEntity?.imageUrl) ? albumEntity!.imageUrl : coverImage);
 

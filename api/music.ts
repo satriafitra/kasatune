@@ -6,8 +6,10 @@
  *   ?action=home                             charts, new albums, artists, genres
  *   ?action=genre&id=                        chart of one genre
  *   ?action=search&type=tracks|artists|albums&q=
- *   ?action=artist&name=                     popular songs of an artist
- *   ?action=portrait&name=                   artist photo
+ *   ?action=artist&name=&id=                 popular songs of an artist (id = Deezer artist)
+ *   ?action=artistid&name=&song=             Deezer id of the artist who sings a song
+ *   ?action=discography&name=&id=            albums of an artist
+ *   ?action=portrait&name=&id=               artist photo
  *   ?action=album&id=                        songs of an album
  *
  * Every answer is cached at three levels: this instance's memory, the CDN
@@ -16,6 +18,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { artistCredits, mainArtist, parseTitle, sameArtist, sameSong, sameTitle, songKey, squash } from '../src/utils/songIdentity.js';
 
 interface Track {
   id: string;
@@ -33,6 +36,10 @@ interface Track {
   syncedLyrics?: string;
   plainLyrics?: string;
   instrumental?: boolean;
+  /** Uploads that were checked against the official recording. */
+  sources?: { yt?: string; sc?: string };
+  /** Ids of entries that were the same recording; saved playlists may still use them. */
+  otherIds?: string[];
 }
 
 class UpstreamError extends Error {}
@@ -96,35 +103,13 @@ const enc = encodeURIComponent;
 // ---------------------------------------------------------------------------
 // Text helpers
 // ---------------------------------------------------------------------------
-const squash = (s: string) => (s || '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '');
+const looseTitle = (title: string) => parseTitle(title).main;
 
-/** "Song (feat. X) - 2011 Remaster" -> "Song"; keeps titles that are all brackets. */
-function baseTitle(title: string): string {
-  const t = (title || '').trim();
-  const cut = t
-    .replace(/\s*[([](?:[^)\]]*\b(?:feat|ft|with|prod|remaster(?:ed)?|deluxe|explicit)\b[^)\]]*)[)\]]/gi, '')
-    .replace(/\s+-\s+.*\b(?:remaster(?:ed)?|single|ep)\b.*$/i, '')
-    .replace(/\s+(?:feat|ft)\.?\s.*$/i, '')
-    .trim();
-  return cut || t;
-}
-const looseTitle = (title: string) => squash(title.replace(/\(.*?\)|\[.*?\]/g, ' ').split(' - ')[0]) || squash(title);
-const mainArtist = (artist: string) =>
-  (artist || '').replace(/\(.*?\)/g, ' ').split(/\s*(?:,|&|;|\bfeat\.?|\bft\.?|\bwith\b|\bx\b)\s*/i)[0].trim() || (artist || '').trim();
-
-function artistMatches(a: string, b: string): boolean {
-  const x = squash(a);
-  const y = squash(b);
-  if (!x || !y) return false;
-  if (x.includes(y) || y.includes(x)) return true;
-  const m = squash(mainArtist(a));
-  const n = squash(mainArtist(b));
-  return Boolean(m && n) && (x.includes(n) || y.includes(m));
-}
-
-function streamUrl(artist: string, title: string, durationMs: number): string {
+function streamUrl(artist: string, title: string, durationMs: number, sources: Track['sources'] = {}): string {
   const p = new URLSearchParams({ q: `${artist} ${title}`.trim(), artist, title });
   if (durationMs > 1000) p.set('duration', String(Math.round(durationMs / 1000)));
+  if (sources.yt) p.set('yt', sources.yt);
+  if (sources.sc) p.set('sc', sources.sc);
   return `/api/stream?${p.toString()}`;
 }
 
@@ -142,17 +127,24 @@ function readData(name: string): Track[] {
 
 function getLibrary(): Track[] {
   if (library) return library;
-  const seen = new Set<string>();
+  const kept = new Map<string, Track>();
+  const ids = new Set<string>();
   const list: Track[] = [];
   for (const raw of [...readData('music_library.json'), ...readData('friend_tracks.json')]) {
-    const key = `${squash(raw.artist)}|${squash(raw.title)}`;
-    if (seen.has(raw.id) || seen.has(key)) continue;
-    seen.add(raw.id);
-    seen.add(key);
+    const key = songKey(raw);
+    if (ids.has(raw.id)) continue;
+    ids.add(raw.id);
+    const same = kept.get(key);
+    if (same) {
+      (same.otherIds ||= []).push(raw.id);
+      continue;
+    }
     const url = raw.previewUrl || '';
-    // 30-second or expiring previews: play the full song through the resolver
-    const needsStream = !url || /audio-ssl\.itunes\.apple\.com|cdnt-preview\.dzcdn\.net/.test(url);
-    list.push({ ...raw, previewUrl: needsStream ? streamUrl(raw.artist, raw.title, raw.durationMs) : url });
+    // 30-second previews and search addresses: play the full song through the resolver
+    const needsStream = !url || /^\/api\/stream|audio-ssl\.itunes\.apple\.com|cdnt-preview\.dzcdn\.net/.test(url);
+    const track: Track = { ...raw, previewUrl: needsStream ? streamUrl(raw.artist, raw.title, raw.durationMs, raw.sources) : url };
+    kept.set(key, track);
+    list.push(track);
   }
   library = list;
   return list;
@@ -161,6 +153,7 @@ function getLibrary(): Track[] {
 function libraryIndex() {
   return getLibrary().map((t) => ({
     id: t.id,
+    ...(t.otherIds ? { otherIds: t.otherIds } : {}),
     title: t.title,
     artist: t.artist,
     album: t.album,
@@ -182,13 +175,7 @@ function findInLibrary(artist: string, title: string, id?: string): Track | null
     const byId = lib.find((t) => t.id === id);
     if (byId) return byId;
   }
-  const exact = squash(title);
-  const base = squash(baseTitle(title));
-  return (
-    lib.find((t) => squash(t.title) === exact && artistMatches(t.artist, artist)) ||
-    lib.find((t) => squash(baseTitle(t.title)) === base && artistMatches(t.artist, artist)) ||
-    null
-  );
+  return lib.find((t) => sameSong(t, { artist, title })) || null;
 }
 
 // ---------------------------------------------------------------------------
@@ -234,14 +221,7 @@ function withRomanLines(lrc: string, stored: string): string {
 }
 
 function pickLyrics(entries: LrcEntry[], artist: string, title: string, sec: number) {
-  const wantLoose = looseTitle(title);
-  const wantBase = squash(baseTitle(title));
-  const fits = entries.filter((e) => {
-    if (!artistMatches(e.artistName, artist)) return false;
-    if (/karaoke|instrumental|sped up|slowed|nightcore/i.test(e.trackName) && !/karaoke|instrumental|sped up|slowed|nightcore/i.test(title)) return false;
-    const got = squash(baseTitle(e.trackName));
-    return got === wantBase || looseTitle(e.trackName) === wantLoose || (wantBase.length > 5 && (got.includes(wantBase) || wantBase.includes(got) && got.length > 5));
-  });
+  const fits = entries.filter((e) => sameArtist(e.artistName, artist) && sameTitle(e.trackName, title));
   const synced = fits
     .filter((e) => !e.instrumental && e.syncedLyrics)
     .map((e) => ({ e, diff: sec > 0 ? Math.abs(e.duration - sec) : 0, lines: parseLines(e.syncedLyrics as string).filter((l) => l.x) }))
@@ -291,7 +271,7 @@ async function getLyrics(artist: string, title: string, durationSec: number, id:
   const libDiff = Math.abs(libSec - sec);
   if (libSynced && libDiff <= 2.5) return answer(libSynced, null, 'exact', 'library');
 
-  const t = baseTitle(title);
+  const t = parseTitle(title).text;
   const a = mainArtist(artist);
   const urls = [
     `https://lrclib.net/api/search?track_name=${enc(t)}&artist_name=${enc(a)}`,
@@ -358,10 +338,11 @@ function fromDeezer(item: any, category = 'online', album?: any): Track {
 const NOT_ORIGINAL =
   /\b(karaoke|instrumental|sped up|speed up|slowed|reverb|nightcore|cover|tribute|fan ?made|parody|lo-?fi|backing track|minus one|off vocal|commentary|interview|music box|lullaby|piano version|8-bit|8d audio)\b/i;
 
-function dedupe<T extends { artist: string; title: string }>(list: T[]): T[] {
+/** `fold` also merges other versions (live, remix) into the first one. */
+function dedupe<T extends { artist: string; title: string }>(list: T[], fold = true): T[] {
   const seen = new Set<string>();
   return list.filter((t) => {
-    const k = `${squash(mainArtist(t.artist))}|${looseTitle(t.title)}`;
+    const k = fold ? `${squash(mainArtist(t.artist))}|${looseTitle(t.title)}` : songKey(t);
     if (seen.has(k)) return false;
     seen.add(k);
     return true;
@@ -478,7 +459,33 @@ async function getGenre(id: string) {
 // ---------------------------------------------------------------------------
 // Search
 // ---------------------------------------------------------------------------
+/** Deezer ids of catalogue artists, so another artist with the same name never takes their page. */
+const CATALOGUE_ARTISTS: Record<string, number> = {
+  eve: 69128312,
+  drake: 246791,
+  twice: 161553,
+  aespa: 113547672,
+  lesserafim: 168158797,
+  hearts2hearts: 303043121,
+  jkt48: 6894035,
+  radiohead: 399,
+  brunomars: 429675,
+  playboicarti: 10002824,
+  sheilaon7: 173714,
+  richbrian: 13874291,
+  tsukuyomi: 1433188,
+  yorushika: 67898492,
+  yoasobi: 108153772,
+  kanaria: 15059527,
+  roselia: 6749617,
+  liella: 161139202,
+  oxt: 13924431,
+  aihiguchi: 74613812,
+  niki: 506832,
+};
+
 const ALIASES: Array<[RegExp, string, number?]> = [
+  [/^eve$/i, 'Eve', 1080967231],
   [/^(tsukoyomi|tsukuyomi|月詠み)$/i, 'Tsukuyomi', 1535362772],
   [/^hindia$/i, 'Hindia', 1440146558],
   [/^nirvana$/i, 'Nirvana', 112018],
@@ -496,7 +503,7 @@ async function searchTracks(q: string, limit: number) {
       return words.length > 0 && words.every((w) => hay.includes(w));
     })
     .slice(0, 8)
-    .map(({ syncedLyrics: _s, plainLyrics: _p, ...t }) => t);
+    .map(({ syncedLyrics: _s, plainLyrics: _p, sources: _src, ...t }) => t);
 
   const wantsCover = NOT_ORIGINAL.test(q);
   const online: Track[] = await itunes(`search?term=${enc(q)}&entity=song&limit=${Math.min(50, limit + 10)}`, 6 * HOUR)
@@ -509,7 +516,7 @@ async function searchTracks(q: string, limit: number) {
       if (local.length > 0) return [];
       throw err;
     });
-  return dedupe([...local, ...online.filter((t) => wantsCover || !NOT_ORIGINAL.test(`${t.title} ${t.album} ${t.artist}`))]).slice(0, limit);
+  return dedupe([...local, ...online.filter((t) => wantsCover || !NOT_ORIGINAL.test(`${t.title} ${t.album} ${t.artist}`))], false).slice(0, limit);
 }
 
 async function searchArtists(q: string) {
@@ -592,60 +599,111 @@ const cleanAppleSongs = (rows: any[]) =>
       .map((i) => fromApple(i))
   );
 
-async function getArtist(name: string) {
-  const alias = aliasOf(name);
-  const term = alias ? alias[1] : name;
-  const local = dedupe(getLibrary().filter((t) => artistMatches(t.artist, term) || (/v[ae]nder/i.test(name) && t.category === 'vander'))).map(
-    ({ syncedLyrics: _s, plainLyrics: _p, ...t }) => t as Track
-  );
+/** The Deezer artist with exactly this name (the most followed one when several share it). */
+async function deezerArtist(name: string, id = ''): Promise<{ id: number; name: string } | null> {
+  if (id) return deezer(`artist/${id}`, 7 * DAY).catch(() => null);
+  const rows: any[] = (await deezer(`search/artist?q=${enc(name)}&limit=10`, DAY)).data || [];
+  return rows.filter((a) => squash(a.name) === squash(name)).sort((a, b) => (b.nb_fan || 0) - (a.nb_fan || 0))[0] || null;
+}
+
+async function getArtist(name: string, deezerId = '') {
+  // The Deezer id of the catalogue artist with this name, if there is one
+  const own = CATALOGUE_ARTISTS[artistCredits(name)[0]];
+  const namesake = Boolean(deezerId && own && String(own) !== deezerId);
+  const alias = namesake ? undefined : aliasOf(name);
+  if (!deezerId && own) deezerId = String(own);
+  let term = alias ? alias[1] : name;
+  let failed = false;
+  let known = await deezerArtist(term, deezerId).catch(() => {
+    failed = true;
+    return null;
+  });
+  if (deezerId && known && !alias) term = known.name;
+  // "Drake, Wizkid, Kyla" is a credit line: open its main artist. "Tyler, The Creator" is a name.
+  if (!known && !failed && mainArtist(term) !== term) {
+    term = mainArtist(term);
+    known = await deezerArtist(term).catch(() => null);
+  }
+
+  const local = (namesake ? [] : getLibrary())
+    .filter((t) => sameArtist(t.artist, term))
+    .map(({ syncedLyrics: _s, plainLyrics: _p, sources: _src, ...t }) => t as Track);
 
   let online: Track[] = [];
-  let failed = false;
   // Artists that only exist in our own catalogue need no lookup
-  const localOnly = local.length > 0 && ['vander', 'riskiinrahim'].includes(local[0].category || '');
+  const localOnly = local.length > 0 && sameArtist(term, 'vander!, Riski Inrahim');
   if (!localOnly) {
+    const top: Track[] = known
+      ? await deezer(`artist/${known.id}/top?limit=50`, DAY)
+          .then((d) => (d.data || []).map((t: any) => fromDeezer(t)) as Track[])
+          .catch(() => [])
+      : [];
     try {
       let ids: number[] = alias?.[2] ? [alias[2]] : [];
       if (ids.length === 0) {
-        const found = await itunes(`search?term=${enc(term)}&entity=musicArtist&limit=6`, DAY);
-        const rows = (found.results || []).filter((a: any) => a.artistId && a.artistName);
-        const same = rows.filter((a: any) => squash(a.artistName) === squash(term));
-        ids = (same.length > 0 ? same : rows.filter((a: any) => artistMatches(a.artistName, term))).slice(0, 2).map((a: any) => a.artistId);
+        const found = await itunes(`search?term=${enc(term)}&entity=musicArtist&limit=10`, DAY);
+        ids = (found.results || []).filter((a: any) => a.artistId && squash(a.artistName) === squash(term)).slice(0, 3).map((a: any) => a.artistId);
       }
       const lists = await Promise.all(ids.map((i) => itunes(`lookup?id=${i}&entity=song&limit=100`, DAY).then((d) => cleanAppleSongs(d.results || []))));
-      online = lists.sort((a, b) => b.length - a.length)[0] || [];
+      // Several artists can share one name: take the one that has the songs we know
+      const reference = [...top, ...local];
+      const ranked = lists
+        .map((list) => ({ list, shared: list.filter((t) => reference.some((r) => sameTitle(r.title, t.title))).length }))
+        .sort((a, b) => b.shared - a.shared || b.list.length - a.list.length);
+      if (ranked[0] && (alias || reference.length === 0 || ranked[0].shared > 0)) online = ranked[0].list;
+      failed = false;
     } catch {
-      failed = true;
+      failed = top.length === 0;
     }
-    if (online.length === 0) {
-      try {
-        const found = await deezer(`search/artist?q=${enc(term)}&limit=5`, DAY);
-        const hit = (found.data || []).find((a: any) => squash(a.name) === squash(term)) || (found.data || []).find((a: any) => artistMatches(a.name, term));
-        if (hit) online = dedupe(((await deezer(`artist/${hit.id}/top?limit=50`, DAY)).data || []).map((t: any) => fromDeezer(t)) as Track[]);
-        failed = false;
-      } catch {
-        failed = true;
-      }
-    }
+    if (online.length === 0) online = dedupe(top.filter((t) => !NOT_ORIGINAL.test(`${t.title} ${t.album}`)));
   }
   if (failed && local.length === 0) throw new UpstreamError('artist catalogue unreachable');
 
-  // Popular order, but play our own copy of a song when we have one
-  const mine = new Map(local.map((t) => [looseTitle(t.title), t]));
+  // Popular order, but play our own copy of the same recording when we have one
+  const rest = [...local];
   const merged = online.map((t) => {
-    const own = mine.get(looseTitle(t.title));
-    if (!own) return t;
-    mine.delete(looseTitle(t.title));
-    return own;
+    const i = rest.findIndex((mine) => sameSong(mine, t));
+    return i < 0 ? t : rest.splice(i, 1)[0];
   });
-  return { tracks: [...merged, ...mine.values()].slice(0, 120) };
+  // The artist's own songs first, then songs by others they appear on
+  const isOwn = (t: Track) => sameArtist(mainArtist(t.artist), term) || sameArtist(t.artist.split(/\s*(?:,|&)\s*/)[0], term) || squash(t.artist) === squash(term);
+  const all = [...merged, ...rest];
+  return { tracks: [...all.filter(isOwn), ...all.filter((t) => !isOwn(t))].slice(0, 120) };
 }
 
-async function getPortrait(name: string) {
+/** The albums of exactly this artist (not of everybody with a similar name). */
+async function getDiscography(name: string, deezerId: string) {
+  const id = deezerId || CATALOGUE_ARTISTS[artistCredits(name)[0]];
+  const artist = (await deezerArtist(name, id ? String(id) : '')) || (await deezerArtist(mainArtist(name)));
+  if (!artist) return [];
+  const rows: any[] = (await deezer(`artist/${artist.id}/albums?limit=100`, DAY)).data || [];
+  const seen = new Set<string>();
+  return rows
+    .filter((a) => a.title && !seen.has(squash(a.title)) && seen.add(squash(a.title)))
+    .sort((a, b) => String(b.release_date || '').localeCompare(String(a.release_date || '')))
+    .slice(0, 12)
+    .map((a) => ({
+      id: `online-album-dz${a.id}`,
+      name: a.title,
+      artist: artist.name,
+      albumTitle: a.title,
+      year: yearOf(a.release_date) || undefined,
+      imageUrl: a.cover_xl || a.cover_big || '',
+      collectionId: `dz${a.id}`,
+      type: 'album',
+    }));
+}
+
+async function getPortrait(name: string, deezerId = '') {
+  const id = deezerId || CATALOGUE_ARTISTS[artistCredits(name)[0]];
+  if (id) {
+    const a: any = await deezer(`artist/${id}`, 7 * DAY).catch(() => null);
+    if (a?.picture_xl && !/\/artist\/\//.test(a.picture_xl)) return { imageUrl: a.picture_xl };
+  }
   for (const q of [...new Set([name, mainArtist(name)])]) {
     const list: any[] = (await deezer(`search/artist?q=${enc(q)}&limit=5`, 7 * DAY)).data || [];
     const usable = list.filter((a) => a.name && a.picture_xl && !/\/artist\/\//.test(a.picture_xl));
-    const hit = usable.find((a) => squash(a.name) === squash(q)) || usable.find((a) => artistMatches(a.name, q));
+    const hit = usable.find((a) => squash(a.name) === squash(q)) || usable.find((a) => sameArtist(a.name, q));
     if (hit) return { imageUrl: hit.picture_xl };
   }
   return { imageUrl: null };
@@ -717,14 +775,30 @@ export default async function handler(req: any, res: any) {
       case 'artist': {
         const name = get('name');
         if (!name) return missing('name');
-        const data = await getArtist(name);
+        const data = await getArtist(name, /^\d+$/.test(get('id')) ? get('id') : '');
         return send(res, 200, data, data.tracks.length ? cached(HOUR, DAY, 7 * DAY) : cached(MIN, 10 * MIN, HOUR));
+      }
+
+      // Which of several artists with one name sings this song
+      case 'artistid': {
+        const name = get('name');
+        const song = get('song');
+        if (!name || !song) return missing('name/song');
+        const rows: any[] = (await deezer(`search?q=${enc(`${name} ${parseTitle(song).text}`)}&limit=25`, DAY)).data || [];
+        const hit = rows.find((r) => sameSong({ artist: String(r.artist?.name || ''), title: String(r.title || '') }, { artist: name, title: song }));
+        return send(res, 200, { id: hit?.artist?.id ? String(hit.artist.id) : null, name: hit?.artist?.name || null }, cached(DAY, 7 * DAY, 30 * DAY));
+      }
+
+      case 'discography': {
+        const name = get('name');
+        if (!name) return missing('name');
+        return send(res, 200, { items: await getDiscography(name, /^\d+$/.test(get('id')) ? get('id') : '') }, cached(HOUR, DAY, 7 * DAY));
       }
 
       case 'portrait': {
         const name = get('name');
         if (!name) return missing('name');
-        return send(res, 200, await getPortrait(name), cached(DAY, 7 * DAY, 30 * DAY));
+        return send(res, 200, await getPortrait(name, /^\d+$/.test(get('id')) ? get('id') : ''), cached(DAY, 7 * DAY, 30 * DAY));
       }
 
       case 'album': {

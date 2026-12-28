@@ -6,7 +6,9 @@
  * refreshed in the background. If the network fails, any older answer is used.
  */
 
-const CACHE_NAME = 'kasatune-api-v1';
+const CACHE_NAME = 'kasatune-api-v2';
+// Answers from before artists were matched by exact name
+if (typeof window !== 'undefined' && 'caches' in window) void caches.delete('kasatune-api-v1').catch(() => {});
 const MAX_ENTRIES = 160;
 const STAMP = 'x-kasatune-at';
 const MIN = 60_000;
