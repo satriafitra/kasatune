@@ -31,7 +31,7 @@ interface ExplorePageProps {
   onGenreChange: (g: string) => void;
   activeTrack: BackendRadioheadTrack | null;
   isPlaying: boolean;
-  onSelectTrack: (track: BackendRadioheadTrack, list: BackendRadioheadTrack[]) => void;
+  onSelectTrack: (track: BackendRadioheadTrack) => void;
   onTogglePlay: () => void;
   onOpenArtist: (item: LiveAlbumItem) => void;
   onOpenAlbum: (item: LiveAlbumItem) => void;
@@ -238,7 +238,7 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
                         isActive={isActive}
                         isPlaying={isPlaying}
                         isLiked={isLikedTrack?.(t.id) || false}
-                        onPlay={() => (isActive ? onTogglePlay() : onSelectTrack(t, songs))}
+                        onPlay={() => (isActive ? onTogglePlay() : onSelectTrack(t))}
                         onToggleLike={onToggleLikeTrack && (() => onToggleLikeTrack(t))}
                       />
                     );

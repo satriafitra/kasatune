@@ -160,6 +160,13 @@ export async function fetchArtistTracks(artistName: string, deezerId?: string): 
   return (await getMusic<{ tracks: BackendRadioheadTrack[] }>(musicUrl('artist', { name, id: deezerId }), POLICY.artist)).tracks;
 }
 
+/** Songs of the same kind, by this artist and similar ones. */
+export async function fetchSimilarTracks(track: BackendRadioheadTrack): Promise<BackendRadioheadTrack[]> {
+  if (DEMO) return demo.DEMO_TRACKS;
+  const url = musicUrl('similar', { artist: track.artist, title: track.title, genre: track.mood });
+  return (await getMusic<{ tracks: BackendRadioheadTrack[] }>(url, POLICY.similar)).tracks;
+}
+
 /** Last known Home data, for an instant first paint. */
 export const peekHomeDiscovery = (): LiveHomeDiscovery | null =>
   DEMO ? demo.demoHomeDiscovery() : peekMusic<LiveHomeDiscovery>(musicUrl('home'));

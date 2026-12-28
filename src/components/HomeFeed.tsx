@@ -43,7 +43,8 @@ interface HomeFeedProps {
   favoritesCoverUrl?: string;
   activeTrack: Track | null;
   isPlaying: boolean;
-  onSelectTrack: (track: Track, list: Track[]) => void;
+  /** With a list, its songs play in order; without one, similar songs follow. */
+  onSelectTrack: (track: Track, list?: Track[]) => void;
   onTogglePlay: () => void;
   isLikedTrack: (trackId: string) => boolean;
   onToggleLikeTrack: (track: Track) => void;
@@ -283,7 +284,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
   const now = new Date();
   const firstName = userName?.trim().split(/\s+/)[0] || '';
 
-  const playItem = (track: Track, list: Track[]) => (isSameTrack(track, activeTrack) ? onTogglePlay() : onSelectTrack(track, list));
+  const playItem = (track: Track) => (isSameTrack(track, activeTrack) ? onTogglePlay() : onSelectTrack(track));
   const playGlyph = (active: boolean, size = 'w-4 h-4') =>
     active && isPlaying ? (
       <Pause className={`${size} fill-current`} aria-hidden="true" />
@@ -362,7 +363,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
               const isActive = isSameTrack(t, activeTrack);
               return (
                 <li key={t.id}>
-                  <button type="button" onClick={() => playItem(t, quickList)} className={quickTile} aria-label={`${isActive && isPlaying ? 'Pause' : 'Play'} ${t.title} by ${t.artist}`}>
+                  <button type="button" onClick={() => playItem(t)} className={quickTile} aria-label={`${isActive && isPlaying ? 'Pause' : 'Play'} ${t.title} by ${t.artist}`}>
                     <span className="relative h-full aspect-square flex-shrink-0 bg-[var(--k-surface)]">
                       <img src={sizedImage(t.coverUrl, 64)} alt="" className="w-full h-full object-cover" onError={hideBrokenImage} />
                       <span
@@ -434,7 +435,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                       <div className="mt-auto flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => playItem(t, list)}
+                          onClick={() => playItem(t)}
                           className="k-press h-11 pl-4 pr-5 rounded-full bg-[var(--k-accent)] hover:bg-[var(--k-accent-hover)] text-[#050507] text-[13px] font-semibold flex items-center gap-2"
                         >
                           {playGlyph(isActive)}
@@ -460,7 +461,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
                   isActive={isSameTrack(t, activeTrack)}
                   isPlaying={isPlaying}
                   isLiked={isLikedTrack(t.id)}
-                  onPlay={() => playItem(t, list)}
+                  onPlay={() => playItem(t)}
                   onToggleLike={() => onToggleLikeTrack(t)}
                   onOpenArtist={() => onOpenArtistByName(t.artist, t)}
                 />

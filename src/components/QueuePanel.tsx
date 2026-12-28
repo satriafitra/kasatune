@@ -15,7 +15,8 @@ interface QueuePanelProps {
   isPlaying: boolean;
   manualQueue: BackendRadioheadTrack[];
   upcomingTracks: BackendRadioheadTrack[];
-  isShuffle: boolean;
+  /** What the songs after the queue are, e.g. "Similar songs". */
+  upcomingLabel: string;
   isTrackCached?: (track: BackendRadioheadTrack) => boolean;
   onPlayQueuedTrack: (index: number) => void;
   onRemoveQueuedTrack: (index: number) => void;
@@ -31,7 +32,7 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
   activeTrack,
   manualQueue,
   upcomingTracks,
-  isShuffle,
+  upcomingLabel,
   isTrackCached,
   onPlayQueuedTrack,
   onRemoveQueuedTrack,
@@ -203,7 +204,7 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
         {upcomingTracks.length > 0 && (
           <div className="space-y-2 pt-2 border-t border-white/[0.06]">
             <p className="text-[11px] font-medium text-[#8E8E93]">
-              {isShuffle ? 'Next up (shuffled)' : 'Next up'}
+              {upcomingLabel}
             </p>
 
             <div className="divide-y divide-white/[0.04]">

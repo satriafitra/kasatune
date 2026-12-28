@@ -38,13 +38,14 @@ import { useAlbumColor } from './hooks/useAlbumColor';
 import { useAudioEngine } from './hooks/useAudioEngine';
 import { useFriendSpotify, type FriendTrack } from './hooks/useFriendSpotify';
 import { useRecentTracks } from './hooks/useRecentTracks';
+import { useStation } from './hooks/useStation';
 import { useCustomPlaylist, DEFAULT_FAVORITES_COVER } from './hooks/useCustomPlaylist';
 import { usePlaylists, PLAYLIST_SECTION_PREFIX, playlistIdFromSection } from './hooks/usePlaylists';
 import { TrackActionsContext, type TrackActions } from './components/TrackMenu';
 import { PlaylistsHub, PlaylistCover, FavoritesCover, isCustomFavoritesCover } from './components/PlaylistsHub';
 import { EditPlaylistModal } from './components/EditPlaylistModal';
 import type { BackendRadioheadTrack } from './api/backend';
-import { hasNamesake, mainArtist, sameArtist, squash } from './utils/songIdentity';
+import { hasNamesake, mainArtist, sameArtist, songKey, squash } from './utils/songIdentity';
 import {
   searchLiveMusic,
   fetchAlbumTracks,
@@ -119,6 +120,14 @@ class PageBoundary extends React.Component<{ children: React.ReactNode }, { fail
   }
 }
 
+/** The songs that play in order. `section` is the page they come from, '' for a mix. */
+interface PlayList {
+  id: number;
+  section: string;
+  tracks: BackendRadioheadTrack[];
+}
+const NO_LIST: PlayList = { id: 0, section: '', tracks: [] };
+
 function trackDurationSec(track: BackendRadioheadTrack): number {
   return track.durationMs > 0 ? track.durationMs / 1000 : 0;
 }
@@ -172,6 +181,7 @@ const AuthenticatedApp: React.FC<{
   const kFriendConn = scopedStorageKey(authUser.email, 'kasatune_is_friend_connected');
   const kSavedTrack = scopedStorageKey(authUser.email, 'kasatune_saved_track');
   const kSavedTrackId = scopedStorageKey(authUser.email, 'kasatune_saved_track_id');
+  const kPlaySection = scopedStorageKey(authUser.email, 'kasatune_play_section_v1');
   const kSavedPlaytime = scopedStorageKey(authUser.email, 'kasatune_saved_playtime');
   const kDiscordId = scopedStorageKey(authUser.email, 'kasatune_discord_user_id');
   const kListeningStats = scopedStorageKey(authUser.email, 'kasatune_listening_stats_v1');
@@ -186,7 +196,6 @@ const AuthenticatedApp: React.FC<{
   const [searchFilter, setSearchFilter] = useState('');
   const [exploreQuery, setExploreQuery] = useState('');
   const [exploreGenre, setExploreGenre] = useState('');
-  const [exploreList, setExploreList] = useState<BackendRadioheadTrack[]>([]);
   const initialRouteRef = useRef(parseRoute());
   const [liveTracks, setLiveTracks] = useState<BackendRadioheadTrack[]>([]);
   const [isLoadingLive, setIsLoadingLive] = useState<boolean>(false);
@@ -195,7 +204,6 @@ const AuthenticatedApp: React.FC<{
   const [homeDiscovery, setHomeDiscovery] = useState<LiveHomeDiscovery | null>(() => peekHomeDiscovery());
   const [isLoadingHome, setIsLoadingHome] = useState<boolean>(true);
   const [hasHomeError, setHasHomeError] = useState<boolean>(false);
-  const [homePlaybackList, setHomePlaybackList] = useState<BackendRadioheadTrack[]>([]);
   const [listeningStats, setListeningStats] = useState<{
     totalSeconds: number;
     byArtist: Record<string, number>;
@@ -232,7 +240,12 @@ const AuthenticatedApp: React.FC<{
     } catch {}
     return [];
   });
-  const [shuffleOrder, setShuffleOrder] = useState<BackendRadioheadTrack[]>([]);
+  // The playlist, album or mix that is playing. Empty = similar songs follow by themselves.
+  const [playList, setPlayList] = useState<PlayList>(() => ({ ...NO_LIST, section: localStorage.getItem(kPlaySection) || '' }));
+  const [listAnchor, setListAnchor] = useState<BackendRadioheadTrack | null>(null);
+  // The song that came from the listener's own queue, while it plays
+  const [queuedTrack, setQueuedTrack] = useState<BackendRadioheadTrack | null>(null);
+  const [shuffledList, setShuffledList] = useState<BackendRadioheadTrack[]>([]);
   // Which playlist the edit sheet is for: Favorites, a user playlist, or a new one
   const [playlistEditor, setPlaylistEditor] = useState<
     { kind: 'favorites' } | { kind: 'playlist'; id: string } | { kind: 'new' } | null
@@ -874,11 +887,7 @@ const AuthenticatedApp: React.FC<{
 
   // Filter tracks based on active stage (Home, Favorites, Artist, or Local Library)
   const displayTracks = useMemo(() => {
-    if (activeAlbum === 'home') {
-      if (homePlaybackList.length > 0) return homePlaybackList;
-      return homeDiscovery?.topGlobal || [];
-    }
-    if (activeAlbum === 'explore') return exploreList;
+    if (activeAlbum === 'home' || activeAlbum === 'explore') return [];
     if (DEMO && activeAlbum === 'friend') {
       // The demo friend's playlist, their current song first
       return [DEMO_FRIEND_TRACK, ...DEMO_PLAYLISTS[0].tracks.filter((t) => t.id !== DEMO_FRIEND_TRACK.id)];
@@ -896,7 +905,59 @@ const AuthenticatedApp: React.FC<{
     }
 
     return tracks.filter((t) => matchesAlbumFilter(t, activeAlbum, likedTrackIds));
-  }, [tracks, activeAlbum, likedTracks, likedTrackIds, onlineAlbumTracks, homePlaybackList, homeDiscovery, playlists, exploreList]);
+  }, [tracks, activeAlbum, likedTracks, likedTrackIds, onlineAlbumTracks, playlists]);
+
+  // A new list, or turning shuffle on: one random order that stays until the list ends
+  useEffect(() => {
+    if (!isShuffle || playList.tracks.length === 0) return setShuffledList([]);
+    const now = activeTrackRef.current;
+    const pool = playList.tracks.filter((t) => !isSameTrack(t, now));
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    setShuffledList([...playList.tracks.filter((t) => isSameTrack(t, now)), ...pool]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isShuffle, playList.id, playList.tracks.length > 0]);
+
+  // Songs added to or removed from the playing list count at once (also restores it after a reload)
+  useEffect(() => {
+    if (playList.section && playList.section === activeAlbum && displayTracks.length > 0) {
+      setPlayList((prev) => (prev.section === activeAlbum && prev.tracks !== displayTracks ? { ...prev, tracks: displayTracks } : prev));
+    }
+  }, [playList.section, activeAlbum, displayTracks]);
+
+  const listOrder = useMemo(() => {
+    if (!isShuffle || shuffledList.length === 0) return playList.tracks;
+    const inList = new Set(playList.tracks.map((t) => t.id));
+    const inOrder = new Set(shuffledList.map((t) => t.id));
+    return [...shuffledList.filter((t) => inList.has(t.id)), ...playList.tracks.filter((t) => !inOrder.has(t.id))];
+  }, [isShuffle, shuffledList, playList.tracks]);
+
+  // Where we are in the list; a queued song in between does not lose the place
+  const isQueuedSong = isSameTrack(queuedTrack, activeTrack);
+  useEffect(() => {
+    if (!isQueuedSong && indexOfTrack(playList.tracks, activeTrack) >= 0) setListAnchor(activeTrack);
+  }, [playList.tracks, activeTrack, isQueuedSong]);
+  const listPosition = useMemo(() => {
+    const here = isQueuedSong ? -1 : indexOfTrack(listOrder, activeTrack);
+    return here >= 0 || !listAnchor ? here : indexOfTrack(listOrder, listAnchor);
+  }, [listOrder, activeTrack, listAnchor, isQueuedSong]);
+  const listRest = useMemo(() => (listPosition >= 0 ? listOrder.slice(listPosition + 1) : []), [listOrder, listPosition]);
+
+  // Then songs of the same kind follow
+  const {
+    upNext: stationNext,
+    start: startStation,
+    nextTrack: nextStationTrack,
+    previousTrack: previousStationTrack,
+  } = useStation(activeTrack, !isFriendMode && listRest.length <= 1, recentTracks);
+
+  const upcomingAutoTracks = useMemo(() => {
+    const listed = new Set(playList.tracks.map(songKey));
+    return [...listRest, ...stationNext.filter((t) => !listed.has(songKey(t)))];
+  }, [listRest, stationNext, playList.tracks]);
+  const upcomingLabel = listRest.length > 0 ? (isShuffle ? 'Next up (shuffled)' : 'Next up') : 'Similar songs';
 
   // Auto-fetch artist / album popular tracks on refresh or category load
   useEffect(() => {
@@ -1046,7 +1107,7 @@ const AuthenticatedApp: React.FC<{
   );
 
   // Synchronous Track Change Handler: Guarantees audio & lyrics stay 100% in sync, AUTOPLAYS, and opens Now Playing drawer
-  const handleSelectTrack = useCallback((track: BackendRadioheadTrack) => {
+  const handleSelectTrack = useCallback((track: BackendRadioheadTrack, list?: Omit<PlayList, 'id'>) => {
 
     // On mobile, auto-navigate to player stage; on desktop, immediately pop open the Now Playing side drawer
     setMobileView('player');
@@ -1058,9 +1119,21 @@ const AuthenticatedApp: React.FC<{
     if (isSameTrack(track, activeTrack)) {
       togglePlay();
     } else {
+      setQueuedTrack(null);
+      setPlayList({ ...(list || NO_LIST), id: Date.now() });
+      safeLocalSet(kPlaySection, list?.section || '');
+      setListAnchor(list ? track : null);
+      startStation(track);
       playTrack(track);
     }
-  }, [activeTrack, togglePlay, playTrack]);
+  }, [activeTrack, togglePlay, playTrack, startStation, kPlaySection]);
+
+  // From a playlist, album or artist page: that page keeps playing in its order
+  const handleSelectFromPage = useCallback(
+    (track: BackendRadioheadTrack) =>
+      handleSelectTrack(track, indexOfTrack(displayTracks, track) >= 0 ? { section: activeAlbum, tracks: displayTracks } : undefined),
+    [handleSelectTrack, displayTracks, activeAlbum]
+  );
 
   // Persist manual queue & subscribe to RAM audio cache updates
   const updateManualQueue = useCallback(
@@ -1115,32 +1188,6 @@ const AuthenticatedApp: React.FC<{
     toast('Queue cleared', { tone: 'info', action: { label: 'Undo', onClick: () => updateManualQueue((prev) => [...cleared, ...prev]) } });
   }, [updateManualQueue, manualQueue]);
 
-  // Deterministic Fisher-Yates shuffle order so random switching is instant & prefetched!
-  useEffect(() => {
-    const source = displayTracks.length > 0 ? displayTracks : tracks;
-    if (!isShuffle || source.length <= 1) {
-      setShuffleOrder([]);
-      return;
-    }
-    const pool = source.filter((t) => !isSameTrack(t, activeTrack));
-    for (let i = pool.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [pool[i], pool[j]] = [pool[j], pool[i]];
-    }
-    setShuffleOrder(pool);
-  }, [isShuffle, activeAlbum, displayTracks.length]);
-
-  const upcomingAutoTracks = useMemo(() => {
-    const source = displayTracks.length > 0 ? displayTracks : tracks;
-    if (source.length === 0) return [];
-    if (isShuffle && shuffleOrder.length > 0) {
-      return shuffleOrder.filter((t) => !isSameTrack(t, activeTrack));
-    }
-    const currentIdx = indexOfTrack(source, activeTrack);
-    if (currentIdx === -1) return source;
-    return [...source.slice(currentIdx + 1), ...source.slice(0, currentIdx)];
-  }, [displayTracks, tracks, isShuffle, shuffleOrder, activeTrack]);
-
   // Background prefetch for what plays next (queue first, then shuffle/sequential):
   // - resolve the next few songs (tiny JSON, makes a skip start immediately)
   // - fully download only the very next one, to keep bandwidth and
@@ -1186,6 +1233,7 @@ const AuthenticatedApp: React.FC<{
         setIsLyricsExpanded(false);
         setRightPanelMode('nowplaying');
       }
+      setQueuedTrack(target);
       playTrack(target);
     },
     [manualQueue, updateManualQueue, playTrack]
@@ -1196,54 +1244,52 @@ const AuthenticatedApp: React.FC<{
   }, []);
 
   const handleNextTrack = useCallback(() => {
-    // 1. Always drain manual Queue first
+    // 1. The listener's own queue
     if (manualQueue.length > 0) {
       const nextQueued = manualQueue[0];
       updateManualQueue((prev) => prev.slice(1));
+      setQueuedTrack(nextQueued);
       playTrack(nextQueued);
       return;
     }
-
-    // 2. Shuffle mode: pull from pre-computed (and pre-cached!) shuffleOrder
-    const source = displayTracks.length > 0 ? displayTracks : tracks;
-    if (source.length === 0) return;
-
-    if (isShuffle) {
-      let pool = shuffleOrder.filter((t) => !isSameTrack(t, activeTrack));
-      if (pool.length === 0) {
-        pool = source.filter((t) => !isSameTrack(t, activeTrack));
-        for (let i = pool.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [pool[i], pool[j]] = [pool[j], pool[i]];
-        }
-      }
-      const nextTrk = pool[0] || source[0];
-      setShuffleOrder(pool.slice(1));
-      playTrack(nextTrk);
+    setQueuedTrack(null);
+    // 2. The rest of the playlist, album or mix  3. Similar songs
+    if (upcomingAutoTracks.length > 0) {
+      playTrack(upcomingAutoTracks[0]);
       return;
     }
-
-    // 3. Sequential next track
-    const currentIdx = indexOfTrack(source, activeTrack);
-    const nextIndex = ((currentIdx >= 0 ? currentIdx : -1) + 1) % source.length;
-    const nextTrk = source[nextIndex];
-    playTrack(nextTrk);
-  }, [manualQueue, updateManualQueue, displayTracks, tracks, activeTrack, isShuffle, shuffleOrder, playTrack]);
+    const from = activeTrackRef.current;
+    void nextStationTrack().then((next) => {
+      if (next && activeTrackRef.current === from) playTrack(next);
+    });
+  }, [manualQueue, updateManualQueue, upcomingAutoTracks, nextStationTrack, playTrack]);
 
   const handlePrevTrack = useCallback(() => {
-    const queue = displayTracks.length > 0 ? displayTracks : tracks;
-    if (queue.length === 0) return;
+    const here = isQueuedSong ? -1 : indexOfTrack(listOrder, activeTrack);
+    // Back from a queued song to the list song before it
+    const fromQueue = isQueuedSong && listPosition >= 0 ? listOrder[listPosition] : previousStationTrack;
+    const prevTrk = here > 0 ? listOrder[here - 1] : here < 0 ? fromQueue : null;
     // If track has been playing for more than 3 seconds, rewind to beginning
-    if (audioClock.get() > 3) {
+    if (audioClock.get() > 3 || !prevTrk) {
       seekToSeconds(0);
       return;
     }
-
-    const currentIdx = indexOfTrack(queue, activeTrack);
-    const prevIndex = ((currentIdx >= 0 ? currentIdx : 0) - 1 + queue.length) % queue.length;
-    const prevTrk = queue[prevIndex];
+    setQueuedTrack(null);
     playTrack(prevTrk);
-  }, [displayTracks, tracks, activeTrack, seekToSeconds, playTrack]);
+  }, [listOrder, listPosition, isQueuedSong, previousStationTrack, activeTrack, seekToSeconds, playTrack]);
+
+  // From "Next up": jump there and keep what follows
+  const handleSelectUpcoming = useCallback(
+    (track: BackendRadioheadTrack) => {
+      if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+        setIsLyricsExpanded(false);
+        setRightPanelMode('nowplaying');
+      }
+      setQueuedTrack(null);
+      playTrack(track);
+    },
+    [playTrack]
+  );
 
   // Keyboard Shortcuts: Space (Play/Pause), ArrowRight (Next), ArrowLeft (Prev)
   useEffect(() => {
@@ -1771,13 +1817,13 @@ const AuthenticatedApp: React.FC<{
                 isPlaying={isPlaying}
                 manualQueue={manualQueue}
                 upcomingTracks={upcomingAutoTracks}
-                isShuffle={isShuffle}
+                upcomingLabel={upcomingLabel}
                 isTrackCached={isTrackCached}
                 onPlayQueuedTrack={handlePlayQueuedTrack}
                 onRemoveQueuedTrack={handleRemoveQueuedTrack}
                 onMoveQueuedTrack={handleMoveQueuedTrack}
                 onClearQueue={handleClearQueue}
-                onSelectUpcomingTrack={handleSelectTrack}
+                onSelectUpcomingTrack={handleSelectUpcoming}
               />
             </div>
           ) : showLyrics && isLyricsExpanded ? (
@@ -1841,10 +1887,7 @@ const AuthenticatedApp: React.FC<{
               onGenreChange={setExploreGenre}
               activeTrack={activeTrack}
               isPlaying={isPlaying}
-              onSelectTrack={(trk, list) => {
-                setExploreList(list);
-                handleSelectTrack(trk);
-              }}
+              onSelectTrack={handleSelectTrack}
               onTogglePlay={togglePlay}
               onOpenArtist={openArtistItem}
               onOpenAlbum={openAlbumItem}
@@ -1872,10 +1915,7 @@ const AuthenticatedApp: React.FC<{
               onOpenAddArtist={() => setIsAddArtistModalOpen(true)}
               activeTrack={activeTrack}
               isPlaying={isPlaying}
-              onSelectTrack={(trk, list) => {
-                setHomePlaybackList(list);
-                handleSelectTrack(trk);
-              }}
+              onSelectTrack={(trk, list) => handleSelectTrack(trk, list && { section: '', tracks: list })}
               onTogglePlay={togglePlay}
               onRefresh={() => void loadHomeFeed(true)}
               isLikedTrack={isLiked}
@@ -1902,7 +1942,7 @@ const AuthenticatedApp: React.FC<{
               colors={albumColors}
               isPlaying={isPlaying}
               onTogglePlay={togglePlay}
-              onSelectTrack={handleSelectTrack}
+              onSelectTrack={handleSelectFromPage}
               friendStandbyInfo={{
                 friendName: friendPlayback?.friendName || 'Friend',
                 avatarUrl: friendPlayback?.avatarUrl,
@@ -1979,7 +2019,7 @@ const AuthenticatedApp: React.FC<{
                   onClose={() => setRightPanelMode(null)}
                   queueCount={manualQueue.length}
                   upcomingTracks={upcomingAutoTracks}
-                  onSelectUpcomingTrack={handleSelectTrack}
+                  onSelectUpcomingTrack={handleSelectUpcoming}
                   onAddToQueue={handleAddToQueue}
                   onSelectArtist={(artistName, trk) => handleOpenArtistPage(artistName, trk || activeTrack)}
                 />
@@ -2006,13 +2046,13 @@ const AuthenticatedApp: React.FC<{
                   isPlaying={isPlaying}
                   manualQueue={manualQueue}
                   upcomingTracks={upcomingAutoTracks}
-                  isShuffle={isShuffle}
+                  upcomingLabel={upcomingLabel}
                   isTrackCached={isTrackCached}
                   onPlayQueuedTrack={handlePlayQueuedTrack}
                   onRemoveQueuedTrack={handleRemoveQueuedTrack}
                   onMoveQueuedTrack={handleMoveQueuedTrack}
                   onClearQueue={handleClearQueue}
-                  onSelectUpcomingTrack={handleSelectTrack}
+                  onSelectUpcomingTrack={handleSelectUpcoming}
                   onClose={() => setRightPanelMode(null)}
                 />
               )}
@@ -2093,13 +2133,13 @@ const AuthenticatedApp: React.FC<{
             isPlaying={isPlaying}
             manualQueue={manualQueue}
             upcomingTracks={upcomingAutoTracks}
-            isShuffle={isShuffle}
+            upcomingLabel={upcomingLabel}
             isTrackCached={isTrackCached}
             onPlayQueuedTrack={handlePlayQueuedTrack}
             onRemoveQueuedTrack={handleRemoveQueuedTrack}
             onMoveQueuedTrack={handleMoveQueuedTrack}
             onClearQueue={handleClearQueue}
-            onSelectUpcomingTrack={handleSelectTrack}
+            onSelectUpcomingTrack={handleSelectUpcoming}
           />
         }
       />

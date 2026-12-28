@@ -22,6 +22,7 @@ interface CachePolicy {
 export const POLICY = {
   home: { fresh: 10 * MIN, stale: 2 * DAY },
   genre: { fresh: HOUR, stale: 7 * DAY },
+  similar: { fresh: DAY, stale: 14 * DAY },
   search: { fresh: 6 * HOUR, stale: 3 * DAY },
   artist: { fresh: 12 * HOUR, stale: 14 * DAY },
   album: { fresh: 7 * DAY, stale: 30 * DAY },
