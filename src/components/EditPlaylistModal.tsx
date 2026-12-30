@@ -77,13 +77,13 @@ export const EditPlaylistModal: React.FC<EditPlaylistModalProps> = ({
 
   return (
     <Sheet open={isOpen} onClose={onClose} title={title}>
-        <form onSubmit={submit} className="px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-5 overflow-y-auto custom-scrollbar">
+        <form onSubmit={submit} className="px-6 pt-1 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-5 overflow-y-auto">
           {/* Cover */}
           <div className="flex items-center gap-4">
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="group relative w-32 h-32 sm:w-36 sm:h-36 rounded-2xl overflow-hidden bg-[var(--k-hover)] flex-shrink-0 shadow-[0_14px_30px_-14px_rgba(0,0,0,0.6)]"
+              className="group relative w-32 h-32 sm:w-36 sm:h-36 rounded-[3px] overflow-hidden bg-hover flex-shrink-0 shadow-[var(--k-shadow-sleeve)]"
               aria-label="Change playlist photo"
             >
               {coverUrl ? (
@@ -108,19 +108,19 @@ export const EditPlaylistModal: React.FC<EditPlaylistModalProps> = ({
                   </span>
                 </>
               ) : (
-                <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-[var(--k-muted)] text-xs font-medium border border-dashed border-[var(--k-track)] rounded-2xl">
+                <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-muted text-xs font-medium">
                   <Camera className="w-6 h-6" aria-hidden="true" />
                   Add photo
                 </span>
               )}
             </button>
 
-            <div className="flex flex-col gap-2 min-w-0">
+            <div className="flex flex-col items-start gap-2 min-w-0">
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isProcessing}
-                className="k-press h-10 px-4 rounded-full bg-[var(--k-ink)] text-[var(--k-canvas)] text-[13px] font-semibold disabled:opacity-50"
+                className="btn btn-neutral k-press"
               >
                 Choose from gallery
               </button>
@@ -128,19 +128,19 @@ export const EditPlaylistModal: React.FC<EditPlaylistModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setCoverUrl('')}
-                  className="k-press h-10 px-4 rounded-full border border-[var(--k-line)] text-[13px] font-medium text-[var(--k-muted)] hover:text-[var(--k-ink)] flex items-center justify-center gap-1.5"
+                  className="btn k-press !px-2 text-muted hover:text-ink"
                 >
                   <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                   Remove photo
                 </button>
               )}
-              <p className="text-[11px] leading-snug text-[var(--k-muted)]">Photos are cropped to a square automatically.</p>
+              <p className="t-note">Photos are cropped to a square automatically.</p>
             </div>
             <input ref={fileInputRef} type="file" accept="image/*" onChange={pickFile} className="hidden" />
           </div>
 
           <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-[var(--k-muted)]">Name</span>
+            <span className="block text-[13px] font-semibold">Name</span>
             <input
               ref={nameRef}
               data-autofocus={initialName ? undefined : true}
@@ -148,19 +148,19 @@ export const EditPlaylistModal: React.FC<EditPlaylistModalProps> = ({
               onChange={(e) => setName(e.target.value)}
               maxLength={80}
               placeholder="Playlist name"
-              className="w-full h-12 px-4 rounded-xl bg-[var(--k-hover)] border border-[var(--k-line)] text-[15px] font-medium text-[var(--k-ink)] placeholder:text-[var(--k-muted)] outline-none focus:border-[#FF5E2B] transition-colors"
+              className="field"
             />
           </label>
 
           <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-[var(--k-muted)]">Description (optional)</span>
+            <span className="block text-[13px] font-semibold">Description (optional)</span>
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={2}
               maxLength={200}
               placeholder="Tell people a little about this playlist"
-              className="w-full px-4 py-3 rounded-xl bg-[var(--k-hover)] border border-[var(--k-line)] text-sm text-[var(--k-ink)] placeholder:text-[var(--k-muted)] outline-none focus:border-[#FF5E2B] resize-none transition-colors"
+              className="field resize-none"
             />
           </label>
 

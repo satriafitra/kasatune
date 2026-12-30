@@ -1,3 +1,5 @@
+/* Base rules and the log in / sign up page. Everything after log in is styled by
+ * styles/tokens.css and styles/app.css (under html.kt). */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -122,155 +124,6 @@ html.theme-light {
 }
 
 @layer components {
-  /* Calm canvas: one soft warm light source, no competing glows */
-  .kasatune-unified-canvas {
-    background-color: #050507;
-    background-image:
-      radial-gradient(ellipse 60% 42% at 85% -10%, rgba(255, 94, 43, 0.13) 0%, transparent 70%),
-      linear-gradient(180deg, #050507 0%, #08080B 60%, #0A0A0D 100%);
-  }
-
-  /* ------------------------------------------------------------------------
-   * Motion system
-   * Every interactive surface uses one of these so hover feels consistent:
-   *   k-press      tactile press-in on click
-   *   k-icon-btn   round hover fill that grows from the center
-   *   k-navlink    underline that sweeps in from the left
-   *   k-card       lift + artwork zoom + play button rising into place
-   *   k-row        track row: index swaps to play, actions slide in
-   *   k-avatar     artist portrait: ring + zoom
-   * ---------------------------------------------------------------------- */
-  .k-press {
-    transition:
-      transform 180ms var(--k-ease-out),
-      background-color 200ms ease,
-      color 200ms ease,
-      border-color 200ms ease,
-      box-shadow 260ms var(--k-ease-out),
-      opacity 200ms ease;
-  }
-  .k-press:active:not(:disabled) {
-    transform: scale(0.95);
-    transition-duration: 90ms;
-  }
-
-  .k-icon-btn {
-    position: relative;
-    isolation: isolate;
-  }
-  .k-icon-btn::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: currentColor;
-    opacity: 0;
-    transform: scale(0.5);
-    transition: opacity 220ms ease, transform 340ms var(--k-ease-out);
-    z-index: -1;
-  }
-  .k-icon-btn:hover::before,
-  .k-icon-btn:focus-visible::before {
-    opacity: 0.1;
-    transform: scale(1);
-  }
-
-  .k-navlink {
-    position: relative;
-    transition: color 200ms ease;
-  }
-  .k-navlink::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: -3px;
-    height: 2px;
-    border-radius: 2px;
-    background: var(--k-accent);
-    transform: scaleX(0);
-    transform-origin: right center;
-    transition: transform 380ms var(--k-ease-out), opacity 200ms ease;
-    opacity: 0.5;
-  }
-  .k-navlink:hover::after {
-    transform: scaleX(1);
-    transform-origin: left center;
-  }
-  .k-navlink[aria-current='page']::after {
-    transform: scaleX(1);
-    opacity: 1;
-  }
-
-  .k-card {
-    transition: transform 460ms var(--k-ease-out);
-  }
-  .k-card .k-card-art {
-    transition: box-shadow 460ms var(--k-ease-out);
-  }
-  .k-card .k-card-play {
-    opacity: 0;
-    transform: translateY(10px) scale(0.85);
-    transition:
-      opacity 220ms ease,
-      transform 420ms var(--k-ease-spring),
-      background-color 200ms ease;
-  }
-  .k-card .k-card-play[data-active='true'] {
-    opacity: 1;
-    transform: none;
-  }
-  .k-card .k-card-shade {
-    opacity: 0;
-    transition: opacity 320ms ease;
-  }
-
-  .k-row {
-    transition: background-color 180ms ease;
-  }
-  .k-row:hover {
-    background-color: var(--k-hover);
-  }
-  .k-row .k-row-index,
-  .k-row .k-row-play {
-    transition: opacity 160ms ease, transform 260ms var(--k-ease-out);
-  }
-  .k-row .k-row-play {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-  .k-row .k-row-actions > * {
-    transition: opacity 200ms ease, transform 300ms var(--k-ease-out), color 180ms ease;
-  }
-
-  .k-avatar .k-avatar-frame {
-    transition: box-shadow 380ms var(--k-ease-out), transform 460ms var(--k-ease-out);
-  }
-
-  .k-link-underline {
-    background-image: linear-gradient(currentColor, currentColor);
-    background-size: 0% 1px;
-    background-position: 0 100%;
-    background-repeat: no-repeat;
-    transition: background-size 320ms var(--k-ease-out), color 200ms ease;
-  }
-  .k-link-underline:hover {
-    background-size: 100% 1px;
-  }
-
-  @keyframes k-shimmer {
-    from {
-      background-position: -200% 0;
-    }
-    to {
-      background-position: 200% 0;
-    }
-  }
-  .k-skeleton {
-    background: linear-gradient(90deg, rgba(255, 255, 255, 0.035) 25%, rgba(255, 255, 255, 0.08) 50%, rgba(255, 255, 255, 0.035) 75%);
-    background-size: 200% 100%;
-    animation: k-shimmer 1.6s linear infinite;
-  }
 
   @keyframes k-page-in {
     from {
@@ -285,92 +138,10 @@ html.theme-light {
   .k-page-in {
     animation: k-page-in 420ms var(--k-ease-out) both;
   }
-
-  @keyframes k-spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-  .k-buffer-ring {
-    animation: k-spin 0.9s linear infinite;
-  }
 }
 
-/* Hover effects only on devices that really hover (no sticky hover on touch) */
-@media (hover: hover) and (pointer: fine) {
-  .k-card:hover {
-    transform: translateY(-4px);
-  }
-  .k-card:hover .k-card-art {
-    box-shadow: var(--k-shadow-lift);
-  }
-  .k-card:hover .k-card-play,
-  .k-card:focus-within .k-card-play {
-    opacity: 1;
-    transform: none;
-  }
-  .k-card:hover .k-card-shade {
-    opacity: 1;
-  }
-  .k-card .k-card-play:hover {
-    background-color: var(--k-accent-hover);
-  }
-
-  .k-row:hover .k-row-index {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-  .k-row:hover .k-row-play {
-    opacity: 1;
-    transform: none;
-  }
-  .k-row .k-row-actions > .k-reveal {
-    opacity: 0;
-    transform: translateX(6px);
-  }
-  .k-row:hover .k-row-actions > .k-reveal,
-  .k-row:focus-within .k-row-actions > .k-reveal {
-    opacity: 1;
-    transform: none;
-  }
-
-  .k-avatar:hover .k-avatar-frame {
-    transform: translateY(-3px);
-    box-shadow: 0 0 0 2px var(--k-canvas), 0 0 0 4px var(--k-accent), 0 18px 36px -14px rgba(0, 0, 0, 0.7);
-  }
-}
 
 @layer components {
-
-
-  /* Neutral flat fallback lyrics surface (overridden inline by active album's extracted neutral color) */
-  .kasatune-lyrics-bg {
-    background-color: #17171C;
-  }
-
-  /* Glass costs GPU time on every scrolled frame: only the player dock blurs, and only a little */
-  .kasatune-glass {
-    background: #0C0C10;
-    border: 1px solid rgba(255, 255, 255, 0.09);
-  }
-
-  .kasatune-glass-drawer {
-    background: linear-gradient(180deg, #16161B 0%, #0E0E12 100%);
-    border: 1px solid rgba(255, 255, 255, 0.10);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.09),
-      -12px 0 36px rgba(0, 0, 0, 0.5);
-  }
-
-  .kasatune-glass-dock {
-    background: linear-gradient(135deg, rgba(20, 20, 26, 0.86) 0%, rgba(12, 12, 16, 0.9) 100%);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.11);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.10),
-      0 14px 34px rgba(0, 0, 0, 0.5);
-  }
 
   /* Smooth inside-frame artwork zoom */
   .kasatune-photo {
@@ -380,56 +151,6 @@ html.theme-light {
 
   .group:hover .kasatune-photo {
     transform: scale(1.045);
-  }
-
-  .kasatune-lyric-font {
-    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    line-height: 1.35;
-    letter-spacing: -0.02em;
-    font-feature-settings: normal;
-    font-variation-settings: normal;
-  }
-
-  .kasatune-lyric-line {
-    transition: opacity 320ms ease, transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
-    transform-origin: left center;
-  }
-
-  .kasatune-lyric-active {
-    color: #FFFFFF;
-    opacity: 1;
-    transform: scale(1);
-    font-weight: 800;
-  }
-
-  .kasatune-lyric-inactive {
-    color: rgba(255, 255, 255, 0.92);
-    opacity: 0.46;
-    transform: scale(0.975);
-    font-weight: 700;
-  }
-
-  .kasatune-lyric-inactive:hover,
-  .kasatune-lyric-inactive:focus-visible {
-    opacity: 0.92;
-    transform: scale(0.99);
-  }
-
-  .kasatune-lyrics-mask {
-    -webkit-mask-image: linear-gradient(
-      to bottom,
-      transparent 0%,
-      black 9%,
-      black 88%,
-      transparent 100%
-    );
-    mask-image: linear-gradient(
-      to bottom,
-      transparent 0%,
-      black 9%,
-      black 88%,
-      transparent 100%
-    );
   }
 
   .kasatune-auth-glass {
@@ -528,50 +249,6 @@ html.theme-light .custom-scrollbar::-webkit-scrollbar-thumb {
 html.theme-light ::-webkit-scrollbar-thumb:hover,
 html.theme-light .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(21, 21, 25, 0.32);
-}
-
-html.theme-light .kasatune-unified-canvas {
-  background-color: #F6F4EF;
-  background-image:
-    radial-gradient(ellipse 68% 52% at 78% -6%, rgba(255, 94, 43, 0.16) 0%, rgba(255, 138, 76, 0.07) 44%, transparent 74%),
-    radial-gradient(ellipse 54% 48% at 14% 20%, rgba(255, 154, 98, 0.10) 0%, transparent 66%),
-    linear-gradient(180deg, #F8F6F2 0%, #F4F1EA 55%, #EFECE4 100%);
-}
-
-
-html.theme-light .kasatune-lyrics-bg {
-  background-color: #17171C;
-}
-
-html.theme-light .kasatune-glass {
-  background: #FDFCFA;
-  border: 1px solid rgba(21, 21, 25, 0.09);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    0 10px 30px rgba(21, 21, 25, 0.06);
-}
-
-html.theme-light header.kasatune-glass {
-  border-top: 0;
-  border-left: 0;
-  border-right: 0;
-  box-shadow: 0 6px 24px rgba(21, 21, 25, 0.05);
-}
-
-html.theme-light .kasatune-glass-drawer {
-  background: linear-gradient(180deg, #FFFFFF 0%, #F9F6F1 100%);
-  border: 1px solid rgba(21, 21, 25, 0.10);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.92),
-    -20px 0 54px rgba(21, 21, 25, 0.12);
-}
-
-html.theme-light .kasatune-glass-dock {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.92) 0%, rgba(247, 244, 238, 0.94) 100%);
-  border: 1px solid rgba(21, 21, 25, 0.10);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.92),
-    0 18px 44px rgba(21, 21, 25, 0.12);
 }
 
 html.theme-light .kasatune-auth-glass {
@@ -711,7 +388,6 @@ html.theme-light .border-white\/\[0\.09\] {
 
 @media (prefers-reduced-motion: reduce) {
   .kasatune-photo,
-  .kasatune-lyric-line,
   * {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
@@ -726,178 +402,11 @@ html.theme-light .border-white\/\[0\.09\] {
 /* ---------------------------------------------------------------------------
  * Track "⋯" menu (portal popover)
  * ------------------------------------------------------------------------- */
-@layer components {
-  .k-menu {
-    border: 1px solid var(--k-line);
-    box-shadow: var(--k-shadow-lift), 0 2px 6px rgba(0, 0, 0, 0.18);
-    animation: k-menu-in 170ms var(--k-ease-out);
-  }
-  .k-menu-item {
-    transition: background-color 140ms ease, color 140ms ease;
-  }
-  .k-menu-item:hover,
-  .k-menu-item:focus-visible {
-    background: var(--k-hover);
-  }
-  .k-menu-item:focus-visible {
-    box-shadow: inset 0 0 0 1.5px var(--k-accent);
-  }
-  .k-menu-item.k-menu-danger {
-    color: #ff5a4e;
-  }
-  .k-menu-item.k-menu-danger:hover {
-    background: rgba(255, 90, 78, 0.1);
-  }
-  /* trigger stays visible + filled while its menu is open */
-  .k-menu-open::before {
-    opacity: 0.12 !important;
-    transform: scale(1) !important;
-  }
-}
-
-@keyframes k-menu-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .k-menu {
-    animation: none;
-  }
-}
 
 /* "⋯" on artwork cards: readable on any cover, revealed on hover/focus */
-@layer components {
-  .k-card-menu > button {
-    background: rgba(0, 0, 0, 0.62) !important;
-    color: #fff !important;
-  }
-}
-@media (hover: hover) and (pointer: fine) {
-  .k-card .k-card-menu {
-    opacity: 0;
-    transform: translateY(-4px);
-    transition: opacity 200ms ease, transform 260ms var(--k-ease-out);
-  }
-  .k-card:hover .k-card-menu,
-  .k-card:focus-within .k-card-menu,
-  .k-card .k-card-menu:has(.k-menu-open) {
-    opacity: 1;
-    transform: none;
-  }
-}
 
 /* ---------------------------------------------------------------------------
  * Sheets & overlays (edit playlist, mobile search, mobile player)
  * ------------------------------------------------------------------------- */
-@keyframes k-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@keyframes k-sheet-up {
-  from { transform: translateY(100%); }
-  to { transform: none; }
-}
-@keyframes k-pop-in {
-  from { opacity: 0; transform: translateY(8px) scale(0.98); }
-  to { opacity: 1; transform: none; }
-}
-.k-fade-in {
-  animation: k-fade-in 200ms ease both;
-}
-.k-toast {
-  animation: k-pop-in 240ms var(--k-ease-out) both;
-}
-@keyframes k-drawer-in {
-  from { opacity: 0; transform: translateX(20px); }
-  to { opacity: 1; transform: none; }
-}
-.k-drawer-in {
-  animation: k-drawer-in 300ms var(--k-ease-out) both;
-}
-/* Home sections below the fold are only laid out and painted when they come near */
-.k-section {
-  /* Room for shelves and hover effects: content-visibility clips at the box edge */
-  margin-inline: -1rem;
-  padding-inline: 1rem;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 320px;
-}
-@media (min-width: 640px) {
-  .k-section {
-    margin-inline: -2rem;
-    padding-inline: 2rem;
-  }
-}
-.k-sheet {
-  animation: k-sheet-up 360ms var(--k-ease-out) backwards;
-}
-@media (min-width: 640px) {
-  .k-sheet {
-    animation: k-pop-in 260ms var(--k-ease-out) backwards;
-  }
-}
 
 /* Horizontal shelves on phones: no scrollbar, momentum + snap */
-@media (max-width: 767.98px) {
-  .k-shelf {
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior-x: contain;
-  }
-  .k-shelf::-webkit-scrollbar {
-    display: none;
-  }
-}
-
-/* Mobile bottom nav: active pill indicator */
-.k-tab {
-  -webkit-tap-highlight-color: transparent;
-}
-.k-tab .k-tab-icon {
-  transition: background-color 220ms ease, color 200ms ease, transform 260ms var(--k-ease-out);
-}
-.k-tab:active .k-tab-icon {
-  transform: scale(0.92);
-}
-.k-tab[aria-current='page'] .k-tab-icon {
-  background: rgba(255, 94, 43, 0.14);
-  color: var(--k-accent);
-}
-
-/* Library rows (mobile Koleksi) */
-.k-lib-row {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.375rem 0.5rem;
-  border-radius: 0.875rem;
-  text-align: left;
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color 160ms ease, transform 200ms var(--k-ease-out);
-}
-.k-lib-row:active {
-  background: var(--k-hover);
-  transform: scale(0.985);
-}
-@media (hover: hover) and (pointer: fine) {
-  .k-lib-row:hover {
-    background: var(--k-hover);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .k-fade-in,
-  .k-toast,
-  .k-drawer-in,
-  .k-sheet {
-    animation: none;
-  }
-}

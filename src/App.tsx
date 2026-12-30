@@ -4,9 +4,8 @@
  * does not re-render this component.
  */
 
-import React, { Suspense, useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { Plus, Radio, X, Home, Library, Search } from 'lucide-react';
-import { Navbar } from './components/Navbar';
+import React, { Suspense, useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from 'react';
+import { NavWords, TopBar, type NavId } from './components/TopBar';
 import type { KasatuneTheme } from './components/SettingsPage';
 import { HomeFeed } from './components/HomeFeed';
 import { ConfirmDialog, StateMessage, Toaster, toast, type ConfirmRequest } from './components/Feedback';
@@ -24,14 +23,14 @@ import {
   scopedStorageKey,
   type AuthUser,
 } from './utils/authStore';
-import type { AlbumFilterType } from './components/DiscordServerRail';
-import { matchesAlbumFilter } from './components/TrackListSidebar';
-import { AlbumShowcase } from './components/AlbumShowcase';
-import { DynamicLyrics } from './components/DynamicLyrics';
-import { NowPlayingPanel } from './components/NowPlayingPanel';
-import { QueuePanel } from './components/QueuePanel';
-import { PlayerBar } from './components/PlayerBar';
-import { FriendSpotifyCard } from './components/FriendSpotifyCard';
+import { matchesAlbumFilter, type AlbumFilterType } from './data/sections';
+import { SongPage } from './components/SongPage';
+import { LivePage } from './components/LivePage';
+import { Collection, type CollectionTab } from './components/Collection';
+import { Deck, DeckSheet, Lip, Spine, type DeckMode, type DeckPlayer } from './components/Deck';
+import { LyricsStage, type LyricsProps } from './components/Lyrics';
+import type { QueueProps } from './components/Queue';
+import { useLayoutMode } from './hooks/useLayoutMode';
 import { useSpotifyAuth } from './hooks/useSpotifyAuth';
 import { useMusicSync } from './hooks/useMusicSync';
 import { useAlbumColor } from './hooks/useAlbumColor';
@@ -42,7 +41,7 @@ import { useStation } from './hooks/useStation';
 import { useCustomPlaylist, DEFAULT_FAVORITES_COVER } from './hooks/useCustomPlaylist';
 import { usePlaylists, PLAYLIST_SECTION_PREFIX, playlistIdFromSection } from './hooks/usePlaylists';
 import { TrackActionsContext, type TrackActions } from './components/TrackMenu';
-import { PlaylistsHub, PlaylistCover, FavoritesCover, isCustomFavoritesCover } from './components/PlaylistsHub';
+import { PlaylistCover, FavoritesCover, isCustomFavoritesCover } from './components/Covers';
 import { EditPlaylistModal } from './components/EditPlaylistModal';
 import type { BackendRadioheadTrack } from './api/backend';
 import { hasNamesake, mainArtist, sameArtist, songKey, squash } from './utils/songIdentity';
@@ -63,7 +62,6 @@ import {
 } from './api/liveSearch';
 import { LIBRARY_TRACKS, refreshTrack } from './data/library';
 import { audioClock, displayClock, friendClock } from './utils/clock';
-import { sizedImage } from './utils/format';
 import { lazyPage } from './utils/lazyPage';
 import { DEMO, DEMO_USER, demoThemeOverride, getSilentAudioUrl } from './demo/demoMode';
 import {
@@ -108,7 +106,7 @@ class PageBoundary extends React.Component<{ children: React.ReactNode }, { fail
   render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <div className="h-full min-h-[50vh] flex items-center justify-center">
+      <div className="h-full min-h-[50vh] flex items-center justify-center px-6">
         <StateMessage
           error
           title="Couldn’t open this page"
@@ -186,13 +184,17 @@ const AuthenticatedApp: React.FC<{
   const kDiscordId = scopedStorageKey(authUser.email, 'kasatune_discord_user_id');
   const kListeningStats = scopedStorageKey(authUser.email, 'kasatune_listening_stats_v1');
 
-  const [rightPanelMode, setRightPanelMode] = useState<'nowplaying' | 'lyrics' | 'queue' | null>(null);
-  const [isLyricsExpanded, setIsLyricsExpanded] = useState<boolean>(false);
+  // The deck: what its window shows, and whether it is folded (desktop) or opened over the page (tablet, phone)
+  const layout = useLayoutMode();
+  const [deckMode, setDeckMode] = useState<DeckMode>('record');
+  const [isDeckFolded, setIsDeckFolded] = useState(() => localStorage.getItem('kasatune_deck_folded_v1') === '1');
+  const [isDeckOpen, setIsDeckOpen] = useState(false);
+  const [isLyricsFull, setIsLyricsFull] = useState(false);
+  const foldDeck = useCallback((folded: boolean) => {
+    setIsDeckFolded(folded);
+    safeLocalSet('kasatune_deck_folded_v1', folded ? '1' : '0');
+  }, []);
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
-  const showNowPlaying = rightPanelMode === 'nowplaying';
-  const showLyrics = rightPanelMode === 'lyrics';
-  const showQueue = rightPanelMode === 'queue';
-  const isDesktopDrawerOpen = Boolean(rightPanelMode && !(showLyrics && isLyricsExpanded));
   const [searchFilter, setSearchFilter] = useState('');
   const [exploreQuery, setExploreQuery] = useState('');
   const [exploreGenre, setExploreGenre] = useState('');
@@ -222,8 +224,6 @@ const AuthenticatedApp: React.FC<{
     } catch {}
     return { totalSeconds: 0, byArtist: {} };
   });
-  const [mobileView, setMobileView] = useState<'player' | 'lyrics' | 'queue' | 'sidebar'>('player');
-  const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const [, setCacheTick] = useState(0);
   const [manualQueue, setManualQueue] = useState<BackendRadioheadTrack[]>(() => {
     try {
@@ -448,9 +448,7 @@ const AuthenticatedApp: React.FC<{
     if (!isSettingsPath()) {
       window.history.pushState({ kasatuneSettings: true }, '', '/settings');
     }
-    setMobileView('player');
-    setRightPanelMode(null);
-    setIsLyricsExpanded(false);
+    setIsLyricsFull(false);
     setPage('settings');
   }, []);
   const closeSettings = useCallback(() => {
@@ -616,8 +614,8 @@ const AuthenticatedApp: React.FC<{
     onAccountLogout();
   }, [authUser.email, pinnedServers, manualQueue, customPlaylist, playlists, activeAlbum, currentAlbumEntity, kPinned, kQueue, onAccountLogout]);
 
-  // 3. Dynamic Color Extraction from Album Art via ColorThief
-  const albumColors = useAlbumColor(activeTrack.coverUrl);
+  // 3. The deck takes its colour from the cover
+  const deckColors = useAlbumColor(activeTrack.coverUrl);
 
   const audioErrorFallbackIdRef = useRef<string>('');
   const activeTrackRef = useRef(activeTrack);
@@ -1005,6 +1003,7 @@ const AuthenticatedApp: React.FC<{
   // Open a section, artist or album. This never starts playback: the listener picks a song.
   const handleSelectAlbum = useCallback(
     (album: AlbumFilterType | string, serverItem?: PinnedServerItem) => {
+      setIsLyricsFull(false);
       setActiveAlbum(album as AlbumFilterType);
       safeLocalSet(kActiveAlbum, album);
       if (album === 'friend') {
@@ -1060,8 +1059,6 @@ const AuthenticatedApp: React.FC<{
             if (!id) return handleOpenArtistPage(name);
             const page = `online-artist-dz-${id}`;
             handleSelectAlbum(page, { id: page, name, artist: name, albumTitle: '', imageUrl: song.coverUrl, type: 'artist' });
-            setMobileView('player');
-            setIsLyricsExpanded(false);
             leaveSettingsRef.current();
           });
         return;
@@ -1095,8 +1092,7 @@ const AuthenticatedApp: React.FC<{
 
       setActiveAlbum(targetAlbumId as AlbumFilterType);
       setCurrentAlbumEntity(resolvedEntity);
-      setMobileView('player');
-      setIsLyricsExpanded(false);
+      setIsLyricsFull(false);
       leaveSettingsRef.current();
       try {
         safeLocalSet(kActiveAlbum, targetAlbumId);
@@ -1106,16 +1102,8 @@ const AuthenticatedApp: React.FC<{
     [pinnedServers, kActiveAlbum, kActiveEntity, handleSelectAlbum]
   );
 
-  // Synchronous Track Change Handler: Guarantees audio & lyrics stay 100% in sync, AUTOPLAYS, and opens Now Playing drawer
+  // The listener picks a song: play it, or pause when it is the one that plays
   const handleSelectTrack = useCallback((track: BackendRadioheadTrack, list?: Omit<PlayList, 'id'>) => {
-
-    // On mobile, auto-navigate to player stage; on desktop, immediately pop open the Now Playing side drawer
-    setMobileView('player');
-    if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
-      setIsLyricsExpanded(false);
-      setRightPanelMode('nowplaying');
-    }
-
     if (isSameTrack(track, activeTrack)) {
       togglePlay();
     } else {
@@ -1235,10 +1223,6 @@ const AuthenticatedApp: React.FC<{
       const target = manualQueue[index];
       if (!target) return;
       updateManualQueue((prev) => prev.slice(index + 1));
-      if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
-        setIsLyricsExpanded(false);
-        setRightPanelMode('nowplaying');
-      }
       setQueuedTrack(target);
       playTrack(target);
     },
@@ -1287,10 +1271,6 @@ const AuthenticatedApp: React.FC<{
   // From "Next up": jump there and keep what follows
   const handleSelectUpcoming = useCallback(
     (track: BackendRadioheadTrack) => {
-      if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
-        setIsLyricsExpanded(false);
-        setRightPanelMode('nowplaying');
-      }
       setQueuedTrack(null);
       playTrack(track);
     },
@@ -1307,6 +1287,8 @@ const AuthenticatedApp: React.FC<{
       if (document.querySelector('.k-sheet[aria-modal="true"]')) return;
 
       if (e.code === 'Space') {
+        // Space presses a button that was reached with the keyboard
+        if ((e.target as HTMLElement).matches('button:focus-visible, a:focus-visible')) return;
         e.preventDefault();
         togglePlay();
       } else if (e.code === 'ArrowRight') {
@@ -1316,8 +1298,7 @@ const AuthenticatedApp: React.FC<{
         e.preventDefault();
         handlePrevTrack();
       } else if (e.key === 'Escape') {
-        setIsLyricsExpanded(false);
-        setRightPanelMode(null);
+        setIsLyricsFull(false);
       }
     };
 
@@ -1329,7 +1310,6 @@ const AuthenticatedApp: React.FC<{
     (id: string) => {
       leaveSettingsRef.current();
       handleSelectAlbum(`${PLAYLIST_SECTION_PREFIX}${id}`);
-      setMobileView('player');
     },
     [handleSelectAlbum]
   );
@@ -1397,7 +1377,7 @@ const AuthenticatedApp: React.FC<{
       title: 'Log out of Kasatune?',
       message: (
         <>
-          You’re logged in as <strong className="font-semibold text-[var(--k-ink)] break-words">{authUser.name}</strong> ({authUser.email}). Your artists, liked songs and
+          You’re logged in as <strong className="font-semibold text-ink break-words">{authUser.name}</strong> ({authUser.email}). Your artists, liked songs and
           listening stats stay saved for next time.
         </>
       ),
@@ -1444,7 +1424,6 @@ const AuthenticatedApp: React.FC<{
       } else {
         handleOpenArtistPage(item.artist || item.name);
       }
-      setMobileView('player');
     },
     [handleSelectAlbum, handleOpenArtistPage]
   );
@@ -1467,12 +1446,10 @@ const AuthenticatedApp: React.FC<{
           };
       leaveSettingsRef.current();
       handleSelectAlbum(entity.id as AlbumFilterType, entity);
-      setMobileView('player');
     },
     [handleSelectAlbum]
   );
 
-  const [initialPlayerSheet] = useState(() => initialRouteRef.current.player || null);
   const routeAppliedRef = useRef(false);
   useEffect(() => {
     const r = initialRouteRef.current;
@@ -1541,8 +1518,7 @@ const AuthenticatedApp: React.FC<{
           break;
         }
         case 'lyrics':
-          setRightPanelMode('lyrics');
-          setIsLyricsExpanded(true);
+          setIsLyricsFull(true);
           break;
         case 'settings':
           setPage('settings');
@@ -1550,9 +1526,12 @@ const AuthenticatedApp: React.FC<{
         default:
           break;
       }
-      if (r.panel && r.kind !== 'lyrics') {
-        setRightPanelMode(r.panel);
-        setIsLyricsExpanded(false);
+      // ?panel= picks the window of the deck, ?player= also opens it on small screens
+      const view = r.player || r.panel;
+      if (view) {
+        setDeckMode(view === 'lyrics' || view === 'queue' ? view : 'record');
+        if (window.innerWidth >= 1024) setIsDeckFolded(false);
+        else if (r.player) setIsDeckOpen(true);
       }
       if (r.modal === 'add-artist') setIsAddArtistModalOpen(true);
       else if (r.modal === 'new-playlist') setPlaylistEditor({ kind: 'new' });
@@ -1579,281 +1558,125 @@ const AuthenticatedApp: React.FC<{
       activeAlbum,
       currentAlbumEntity,
       { q: exploreQuery, genre: exploreGenre },
-      showLyrics && isLyricsExpanded
+      isLyricsFull
     );
     if (window.location.pathname + window.location.search !== path) {
       window.history.replaceState(window.history.state, '', path);
     }
-  }, [activeAlbum, currentAlbumEntity, page, exploreQuery, exploreGenre, showLyrics, isLyricsExpanded]);
+  }, [activeAlbum, currentAlbumEntity, page, exploreQuery, exploreGenre, isLyricsFull]);
 
-  // Mobile bottom nav
-  type MobileTab = 'home' | 'search' | 'library' | 'live';
-  const isLibrarySection =
-    activeAlbum === 'favorites' || activeAlbum === 'playlists' || activeAlbum.startsWith(PLAYLIST_SECTION_PREFIX);
-  const mobileTab: MobileTab | null = isMobileSearchOpen || (activeAlbum === 'explore' && mobileView !== 'sidebar' && page !== 'settings')
-    ? 'search'
-    : mobileView === 'sidebar'
-      ? 'library'
-      : page === 'settings'
-        ? null
+  // ---- Navigation ----------------------------------------------------------
+  const isCollection = ['favorites', 'playlists', 'artists'].includes(activeAlbum) || activeAlbum.startsWith(PLAYLIST_SECTION_PREFIX);
+  const currentNav: NavId | null =
+    page === 'settings' || isLyricsFull
+      ? null
+      : activeAlbum === 'home' || activeAlbum === 'explore'
+        ? activeAlbum
         : activeAlbum === 'friend'
           ? 'live'
-          : isLibrarySection
-            ? 'library'
-            : 'home';
-
-  const handleMobileTab = (tab: MobileTab) => {
-    if (tab === 'search') {
-      setIsMobileSearchOpen(false);
-      leaveSettings();
-      openExplore();
-      setMobileView('player');
-      return;
-    }
-    setIsMobileSearchOpen(false);
+          : isCollection
+            ? 'collection'
+            : null;
+  const goTo = (id: NavId) => {
     leaveSettings();
-    if (tab === 'home') {
-      if (activeAlbum !== 'home') handleSelectAlbum('home');
-      setMobileView('player');
-    } else if (tab === 'library') {
-      setMobileView('sidebar');
-    } else {
-      handleConnectFriendSpotify();
-      setMobileView('player');
-    }
+    if (id === 'home') handleSelectAlbum('home');
+    else if (id === 'explore') openExplore();
+    else if (id === 'collection') handleSelectAlbum('playlists');
+    else handleConnectFriendSpotify();
   };
+  const openSection = (section: CollectionTab) => handleSelectAlbum(section);
+  const collectionCounts: Record<CollectionTab, number> = { playlists: playlists.length, favorites: likedTrackIds.length, artists: pinnedServers.length };
+  const openSavedArtist = (srv: PinnedServerItem) => handleSelectAlbum(srv.id, srv);
+
+  // ---- The deck ------------------------------------------------------------
+  const deckPlayer: DeckPlayer = {
+    track: activeTrack,
+    theme: deckColors,
+    durationSec: displayDurationMs / 1000,
+    isPlaying,
+    isBuffering,
+    isShuffle,
+    isRepeat,
+    isLiked: isLiked(activeTrack.id),
+    volume,
+    next: [
+      ...manualQueue.slice(0, 6).map((track, i) => ({ track, play: () => handlePlayQueuedTrack(i) })),
+      ...upcomingAutoTracks.slice(0, 6).map((track) => ({ track, play: () => handleSelectUpcoming(track) })),
+    ],
+    onTogglePlay: togglePlay,
+    onNext: handleNextTrack,
+    onPrev: handlePrevTrack,
+    onToggleShuffle: toggleShuffle,
+    onToggleRepeat: toggleRepeat,
+    onToggleLike: () => trackActions.toggleLike(activeTrack),
+    onVolume: setVolume,
+    onSeek: seekToSeconds,
+    onOpenArtist: (name) => handleOpenArtistPage(name, activeTrack),
+  };
+  const lyricsProps: LyricsProps = { songId: activeTrack.id, state: lyrics, onRetry: retryLyrics, onSeekMs: handleSeekFromLyrics };
+  const queueProps: QueueProps = {
+    manualQueue,
+    upcomingTracks: upcomingAutoTracks,
+    upcomingLabel,
+    isTrackCached,
+    onPlayQueued: handlePlayQueuedTrack,
+    onRemove: handleRemoveQueuedTrack,
+    onMove: handleMoveQueuedTrack,
+    onClear: handleClearQueue,
+    onPlayUpcoming: handleSelectUpcoming,
+  };
+  const deck = {
+    player: deckPlayer,
+    mode: deckMode,
+    onMode: setDeckMode,
+    lyrics: lyricsProps,
+    queue: queueProps,
+    onExpandLyrics: () => {
+      setIsLyricsFull(true);
+      setDeckMode('record');
+    },
+  };
+
+  const pageKey = isLyricsFull ? 'lyrics' : page === 'settings' ? 'settings' : activeAlbum;
+  const isCollectionPage = activeAlbum === 'playlists' || activeAlbum === 'artists';
 
   return (
     <TrackActionsContext.Provider value={trackActions}>
-    <div className="relative h-[100dvh] w-full kasatune-unified-canvas text-[#FAFAFA] flex flex-col overflow-hidden font-sans select-none">
+    <div className="app select-none">
+      {layout === 'desktop' && !isDeckFolded && <Deck {...deck} onCollapse={() => foldDeck(true)} onGoHome={() => goTo('home')} />}
+      {(layout === 'tablet' || (layout === 'desktop' && isDeckFolded)) && (
+        <Spine player={deckPlayer} onGoHome={() => goTo('home')} onOpen={() => (layout === 'desktop' ? foldDeck(false) : setIsDeckOpen(true))} />
+      )}
 
-      {/* 1. Floating Minimal Top Bar */}
-      <Navbar
-        searchQuery={searchFilter}
-        onSearchChange={setSearchFilter}
-        isFriendConnected={isFriendSyncConnected}
-        onConnectFriendSpotify={() => {
-          leaveSettings();
-          handleConnectFriendSpotify();
-        }}
-        activeSection={activeAlbum}
-        onSelectSection={(sec) => {
-          leaveSettings();
-          handleSelectAlbum(sec);
-          setMobileView('player');
-        }}
-        isSettingsActive={page === 'settings'}
-        onOpenSettings={openSettings}
-        likedCount={likedTrackIds.length}
-        pinnedCount={pinnedServers.length}
-        playlistCount={playlists.length}
-        mobileSearchOpen={isMobileSearchOpen}
-        onMobileSearchOpenChange={setIsMobileSearchOpen}
-        tracks={tracks}
-        ownTracks={ownTracks}
-        liveTracks={liveTracks}
-        isLoadingLive={isLoadingLive}
-        hasLiveError={hasLiveError}
-        onRetryLive={() => setLiveAttempt((n) => n + 1)}
-        onSelectTrack={handleSelectTrack}
-        activeTrackId={activeTrack.id}
-        isLikedTrack={isLiked}
-        onToggleLikeTrack={toggleLike}
-        onAddToQueue={handleAddToQueue}
-        authUser={authUser}
-        onAccountLogout={askLogout}
-        onGoHome={() => {
-          leaveSettings();
-          handleSelectAlbum('home');
-          setMobileView('player');
-        }}
-      />
+      <div className="app-main">
+        <TopBar
+          isPhone={layout === 'phone'}
+          current={currentNav}
+          onGo={goTo}
+          isLive={isFriendSyncConnected}
+          searchQuery={searchFilter}
+          onSearchChange={setSearchFilter}
+          tracks={tracks}
+          ownTracks={ownTracks}
+          liveTracks={liveTracks}
+          isLoadingLive={isLoadingLive}
+          hasLiveError={hasLiveError}
+          onRetryLive={() => setLiveAttempt((n) => n + 1)}
+          onSelectTrack={handleSelectTrack}
+          activeTrack={activeTrack}
+          isPlaying={isPlaying}
+          isLikedTrack={isLiked}
+          onToggleLikeTrack={toggleLike}
+          authUser={authUser}
+          onOpenSettings={openSettings}
+          onLogout={askLogout}
+        />
 
-      {/* 2. Unified Borderless Workspace (Single Fluid Canvas + Slide-Over Glass Drawer / Focus Lyrics View) */}
-      <main className="relative z-10 flex-1 flex overflow-hidden min-h-0">
-        {/* Mobile Koleksi (library) */}
-        {mobileView === 'sidebar' && (
-          <div className="flex-1 md:hidden h-full overflow-y-auto overflow-x-hidden px-3 pt-4 pb-28 custom-scrollbar k-page-in">
-            <div className="flex items-center justify-between gap-2 px-1">
-              <h1 className="text-[26px] font-bold text-[var(--k-ink)] tracking-[-0.02em]">Library</h1>
-              <button
-                type="button"
-                onClick={() => setPlaylistEditor({ kind: 'new' })}
-                className="k-press w-10 h-10 rounded-full flex items-center justify-center text-[var(--k-ink)] bg-[var(--k-hover)]"
-                aria-label="Create playlist"
-                title="Create playlist"
-              >
-                <Plus className="w-5 h-5" aria-hidden="true" />
-              </button>
-            </div>
-
-            {/* Playlists */}
-            <ul className="mt-3 space-y-0.5" aria-label="Playlist">
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleSelectAlbum('favorites');
-                    setMobileView('player');
-                  }}
-                  className="k-lib-row"
-                >
-                  <FavoritesCover coverUrl={customPlaylist.coverUrl} className="w-14 h-14 rounded-[10px] flex-shrink-0" />
-                  <span className="min-w-0 flex-1">
-                    <span className={`block text-[15px] font-semibold truncate ${activeAlbum === 'favorites' ? 'text-[#FF5E2B]' : 'text-[var(--k-ink)]'}`}>
-                      {favoritesDisplayName}
-                    </span>
-                    <span className="block text-[13px] text-[var(--k-muted)] truncate mt-0.5">Playlist · {likedTrackIds.length} {likedTrackIds.length === 1 ? 'song' : 'songs'}</span>
-                  </span>
-                </button>
-              </li>
-              {playlists.map((p) => (
-                <li key={p.id}>
-                  <button type="button" onClick={() => openPlaylist(p.id)} className="k-lib-row">
-                    <PlaylistCover playlist={p} className="w-14 h-14 rounded-[10px] flex-shrink-0" />
-                    <span className="min-w-0 flex-1">
-                      <span
-                        className={`block text-[15px] font-semibold truncate ${
-                          activeAlbum === `${PLAYLIST_SECTION_PREFIX}${p.id}` ? 'text-[#FF5E2B]' : 'text-[var(--k-ink)]'
-                        }`}
-                      >
-                        {p.name}
-                      </span>
-                      <span className="block text-[13px] text-[var(--k-muted)] truncate mt-0.5">Playlist · {p.tracks.length} {p.tracks.length === 1 ? 'song' : 'songs'}</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-              <li>
-                <button type="button" onClick={() => setPlaylistEditor({ kind: 'new' })} className="k-lib-row">
-                  <span className="w-14 h-14 rounded-[10px] flex-shrink-0 border border-dashed border-[var(--k-track)] flex items-center justify-center text-[var(--k-muted)]">
-                    <Plus className="w-5 h-5" aria-hidden="true" />
-                  </span>
-                  <span className="text-[15px] font-medium text-[var(--k-ink)]">Create playlist</span>
-                </button>
-              </li>
-            </ul>
-
-            {/* Artists */}
-            <div className="mt-6 flex items-center justify-between px-1">
-              <h2 className="text-[17px] font-bold text-[var(--k-ink)] tracking-tight">
-                Artists <span className="text-[var(--k-muted)] font-medium tabular-nums">{pinnedServers.length || ''}</span>
-              </h2>
-            </div>
-            <ul className="mt-1.5 space-y-0.5" aria-label="Saved artists">
-              {pinnedServers.map((srv) => (
-                <li key={srv.id} className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleSelectAlbum(srv.id, srv);
-                      setMobileView('player');
-                    }}
-                    className="k-lib-row flex-1 min-w-0"
-                  >
-                    <span className="w-14 h-14 rounded-full overflow-hidden bg-[#141418] flex-shrink-0 flex items-center justify-center">
-                      {isValidImageUrl(srv.imageUrl) ? (
-                        <img
-                          src={sizedImage(srv.imageUrl, 56)}
-                          alt=""
-                          width={56}
-                          height={56}
-                          loading="lazy"
-                          className="w-full h-full object-cover"
-                          onError={(e) => {
-                            (e.currentTarget as HTMLElement).style.display = 'none';
-                          }}
-                        />
-                      ) : (
-                        <span className="text-xs font-semibold text-[var(--k-muted)] uppercase">{srv.name.slice(0, 2)}</span>
-                      )}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className={`block text-[15px] font-semibold truncate ${activeAlbum === srv.id ? 'text-[#FF5E2B]' : 'text-[var(--k-ink)]'}`}>
-                        {srv.name}
-                      </span>
-                      <span className="block text-[13px] text-[var(--k-muted)] mt-0.5">Artist</span>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleTogglePinServer(srv)}
-                    className="k-press w-10 h-10 rounded-full flex items-center justify-center text-[var(--k-muted)] flex-shrink-0"
-                    aria-label={`Remove ${srv.name} from your library`}
-                  >
-                    <X className="w-[18px] h-[18px]" aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-              <li>
-                <button type="button" onClick={() => setIsAddArtistModalOpen(true)} className="k-lib-row">
-                  <span className="w-14 h-14 rounded-full flex-shrink-0 border border-dashed border-[var(--k-track)] flex items-center justify-center text-[var(--k-muted)]">
-                    <Plus className="w-5 h-5" aria-hidden="true" />
-                  </span>
-                  <span className="text-[15px] font-medium text-[var(--k-ink)]">Add artist</span>
-                </button>
-              </li>
-            </ul>
-          </div>
-        )}
-
-        {/* Unified Fluid Center Canvas (Smoothly shifts left when right pop-up drawer opens so listeners & durations stay visible) */}
-        <div
-          className={`flex-1 h-full min-w-0 overflow-hidden ${
-            isDesktopDrawerOpen ? 'lg:pr-[392px] xl:pr-[416px]' : 'lg:pr-0'
-          } ${mobileView === 'sidebar' ? 'hidden md:block' : 'block'}`}
-        >
-          <PageBoundary key={page === 'settings' ? 'settings' : activeAlbum}>
+        <main className="app-view">
+          <PageBoundary key={pageKey}>
           <Suspense fallback={PageFallback}>
-          {/* Mobile Dedicated Views or Expanded Desktop Focus Lyrics View */}
-          {mobileView === 'lyrics' ? (
-            <div className="lg:hidden h-full p-2.5 pb-20">
-              <DynamicLyrics
-                state={lyrics}
-                onRetry={retryLyrics}
-                colors={albumColors}
-                onSeek={handleSeekFromLyrics}
-                trackTitle={activeTrack.title}
-                artistName={activeTrack.artist}
-              />
-            </div>
-          ) : mobileView === 'queue' ? (
-            <div className="lg:hidden h-full p-2.5 pb-20">
-              <QueuePanel
-                activeTrack={activeTrack}
-                isPlaying={isPlaying}
-                manualQueue={manualQueue}
-                upcomingTracks={upcomingAutoTracks}
-                upcomingLabel={upcomingLabel}
-                isTrackCached={isTrackCached}
-                onPlayQueuedTrack={handlePlayQueuedTrack}
-                onRemoveQueuedTrack={handleRemoveQueuedTrack}
-                onMoveQueuedTrack={handleMoveQueuedTrack}
-                onClearQueue={handleClearQueue}
-                onSelectUpcomingTrack={handleSelectUpcoming}
-              />
-            </div>
-          ) : showLyrics && isLyricsExpanded ? (
-            <div className="hidden lg:block h-full max-w-[1060px] mx-auto px-6 pt-3 pb-24">
-              <DynamicLyrics
-                state={lyrics}
-                onRetry={retryLyrics}
-                colors={albumColors}
-                onSeek={handleSeekFromLyrics}
-                trackTitle={activeTrack.title}
-                artistName={activeTrack.artist}
-                isExpanded={true}
-                onToggleExpand={() => setIsLyricsExpanded(false)}
-                onBackToNowPlaying={() => {
-                  setIsLyricsExpanded(false);
-                  setRightPanelMode('nowplaying');
-                }}
-                onClose={() => {
-                  setIsLyricsExpanded(false);
-                  setRightPanelMode(null);
-                }}
-              />
-            </div>
+          {isLyricsFull ? (
+            <LyricsStage {...lyricsProps} theme={deckColors} title={activeTrack.title} artist={activeTrack.artist} onClose={() => setIsLyricsFull(false)} />
           ) : page === 'settings' ? (
             <SettingsPage
               authUser={authUser}
@@ -1870,18 +1693,22 @@ const AuthenticatedApp: React.FC<{
               onLogout={askLogout}
               onBack={closeSettings}
             />
-          ) : activeAlbum === 'playlists' ? (
-            <PlaylistsHub
+          ) : isCollectionPage ? (
+            <Collection
+              tab={activeAlbum as 'playlists' | 'artists'}
+              onTab={openSection}
+              counts={collectionCounts}
               playlists={playlists}
-              likedCount={likedTrackIds.length}
-              onOpenPlaylist={openPlaylist}
-              onOpenFavorites={() => {
-                handleSelectAlbum('favorites');
-                setMobileView('player');
-              }}
-              favoritesCoverUrl={customPlaylist.coverUrl}
+              artists={pinnedServers}
               favoritesName={favoritesDisplayName}
+              favoritesCoverUrl={customPlaylist.coverUrl}
+              playingSection={isPlaying ? playList.section : ''}
+              onOpenPlaylist={openPlaylist}
+              onOpenFavorites={() => handleSelectAlbum('favorites')}
               onCreatePlaylist={() => setPlaylistEditor({ kind: 'new' })}
+              onOpenArtist={openSavedArtist}
+              onRemoveArtist={handleTogglePinServer}
+              onAddArtist={() => setIsAddArtistModalOpen(true)}
             />
           ) : activeAlbum === 'explore' ? (
             <ExplorePage
@@ -1907,16 +1734,12 @@ const AuthenticatedApp: React.FC<{
               data={homeDiscovery}
               isLoading={isLoadingHome}
               hasError={hasHomeError}
-              userName={authUser.name}
               tracks={tracks}
               recentTracks={recentTracks}
               likedTracks={likedTracks}
               artistListeningSec={listeningStats.byArtist}
               pinnedServers={pinnedServers}
-              onOpenSavedArtist={(srv) => {
-                handleSelectAlbum(srv.id as AlbumFilterType, srv);
-                setMobileView('player');
-              }}
+              onOpenSavedArtist={openSavedArtist}
               onOpenArtistByName={handleOpenArtistPage}
               onOpenAlbum={openAlbumItem}
               onOpenGenre={(genre) => openExplore('', genre || '')}
@@ -1931,70 +1754,55 @@ const AuthenticatedApp: React.FC<{
               playlists={playlists}
               favoritesName={favoritesDisplayName}
               favoritesCoverUrl={customPlaylist.coverUrl}
-              onOpenFavorites={() => {
-                handleSelectAlbum('favorites');
-                setMobileView('player');
-              }}
+              onOpenFavorites={() => handleSelectAlbum('favorites')}
               onOpenPlaylist={openPlaylist}
-              onOpenPlaylists={() => {
-                handleSelectAlbum('playlists');
-                setMobileView('player');
-              }}
+              onOpenPlaylists={() => handleSelectAlbum('playlists')}
               onCreatePlaylist={() => setPlaylistEditor({ kind: 'new' })}
             />
-          ) : (
-            <AlbumShowcase
-              track={activeTrack}
+          ) : activeAlbum === 'friend' ? (
+            <LivePage
+              playbackState={friendPlayback}
+              isLoading={isLoadingFriend}
+              isConnecting={isConnectingFriend}
+              isConnected={isFriendSyncConnected}
+              discordUserId={discordUserId}
+              friendsLiveMap={friendsLiveMap}
+              onSetDiscordUserId={handleSetDiscordUserId}
+              onRefresh={refetchFriendSpotify}
+              onToggleConnect={handleToggleFriendSync}
+              onPlayOwnMusic={handleSwitchToMyMusic}
               tracks={displayTracks}
-              activeTrackId={activeTrack.id}
-              colors={albumColors}
+              track={activeTrack}
               isPlaying={isPlaying}
               onTogglePlay={togglePlay}
               onSelectTrack={handleSelectFromPage}
-              friendStandbyInfo={{
-                friendName: friendPlayback?.friendName || 'Friend',
-                avatarUrl: friendPlayback?.avatarUrl,
-                isStandby: Boolean(
-                  isFriendSyncConnected &&
-                  activeAlbum === 'friend' &&
-                  friendPlayback &&
-                  !friendPlayback.isPlaying &&
-                  !friendPlayback.track
-                ),
-              }}
-              friendHeaderSlot={
-                <FriendSpotifyCard
-                  playbackState={friendPlayback}
-
-                  isLoading={isLoadingFriend}
-                  isConnecting={isConnectingFriend}
-                  isConnected={isFriendSyncConnected}
-                  discordUserId={discordUserId}
-                  friendsLiveMap={friendsLiveMap}
-                  onSetDiscordUserId={handleSetDiscordUserId}
-                  onConnectSpotify={handleConnectFriendSpotify}
-                  onRefresh={refetchFriendSpotify}
-                  onToggleConnect={handleToggleFriendSync}
-                  onSwitchToMyMusic={handleSwitchToMyMusic}
-                />
-              }
-              activeAlbum={activeAlbum}
-              albumEntity={currentAlbumEntity}
-              customPlaylist={customPlaylist}
-              onOpenEditModal={() => setPlaylistEditor({ kind: 'favorites' })}
               isLikedTrack={isLiked}
               onToggleLikeTrack={toggleLike}
-              onAddToQueue={handleAddToQueue}
-              onToggleShuffle={toggleShuffle}
-              isShuffle={isShuffle}
-              pinnedServers={pinnedServers}
-              onSelectArtist={(srv) => handleSelectAlbum(srv.id as AlbumFilterType, srv)}
-              onTogglePinArtist={handleTogglePinServer}
-              onOpenAddArtist={() => setIsAddArtistModalOpen(true)}
+            />
+          ) : (
+            <SongPage
+              track={activeTrack}
+              tracks={displayTracks}
+              isPlaying={isPlaying}
+              onTogglePlay={togglePlay}
+              onSelectTrack={handleSelectFromPage}
+              section={activeAlbum}
+              entity={currentAlbumEntity}
               playlist={openPlaylistData}
-              onEditPlaylist={() => openPlaylistId && setPlaylistEditor({ kind: 'playlist', id: openPlaylistId })}
-              onOpenAlbum={openAlbumItem}
+              favorites={customPlaylist}
+              favoritesName={favoritesDisplayName}
+              collectionCounts={collectionCounts}
+              onCollectionTab={openSection}
+              isLikedTrack={isLiked}
+              onToggleLikeTrack={toggleLike}
+              isShuffle={isShuffle}
+              onToggleShuffle={toggleShuffle}
+              pinnedServers={pinnedServers}
+              onTogglePinArtist={handleTogglePinServer}
+              onEdit={() => setPlaylistEditor(openPlaylistId ? { kind: 'playlist', id: openPlaylistId } : { kind: 'favorites' })}
               onDeletePlaylist={askDeletePlaylist}
+              onOpenAlbum={openAlbumItem}
+              onOpenArtist={handleOpenArtistPage}
               isLoadingTracks={isLoadingOnlineAlbum}
               hasLoadError={hasOnlineAlbumError}
               onRetryLoad={() => setOnlineAlbumAttempt((n) => n + 1)}
@@ -2002,190 +1810,20 @@ const AuthenticatedApp: React.FC<{
           )}
           </Suspense>
           </PageBoundary>
-        </div>
+        </main>
+      </div>
 
-        {/* Desktop Slide-Over Glass Drawer (Now Playing / Docked Lyrics / Queue) */}
-          {isDesktopDrawerOpen && (
-            <div
-              className="k-drawer-in hidden lg:block fixed top-[78px] right-5 bottom-[96px] w-[355px] xl:w-[380px] z-40"
-            >
-              {showNowPlaying && (
-                <NowPlayingPanel
-                  activeTrack={activeTrack}
-                  colors={albumColors}
-                  isPlaying={isPlaying}
-                  isLiked={isLiked(activeTrack.id)}
-                  onToggleLike={() => toggleLike(activeTrack)}
-                  lyricsState={lyrics}
-                  onRetryLyrics={retryLyrics}
-                  onSeekMs={handleSeekFromLyrics}
-                  onExpandLyrics={() => {
-                    setIsLyricsExpanded(false);
-                    setRightPanelMode('lyrics');
-                  }}
-                  onOpenQueue={() => setRightPanelMode('queue')}
-                  onClose={() => setRightPanelMode(null)}
-                  queueCount={manualQueue.length}
-                  upcomingTracks={upcomingAutoTracks}
-                  onSelectUpcomingTrack={handleSelectUpcoming}
-                  onAddToQueue={handleAddToQueue}
-                  onSelectArtist={(artistName, trk) => handleOpenArtistPage(artistName, trk || activeTrack)}
-                />
-              )}
-
-              {showLyrics && (
-                <DynamicLyrics
-                  state={lyrics}
-                  onRetry={retryLyrics}
-                  colors={albumColors}
-                  onSeek={handleSeekFromLyrics}
-                  trackTitle={activeTrack.title}
-                  artistName={activeTrack.artist}
-                  onSelectArtist={(artistName) => handleOpenArtistPage(artistName, activeTrack)}
-                  isExpanded={false}
-                  onBackToNowPlaying={() => setRightPanelMode('nowplaying')}
-                  onClose={() => setRightPanelMode(null)}
-                />
-              )}
-
-              {showQueue && (
-                <QueuePanel
-                  activeTrack={activeTrack}
-                  isPlaying={isPlaying}
-                  manualQueue={manualQueue}
-                  upcomingTracks={upcomingAutoTracks}
-                  upcomingLabel={upcomingLabel}
-                  isTrackCached={isTrackCached}
-                  onPlayQueuedTrack={handlePlayQueuedTrack}
-                  onRemoveQueuedTrack={handleRemoveQueuedTrack}
-                  onMoveQueuedTrack={handleMoveQueuedTrack}
-                  onClearQueue={handleClearQueue}
-                  onSelectUpcomingTrack={handleSelectUpcoming}
-                  onClose={() => setRightPanelMode(null)}
-                />
-              )}
-            </div>
-          )}
-      </main>
+      {layout === 'phone' && (
+        <Lip player={deckPlayer} onOpen={() => setIsDeckOpen(true)}>
+          <NavWords current={currentNav} onGo={goTo} isLive={isFriendSyncConnected} className="lip-nav" short />
+        </Lip>
+      )}
+      {layout !== 'desktop' && isDeckOpen && <DeckSheet deck={deck} onClosed={() => setIsDeckOpen(false)} />}
 
       <Toaster />
       <ConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} />
 
-      {/* 3. Ultra-Slim Floating Glass Player Pill */}
-      <PlayerBar
-        trackTitle={activeTrack.title}
-        artistName={activeTrack.artist}
-        albumName={activeTrack.album}
-        albumImageUrl={activeTrack.coverUrl}
-        durationSec={displayDurationMs / 1000}
-        isPlaying={isPlaying}
-        onTogglePlay={togglePlay}
-        onNextTrack={handleNextTrack}
-        onPrevTrack={handlePrevTrack}
-        isShuffle={isShuffle}
-        onToggleShuffle={toggleShuffle}
-        isRepeat={isRepeat}
-        onToggleRepeat={toggleRepeat}
-        volume={volume}
-        onVolumeChange={setVolume}
-        onSeek={seekToSeconds}
-        colors={albumColors}
-        isBuffering={isBuffering}
-        showLyrics={showLyrics}
-        onToggleLyrics={() => {
-          if (window.innerWidth < 1024) {
-            setMobileView((prev) => (prev === 'lyrics' ? 'player' : 'lyrics'));
-          } else {
-            setIsLyricsExpanded(false);
-            setRightPanelMode((prev) => (prev === 'lyrics' ? null : 'lyrics'));
-          }
-        }}
-        showQueue={showQueue}
-        queueCount={manualQueue.length}
-        onToggleQueue={() => {
-          if (window.innerWidth < 1024) {
-            setMobileView((prev) => (prev === 'queue' ? 'player' : 'queue'));
-          } else {
-            setIsLyricsExpanded(false);
-            setRightPanelMode((prev) => (prev === 'queue' ? null : 'queue'));
-          }
-        }}
-        onOpenPlayer={() => {
-          if (window.innerWidth >= 1024) {
-            setIsLyricsExpanded(false);
-            setRightPanelMode((prev) => (prev === 'nowplaying' ? null : 'nowplaying'));
-          } else {
-            setMobileView('player');
-          }
-        }}
-        onSelectArtist={(artistName) => handleOpenArtistPage(artistName, activeTrack)}
-        isLiked={isLiked(activeTrack.id)}
-        onToggleLike={() => toggleLike(activeTrack)}
-        track={activeTrack}
-        lyricsSlot={
-          <DynamicLyrics
-            variant="bare"
-            state={lyrics}
-            onRetry={retryLyrics}
-            colors={albumColors}
-            onSeek={handleSeekFromLyrics}
-            trackTitle={activeTrack.title}
-            artistName={activeTrack.artist}
-          />
-        }
-        initialSheet={initialPlayerSheet}
-        queueSlot={
-          <QueuePanel
-            variant="bare"
-            activeTrack={activeTrack}
-            isPlaying={isPlaying}
-            manualQueue={manualQueue}
-            upcomingTracks={upcomingAutoTracks}
-            upcomingLabel={upcomingLabel}
-            isTrackCached={isTrackCached}
-            onPlayQueuedTrack={handlePlayQueuedTrack}
-            onRemoveQueuedTrack={handleRemoveQueuedTrack}
-            onMoveQueuedTrack={handleMoveQueuedTrack}
-            onClearQueue={handleClearQueue}
-            onSelectUpcomingTrack={handleSelectUpcoming}
-          />
-        }
-      />
-
-      {/* 3.5 Mobile bottom navigation */}
-      <nav
-        aria-label="Bottom navigation"
-        className="md:hidden relative z-50 flex-shrink-0 grid grid-cols-4 h-[calc(58px+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] bg-[var(--k-canvas)] border-t border-[var(--k-line)]"
-      >
-        {(
-          [
-            { id: 'home', label: 'Home', Icon: Home },
-            { id: 'search', label: 'Search', Icon: Search },
-            { id: 'library', label: 'Library', Icon: Library },
-            { id: 'live', label: 'Live', Icon: Radio },
-          ] as const
-        ).map(({ id, label, Icon }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => handleMobileTab(id)}
-            aria-current={mobileTab === id ? 'page' : undefined}
-            className={`k-tab flex flex-col items-center justify-center gap-[3px] ${
-              mobileTab === id ? 'text-[var(--k-ink)]' : 'text-[var(--k-muted)]'
-            }`}
-          >
-            <span className="k-tab-icon relative w-14 h-8 rounded-full flex items-center justify-center">
-              <Icon className="w-[21px] h-[21px]" strokeWidth={mobileTab === id ? 2.3 : 1.9} aria-hidden="true" />
-              {id === 'live' && isFriendSyncConnected && (
-                <span aria-hidden="true" className="absolute top-1 right-3.5 w-1.5 h-1.5 rounded-full bg-[#FF5E2B]" />
-              )}
-            </span>
-            <span className="text-[11px] font-medium leading-none">{label}</span>
-          </button>
-        ))}
-      </nav>
-
-      {/* 4. Root-level Add Artist Modal (Works identically on both Mobile & Desktop) */}
+      {/* Add artist */}
       <AddAlbumModal
         isOpen={isAddArtistModalOpen}
         onClose={() => setIsAddArtistModalOpen(false)}
@@ -2194,12 +1832,11 @@ const AuthenticatedApp: React.FC<{
         onSelectAndPin={(srv) => {
           handlePinServerIfNeeded(srv);
           handleSelectAlbum(srv.id as AlbumFilterType, srv);
-          setMobileView('player');
           setIsAddArtistModalOpen(false);
         }}
       />
 
-      {/* 5. Edit / create playlist sheet (Favorites, user playlists, new playlist) */}
+      {/* Edit / create playlist (Liked Songs, own playlists, new playlist) */}
       {playlistEditor?.kind === 'favorites' ? (
         <EditPlaylistModal
           isOpen
@@ -2344,6 +1981,12 @@ export const App: React.FC = () => {
       saveSessionUser(authUser);
     }
   }, [authUser]);
+
+  // The new look applies everywhere except log in / sign up, which keep their own (index.css)
+  const isAuthScreen = !isUi8Kit && (isCheckingSession || !authUser || Boolean(authRoute));
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('kt', !isAuthScreen);
+  }, [isAuthScreen]);
 
   const handleAccountLogout = useCallback(async () => {
     if (DEMO) {

@@ -1,0 +1,98 @@
+/* ============================================================================
+ * KASATUNE DESIGN TOKENS  ("Meja Putar": the turntable)
+ *
+ * `html.kt` is set by App.tsx on every screen except log in / sign up, so the
+ * auth page keeps the look defined in index.css.
+ *
+ * Colour roles
+ *   canvas / surface / raised   the room: black, or pale mauve in light mode
+ *   ink / muted                 text
+ *   accent                      fills only (buttons, the logo dot)
+ *   accent-text                 accent-coloured text, readable on canvas
+ *   deck-bg / deck-ink          set inline from the album cover (utils/deckColor)
+ * ========================================================================= */
+html.kt {
+  /* colour */
+  --k-canvas: #000000;
+  --k-surface: #141414;
+  --k-raised: #212121;
+  --k-ink: #ffffff;
+  --k-muted: #a9a9a9;
+  --k-line: rgba(255, 255, 255, 0.14);
+  --k-track: rgba(255, 255, 255, 0.26);
+  --k-hover: rgba(255, 255, 255, 0.1);
+  --k-board: #303030;
+  --k-accent: #ff5e2b;
+  --k-accent-hover: #ff7a4f;
+  --k-accent-text: #ff7a4a;
+  --k-on-accent: #000000;
+  --k-danger: #ff7b7b;
+  --k-danger-fill: #c62f3b;
+  --k-danger-soft: rgba(255, 107, 112, 0.15);
+  --k-vinyl: #151515;
+
+  /* the deck, before a cover colour is known */
+  --deck-bg: #ff5e2b;
+  --deck-ink: #000000;
+
+  /* type: one variable family, two widths */
+  --k-font: 'Archivo', 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans JP', 'Malgun Gothic', system-ui, sans-serif;
+  --k-wide: 125%;
+  --k-text-xs: 0.75rem;
+  --k-text-sm: 0.8125rem;
+  --k-text-md: 0.9375rem;
+  --k-text-lg: 1.1875rem;
+  --k-text-xl: 1.625rem;
+
+  /* space (4px base) */
+  --k-1: 0.25rem;
+  --k-2: 0.5rem;
+  --k-3: 0.75rem;
+  --k-4: 1rem;
+  --k-5: 1.5rem;
+  --k-6: 2rem;
+  --k-7: 3rem;
+  --k-8: 4.5rem;
+  --k-gutter: clamp(1rem, 4.2cqw, 3rem);
+
+  /* shape: sleeves are square, controls and records are round */
+  --k-r-sleeve: 3px;
+  --k-r-row: 6px;
+  --k-r-panel: 10px;
+  --k-r-full: 999px;
+
+  /* layout */
+  --k-deck-w: clamp(320px, 27vw, 440px);
+  --k-spine-w: 84px;
+
+  --k-shadow-sleeve: 0 10px 22px -12px rgba(0, 0, 0, 0.7);
+  --k-shadow-lift: 0 26px 50px -20px rgba(0, 0, 0, 0.8);
+
+  /* motion: `settle` for things that land, `quick` for feedback */
+  --k-settle: cubic-bezier(0.2, 0.9, 0.25, 1);
+  --k-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --k-t-quick: 160ms;
+  --k-t-move: 380ms;
+  --k-t-scene: 620ms;
+}
+
+html.kt.theme-light {
+  --k-canvas: #ece3e8;
+  --k-surface: #f8f3f6;
+  --k-raised: #ffffff;
+  --k-ink: #2b1018;
+  --k-muted: #6f4f59;
+  --k-line: rgba(43, 16, 24, 0.14);
+  --k-track: rgba(43, 16, 24, 0.24);
+  --k-hover: rgba(43, 16, 24, 0.07);
+  --k-board: #c9b3bd;
+  --k-accent: #ff5e2b;
+  --k-accent-hover: #f24c17;
+  --k-accent-text: #ad3108;
+  --k-on-accent: #000000;
+  --k-danger: #b3202c;
+  --k-danger-fill: #b3202c;
+  --k-danger-soft: rgba(179, 32, 44, 0.1);
+  --k-shadow-sleeve: 0 10px 20px -12px rgba(60, 20, 35, 0.5);
+  --k-shadow-lift: 0 26px 46px -22px rgba(60, 20, 35, 0.55);
+}

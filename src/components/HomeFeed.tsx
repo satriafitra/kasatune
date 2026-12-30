@@ -1,28 +1,27 @@
 /**
- * HomeFeed: the Home page. Everything on it is real data:
+ * Home. Everything on it is real data:
  *   charts, new albums, chart artists and genres   /api/music (Apple Music, Deezer)
  *   collections and mixes                          the Kasatune catalogue
- *   quick picks, playlists, saved artists          this account
+ *   jump back in, playlists, saved artists         this account
+ * It opens with a crate to flip through: the two No. 1 songs, then the new albums.
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronRight, Pause, Play, Plus, RotateCw } from 'lucide-react';
+import { Pause, Play, Plus, RotateCw } from 'lucide-react';
 import type { BackendRadioheadTrack } from '../api/backend';
 import type { UserPlaylist } from '../hooks/usePlaylists';
-import {
-  fetchGenreChart,
-  isSameTrack,
-  isValidImageUrl,
-  type GenreItem,
-  type LiveAlbumItem,
-  type LiveHomeDiscovery,
-} from '../api/liveSearch';
+import { fetchGenreChart, isSameTrack, type GenreItem, type LiveAlbumItem, type LiveHomeDiscovery } from '../api/liveSearch';
 import { sizedImage } from '../utils/format';
 import { CATALOG_ALBUMS, type PinnedServerItem } from './AddAlbumModal';
+import { songCount } from './Collection';
+import { FavoritesCover, PlaylistCover } from './Covers';
 import { Button, StateMessage } from './Feedback';
-import { FavoritesCover, PlaylistCover } from './PlaylistsHub';
 import { TrackMenu } from './TrackMenu';
-import { hideBrokenImage, TrackRow, TrackRowSkeleton } from './TrackRow';
+import { TrackRow, TrackRowSkeleton } from './TrackRow';
+import { ArtistDisc, Fan, hideBrokenImage } from './ui/Art';
+import { Crate, type CrateEntry } from './ui/Crate';
+import { Display, EmptySleeve, Page, Section, SleeveItem, Tabs } from './ui/Layout';
+import { SlideSection } from './ui/SlideSection';
 
 type Track = BackendRadioheadTrack;
 
@@ -31,7 +30,6 @@ interface HomeFeedProps {
   isLoading: boolean;
   hasError: boolean;
   onRefresh: () => void;
-  userName?: string;
   /** The bundled catalogue. */
   tracks: Track[];
   recentTracks: Track[];
@@ -58,29 +56,6 @@ interface HomeFeedProps {
   onOpenPlaylists: () => void;
   onCreatePlaylist: () => void;
 }
-
-function greeting(hour: number): string {
-  if (hour >= 4 && hour < 11) return 'Good morning';
-  if (hour >= 11 && hour < 16) return 'Good afternoon';
-  return 'Good evening';
-}
-
-const SHELF =
-  'flex items-start overflow-x-auto k-shelf snap-x snap-proximity scroll-px-4 -mx-4 px-4 sm:-mx-3 sm:px-3 sm:scroll-px-3 custom-scrollbar gap-3 sm:gap-5 -mt-2 pt-2 pb-3';
-const LINK = 'k-press h-9 text-[13px] font-medium text-[var(--k-muted)] hover:text-[var(--k-ink)] flex items-center gap-0.5 flex-shrink-0';
-
-const Section: React.FC<{ title: string; note?: string; action?: React.ReactNode; children: React.ReactNode }> = ({ title, note, action, children }) => (
-  <section aria-label={title} className="k-section space-y-3 sm:space-y-4">
-    <div className="flex items-end justify-between gap-4 min-h-9">
-      <div className="min-w-0">
-        <h2 className="text-[19px] sm:text-xl font-bold sm:font-semibold tracking-tight text-[var(--k-ink)]">{title}</h2>
-        {note && <p className="text-[13px] text-[var(--k-muted)] mt-0.5">{note}</p>}
-      </div>
-      {action}
-    </div>
-    {children}
-  </section>
-);
 
 // ---------------------------------------------------------------------------
 // Mixes from the catalogue: same mix all day, new one tomorrow
@@ -132,27 +107,23 @@ function buildMixes(tracks: Track[], likedTracks: Track[], listened: Record<stri
     .slice(0, 4);
 }
 
-const Mosaic: React.FC<{ covers: string[]; className?: string }> = ({ covers, className = '' }) => (
-  <span className={`grid overflow-hidden bg-[var(--k-surface)] ${covers.length >= 4 ? 'grid-cols-2 grid-rows-2' : ''} ${className}`}>
-    {covers.slice(0, covers.length >= 4 ? 4 : 1).map((c) => (
-      <img key={c} src={sizedImage(c, 120)} alt="" loading="lazy" className="w-full h-full object-cover" onError={hideBrokenImage} />
-    ))}
-  </span>
-);
 const coversOf = (tracks: Track[]) => [...new Set(tracks.map((t) => t.coverUrl).filter(Boolean))];
 
-const Circle: React.FC<{ imageUrl?: string; name: string; note?: string; onClick: () => void }> = ({ imageUrl, name, note, onClick }) => (
-  <button type="button" onClick={onClick} className="k-avatar group snap-start flex flex-col items-center w-[96px] sm:w-[124px] flex-shrink-0 text-center">
-    <span className="k-avatar-frame w-[88px] h-[88px] sm:w-[112px] sm:h-[112px] rounded-full overflow-hidden bg-[var(--k-surface)] flex items-center justify-center">
-      {isValidImageUrl(imageUrl) ? (
-        <img src={sizedImage(imageUrl, 160)} alt="" width={112} height={112} loading="lazy" className="w-full h-full object-cover" onError={hideBrokenImage} />
-      ) : (
-        <span className="text-lg font-semibold text-[var(--k-muted)] uppercase">{name.slice(0, 2)}</span>
-      )}
-    </span>
-    <span className="mt-2.5 w-full text-[13px] font-medium leading-snug line-clamp-2 text-[var(--k-ink)] group-hover:text-[var(--k-accent)] transition-colors">{name}</span>
-    {note && <span className="mt-0.5 text-xs text-[var(--k-muted)]">{note}</span>}
-  </button>
+const PlayGlyph: React.FC<{ on: boolean; className?: string }> = ({ on, className = 'w-6 h-6' }) =>
+  on ? <Pause className={`${className} fill-current`} aria-hidden="true" /> : <Play className={`${className} fill-current translate-x-[1px]`} aria-hidden="true" />;
+
+/** Genres as one long line of words; a word opens to show its picture. */
+export const GenreIndex: React.FC<{ genres: GenreItem[]; onOpen: (name: string) => void }> = ({ genres, onOpen }) => (
+  <div className="genre-index">
+    {genres.map((g) => (
+      <button key={g.id} type="button" onClick={() => onOpen(g.name)} className="genre-word">
+        <span aria-hidden="true">
+          <img src={sizedImage(g.imageUrl, 160)} alt="" loading="lazy" onError={hideBrokenImage} />
+        </span>
+        {g.name}
+      </button>
+    ))}
+  </div>
 );
 
 // ---------------------------------------------------------------------------
@@ -163,8 +134,10 @@ const CHART_PREVIEW = 10;
 
 const Charts: React.FC<{
   data: LiveHomeDiscovery;
-  renderRow: (track: Track, index: number, list: Track[]) => React.ReactNode;
-}> = ({ data, renderRow }) => {
+  isLoading: boolean;
+  onRefresh: () => void;
+  renderRow: (track: Track, index: number) => React.ReactNode;
+}> = ({ data, isLoading, onRefresh, renderRow }) => {
   const [tab, setTab] = useState<'id' | 'global' | number>(data.topIndonesia.length > 0 ? 'id' : 'global');
   const [showAll, setShowAll] = useState(false);
   const [genreTracks, setGenreTracks] = useState<Record<number, Track[] | 'error'>>({});
@@ -193,33 +166,32 @@ const Charts: React.FC<{
     ...genres.map((g) => ({ id: g.id, label: g.name })),
   ];
   const list = tab === 'id' ? data.topIndonesia : tab === 'global' ? data.topGlobal : genreTracks[tab];
+  const rows = Array.isArray(list) ? list.slice(0, showAll ? undefined : CHART_PREVIEW) : null;
 
   return (
-    <Section title="Charts" note={tab === 'id' ? 'Most played on Apple Music Indonesia' : 'Most played on Deezer'}>
-      <div className="flex gap-2 overflow-x-auto k-shelf -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap" role="tablist" aria-label="Charts">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => {
-              setTab(t.id);
-              setShowAll(false);
-            }}
-            className={`k-press h-9 px-4 rounded-full text-[13px] font-semibold whitespace-nowrap flex-shrink-0 ${
-              tab === t.id ? 'bg-[var(--k-ink)] text-[var(--k-canvas)]' : 'bg-[var(--k-hover)] text-[var(--k-ink)] hover:bg-[var(--k-track)]'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+    <Section
+      title="Charts"
+      note={tab === 'id' ? 'Most played on Apple Music Indonesia' : 'Most played on Deezer'}
+      action={
+        <button type="button" onClick={onRefresh} disabled={isLoading} aria-label="Refresh Home" title="Refresh" className="icon-btn k-press">
+          <RotateCw className={`w-[18px] h-[18px] ${isLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+        </button>
+      }
+    >
+      <Tabs
+        label="Charts"
+        items={tabs}
+        value={tab}
+        onChange={(id) => {
+          setTab(id);
+          setShowAll(false);
+        }}
+        className="mb-2"
+      />
 
       {list === 'error' ? (
         <StateMessage
           error
-          className="py-10"
           title="Couldn’t load this chart"
           message="Check your connection, then try again."
           action={{
@@ -231,14 +203,14 @@ const Charts: React.FC<{
           }}
         />
       ) : list && list.length === 0 ? (
-        <StateMessage className="py-10" title="This chart is empty right now" message="Try another tab." />
+        <StateMessage title="This chart is empty right now" message="Try another tab." />
       ) : (
         <>
-          <ol className="k-chart -mx-2 sm:mx-0 grid lg:grid-cols-2 gap-y-0.5 lg:gap-x-8">
-            {list ? list.slice(0, showAll ? undefined : CHART_PREVIEW).map((t, i) => renderRow(t, i, list)) : <TrackRowSkeleton count={CHART_PREVIEW} />}
+          <ol key={String(tab)} className="rows-2 k-fade-in" style={{ '--rows': Math.ceil((rows?.length || CHART_PREVIEW) / 2) } as React.CSSProperties}>
+            {rows ? rows.map(renderRow) : <TrackRowSkeleton count={CHART_PREVIEW} />}
           </ol>
           {list && list.length > CHART_PREVIEW && (
-            <Button className="h-10" onClick={() => setShowAll((v) => !v)}>
+            <Button className="mt-5" onClick={() => setShowAll((v) => !v)}>
               {showAll ? 'Show less' : `Show all ${list.length}`}
             </Button>
           )}
@@ -251,12 +223,19 @@ const Charts: React.FC<{
 // ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
+interface CrateRecord extends CrateEntry {
+  label: string;
+  artist: string;
+  song?: Track;
+  album?: LiveAlbumItem;
+  mix?: Mix;
+}
+
 export const HomeFeed: React.FC<HomeFeedProps> = ({
   data,
   isLoading,
   hasError,
   onRefresh,
-  userName,
   tracks,
   recentTracks,
   likedTracks,
@@ -281,16 +260,7 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
   onOpenPlaylists,
   onCreatePlaylist,
 }) => {
-  const now = new Date();
-  const firstName = userName?.trim().split(/\s+/)[0] || '';
-
   const playItem = (track: Track) => (isSameTrack(track, activeTrack) ? onTogglePlay() : onSelectTrack(track));
-  const playGlyph = (active: boolean, size = 'w-4 h-4') =>
-    active && isPlaying ? (
-      <Pause className={`${size} fill-current`} aria-hidden="true" />
-    ) : (
-      <Play className={`${size} fill-current translate-x-[1px]`} aria-hidden="true" />
-    );
 
   // Mixes keep their order while you listen (stats change every few seconds)
   const listenedKey = Object.keys(artistListeningSec).length;
@@ -307,342 +277,211 @@ export const HomeFeed: React.FC<HomeFeedProps> = ({
     [tracks]
   );
 
-  const topIndonesia = data?.topIndonesia || [];
-  const topGlobal = data?.topGlobal || [];
-  const quickList = recentTracks.length >= 4 ? recentTracks : [...recentTracks, ...(mixes[0]?.tracks || []).filter((t) => !recentTracks.some((r) => isSameTrack(r, t)))].slice(0, 25);
-  const quickTracks = quickList.slice(0, 7 - Math.min(3, playlists.length));
+  const crate = useMemo<CrateRecord[]>(() => {
+    if (!data) {
+      // No charts: the day's mixes stand in the crate
+      return hasError ? mixes.map((m) => ({ id: m.title, title: m.title, image: m.tracks[0].coverUrl, label: 'Today’s mix', artist: m.note, mix: m })) : [];
+    }
+    const song = (label: string, t?: Track) => (t ? [{ id: `${label}-${t.id}`, title: t.title, image: t.coverUrl, label, artist: t.artist, song: t }] : []);
+    return [
+      ...song('No. 1 in Indonesia', data.topIndonesia[0]),
+      ...song('No. 1 worldwide', data.topGlobal[0]),
+      ...data.newAlbums.slice(0, 12).map((a) => ({ id: a.id, title: a.name, image: a.imageUrl, label: 'New album', artist: a.artist, album: a })),
+    ];
+  }, [data, hasError, mixes]);
 
-  const heroes = [
-    { label: 'No. 1 in Indonesia', list: topIndonesia },
-    { label: 'No. 1 worldwide', list: topGlobal },
-  ].filter((h) => h.list.length > 0);
+  const recents = recentTracks.length >= 4 ? recentTracks : [...recentTracks, ...(mixes[0]?.tracks || []).filter((t) => !recentTracks.some((r) => isSameTrack(r, t)))];
 
-  const quickTile = 'k-press group w-full h-14 sm:h-16 flex items-center gap-3 rounded-xl overflow-hidden text-left bg-[var(--k-hover)] hover:bg-[var(--k-track)]';
+  const isOn = (list: Track[]) => list.some((t) => isSameTrack(t, activeTrack));
 
   return (
-    <div className="w-full h-full overflow-y-auto overflow-x-hidden select-none custom-scrollbar">
-      <div className="k-page-in max-w-[1160px] mx-auto px-4 sm:px-8 pt-5 sm:pt-9 pb-[calc(150px+env(safe-area-inset-bottom))] md:pb-32 space-y-9 sm:space-y-12">
-        <div className="space-y-5 sm:space-y-6">
-          <header className="flex items-end justify-between gap-3">
-            <div className="space-y-1 min-w-0">
-              <p className="text-xs font-medium text-[var(--k-muted)]">{now.toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-              <h1 className="text-[26px] sm:text-[36px] font-bold text-[var(--k-ink)] tracking-[-0.03em] leading-[1.1] break-words">
-                {greeting(now.getHours())}
-                {firstName ? `, ${firstName}` : ''}
-              </h1>
-            </div>
-            <button
-              type="button"
-              onClick={onRefresh}
-              disabled={isLoading}
-              aria-label="Refresh Home"
-              title="Refresh"
-              className="k-press k-icon-btn w-10 h-10 rounded-full text-[var(--k-muted)] hover:text-[var(--k-ink)] flex items-center justify-center flex-shrink-0 disabled:opacity-50"
-            >
-              <RotateCw className={`w-[18px] h-[18px] ${isLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
-            </button>
-          </header>
+    <Page label="Home">
+      <h1 className="sr-only">Home</h1>
 
-          {/* Quick picks: liked songs, playlists and what you played last */}
-          <ul className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3" aria-label={recentTracks.length > 0 ? 'Jump back in' : 'Quick picks'}>
-            <li>
-              <button type="button" onClick={onOpenFavorites} className={quickTile}>
-                <FavoritesCover coverUrl={favoritesCoverUrl} className="h-full aspect-square flex-shrink-0" />
-                <span className="text-[13px] sm:text-sm font-semibold leading-tight line-clamp-2 pr-2 text-[var(--k-ink)]">{favoritesName}</span>
-              </button>
-            </li>
-            {playlists.slice(0, 3).map((p) => (
-              <li key={p.id}>
-                <button type="button" onClick={() => onOpenPlaylist(p.id)} className={quickTile}>
-                  <PlaylistCover playlist={p} className="h-full aspect-square flex-shrink-0" />
-                  <span className="text-[13px] sm:text-sm font-semibold leading-tight line-clamp-2 pr-2 text-[var(--k-ink)]">{p.name}</span>
-                </button>
-              </li>
-            ))}
-            {quickTracks.map((t) => {
-              const isActive = isSameTrack(t, activeTrack);
-              return (
-                <li key={t.id}>
-                  <button type="button" onClick={() => playItem(t)} className={quickTile} aria-label={`${isActive && isPlaying ? 'Pause' : 'Play'} ${t.title} by ${t.artist}`}>
-                    <span className="relative h-full aspect-square flex-shrink-0 bg-[var(--k-surface)]">
-                      <img src={sizedImage(t.coverUrl, 64)} alt="" className="w-full h-full object-cover" onError={hideBrokenImage} />
-                      <span
-                        className={`absolute inset-0 flex items-center justify-center bg-black/50 text-white transition-opacity ${
-                          isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                        }`}
-                      >
-                        {playGlyph(isActive)}
-                      </span>
-                    </span>
-                    <span className="min-w-0 pr-2">
-                      <span className={`block text-[13px] sm:text-sm font-semibold leading-tight truncate ${isActive ? 'text-[var(--k-accent)]' : 'text-[var(--k-ink)]'}`}>{t.title}</span>
-                      <span className="block text-xs text-[var(--k-muted)] truncate mt-0.5">{t.artist}</span>
-                    </span>
+      {crate.length > 0 ? (
+        <Crate
+          items={crate}
+          label="Charts and new albums"
+          renderCopy={(r) => {
+            const list = r.mix?.tracks || (r.song ? [r.song] : []);
+            const active = isOn(list);
+            return (
+              <>
+                <p className="text-[0.9375rem] font-semibold text-accent-text">{r.label}</p>
+                <Display as="h2">{r.title}</Display>
+                {r.mix ? (
+                  <p className="text-lg text-muted">{r.artist}</p>
+                ) : (
+                  <button type="button" onClick={() => onOpenArtistByName(r.artist, r.song)} className="link block max-w-full truncate text-lg font-medium text-muted hover:text-ink">
+                    {r.artist}
                   </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-
-        {/* Charts block: loading, error or content */}
-        {!data ? (
-          hasError ? (
-            <StateMessage
-              error
-              className="py-10 rounded-2xl bg-[var(--k-hover)]"
-              title="Couldn’t load the charts"
-              message="Your library and the catalogue below still work. Check your connection, then try again."
-              action={{ label: 'Try again', onClick: onRefresh }}
-            />
-          ) : (
-            <div className="space-y-9" role="status" aria-label="Loading charts">
-              <div className="grid sm:grid-cols-2 gap-3 sm:gap-5">
-                <div className="h-[190px] sm:h-[230px] rounded-[22px] k-skeleton" />
-                <div className="hidden sm:block h-[230px] rounded-[22px] k-skeleton" />
-              </div>
-              <ol className="grid lg:grid-cols-2 lg:gap-x-8">
-                <TrackRowSkeleton />
-              </ol>
-            </div>
-          )
-        ) : (
-          <>
-            <div className="flex sm:grid sm:grid-cols-2 gap-3 sm:gap-5 overflow-x-auto sm:overflow-visible k-shelf snap-x snap-mandatory scroll-px-4 -mx-4 px-4 sm:mx-0 sm:px-0">
-              {heroes.map(({ label, list }, i) => {
-                const t = list[0];
-                const isActive = isSameTrack(t, activeTrack);
-                return (
-                  <article key={label} className="kasatune-on-photo relative snap-start w-[86vw] max-w-[420px] sm:w-auto sm:max-w-none flex-shrink-0 h-[190px] sm:h-[230px] rounded-[22px] overflow-hidden bg-[#15151A]">
-                    <img
-                      src={sizedImage(t.coverUrl, 600)}
-                      alt=""
-                      fetchPriority={i === 0 ? 'high' : 'auto'}
-                      className="absolute inset-y-0 right-0 h-full aspect-square object-cover"
-                      onError={hideBrokenImage}
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="absolute inset-0"
-                      style={{ background: 'linear-gradient(90deg, #15151A 0%, #15151A 34%, rgba(21,21,26,0.72) 62%, rgba(21,21,26,0.12) 100%)' }}
-                    />
-                    <div className="relative h-full w-[72%] p-5 sm:p-6 flex flex-col">
-                      <p className="text-[13px] font-medium text-white/75">{label}</p>
-                      <h2 className="mt-1.5 text-[22px] sm:text-[26px] font-bold tracking-[-0.02em] leading-[1.15] text-white line-clamp-2">{t.title}</h2>
-                      <button type="button" onClick={() => onOpenArtistByName(t.artist, t)} className="k-link-underline self-start max-w-full truncate mt-1 text-sm text-white/75 hover:text-white">
-                        {t.artist}
-                      </button>
-                      <div className="mt-auto flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => playItem(t)}
-                          className="k-press h-11 pl-4 pr-5 rounded-full bg-[var(--k-accent)] hover:bg-[var(--k-accent-hover)] text-[#050507] text-[13px] font-semibold flex items-center gap-2"
-                        >
-                          {playGlyph(isActive)}
-                          {isActive && isPlaying ? 'Pause' : 'Play'}
-                        </button>
-                        <span className="text-white">
-                          <TrackMenu track={t} alwaysVisible />
-                        </span>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-
-            <Charts
-              data={data}
-              renderRow={(t, i, list) => (
-                <TrackRow
-                  key={t.id}
-                  track={t}
-                  index={i}
-                  isActive={isSameTrack(t, activeTrack)}
-                  isPlaying={isPlaying}
-                  isLiked={isLikedTrack(t.id)}
-                  onPlay={() => playItem(t)}
-                  onToggleLike={() => onToggleLikeTrack(t)}
-                  onOpenArtist={() => onOpenArtistByName(t.artist, t)}
-                />
-              )}
-            />
-
-            {data.newAlbums.length > 0 && (
-              <Section title="New albums" note="The latest releases on the charts">
-                <div className={SHELF}>
-                  {data.newAlbums.map((a) => (
-                    <button key={a.id} type="button" onClick={() => onOpenAlbum(a)} className="k-card group snap-start w-[140px] sm:w-[172px] flex-shrink-0 text-left">
-                      <span className="k-card-art block aspect-square rounded-xl overflow-hidden bg-[var(--k-surface)]">
-                        <img src={sizedImage(a.imageUrl, 260)} alt="" loading="lazy" className="w-full h-full object-cover" onError={hideBrokenImage} />
-                      </span>
-                      <span className="block mt-2.5 text-sm font-semibold text-[var(--k-ink)] line-clamp-2 leading-snug">{a.name}</span>
-                      <span className="block text-xs text-[var(--k-muted)] truncate mt-0.5">{a.artist}</span>
-                    </button>
-                  ))}
-                </div>
-              </Section>
-            )}
-          </>
-        )}
-
-        {/* Mixes: wide rows, not another shelf of squares */}
-        {mixes.length > 0 && (
-          <Section title="Today’s mixes" note="Picked fresh every day from the Kasatune catalogue">
-            <ul className="grid sm:grid-cols-2 gap-2.5 sm:gap-4">
-              {mixes.map((m) => {
-                const isActive = m.tracks.some((t) => isSameTrack(t, activeTrack));
-                return (
-                  <li key={m.title}>
+                )}
+                <div className="flex items-center gap-2 pt-4">
+                  {r.album ? (
+                    <Button tone="primary" onClick={() => onOpenAlbum(r.album!)}>
+                      Open album
+                    </Button>
+                  ) : (
                     <button
                       type="button"
-                      onClick={() => (isActive ? onTogglePlay() : onSelectTrack(m.tracks[0], m.tracks))}
-                      className="k-press group w-full flex items-center gap-4 p-2.5 rounded-2xl bg-[var(--k-hover)] hover:bg-[var(--k-track)] text-left"
-                      aria-label={`${isActive && isPlaying ? 'Pause' : 'Play'} ${m.title}`}
+                      onClick={() => (active ? onTogglePlay() : onSelectTrack(list[0], r.mix?.tracks))}
+                      className="play-btn k-press"
+                      aria-label={`${active && isPlaying ? 'Pause' : 'Play'} ${r.title}`}
                     >
-                      <Mosaic covers={coversOf(m.tracks)} className="w-[76px] h-[76px] rounded-xl flex-shrink-0" />
-                      <span className="min-w-0 flex-1">
-                        <span className={`block text-[15px] font-semibold truncate ${isActive ? 'text-[var(--k-accent)]' : 'text-[var(--k-ink)]'}`}>{m.title}</span>
-                        <span className="block text-[13px] text-[var(--k-muted)] leading-snug mt-0.5">{m.note}</span>
-                      </span>
-                      <span className="w-10 h-10 mr-1 rounded-full bg-[var(--k-ink)] text-[var(--k-canvas)] flex items-center justify-center flex-shrink-0">{playGlyph(isActive, 'w-3.5 h-3.5')}</span>
+                      <PlayGlyph on={active && isPlaying} />
                     </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </Section>
-        )}
+                  )}
+                  {r.song && <TrackMenu track={r.song} alwaysVisible />}
+                </div>
+              </>
+            );
+          }}
+        />
+      ) : (
+        <div className="crate" role="status" aria-label="Loading charts">
+          <div className="crate-stage">
+            <div className="crate-item skeleton" />
+          </div>
+          <div className="crate-copy !gap-4">
+            <span className="block h-4 w-32 rounded-full skeleton" />
+            <span className="block h-14 w-4/5 rounded-[3px] skeleton" />
+            <span className="block h-5 w-1/3 rounded-full skeleton" />
+          </div>
+        </div>
+      )}
 
-        {collections.length > 0 && (
-          <Section title="In the Kasatune catalogue" note="Artists with a full collection ready to play">
-            <div className={SHELF}>
-              {collections.map(({ artist, count }) => (
+      <SlideSection size="s" title={recentTracks.length > 0 ? 'Jump back in' : 'Quick picks'}>
+        <SleeveItem title={favoritesName} note={songCount(likedTracks.length)} art={<FavoritesCover coverUrl={favoritesCoverUrl} />} onClick={onOpenFavorites} />
+        {recents.slice(0, 16).map((t) => {
+          const on = isSameTrack(t, activeTrack) && isPlaying;
+          return <SleeveItem key={t.id} title={t.title} note={t.artist} image={t.coverUrl} out={on} ariaLabel={`${on ? 'Pause' : 'Play'} ${t.title} by ${t.artist}`} onClick={() => playItem(t)} />;
+        })}
+      </SlideSection>
+
+      {!data ? (
+        hasError ? (
+          <StateMessage
+            error
+            className=""
+            title="Couldn’t load the charts"
+            message="Your library and the catalogue still work. Check your connection, then try again."
+            action={{ label: 'Try again', onClick: onRefresh }}
+          />
+        ) : (
+          <ol className="rows-2" aria-hidden="true">
+            <TrackRowSkeleton count={10} />
+          </ol>
+        )
+      ) : (
+        <Charts
+          data={data}
+          isLoading={isLoading}
+          onRefresh={onRefresh}
+          renderRow={(t, i) => (
+            <TrackRow
+              key={t.id}
+              track={t}
+              index={i}
+              isActive={isSameTrack(t, activeTrack)}
+              isPlaying={isPlaying}
+              isLiked={isLikedTrack(t.id)}
+              onPlay={() => playItem(t)}
+              onToggleLike={() => onToggleLikeTrack(t)}
+              onOpenArtist={() => onOpenArtistByName(t.artist, t)}
+            />
+          )}
+        />
+      )}
+
+      {mixes.length > 0 && (
+        <Section title="Today’s mixes" note="Picked fresh every day from the Kasatune catalogue">
+          <div className="mix-grid">
+            {mixes.map((m) => {
+              const active = isOn(m.tracks);
+              return (
                 <button
-                  key={artist.id}
+                  key={m.title}
                   type="button"
-                  onClick={() => onOpenSavedArtist(artist)}
-                  className="k-card kasatune-on-photo group snap-start relative w-[150px] h-[200px] sm:w-[184px] sm:h-[240px] flex-shrink-0 rounded-2xl overflow-hidden bg-[#15151A] text-left"
+                  className="mix text-left"
+                  data-active={active}
+                  onClick={() => (active ? onTogglePlay() : onSelectTrack(m.tracks[0], m.tracks))}
+                  aria-label={`${active && isPlaying ? 'Pause' : 'Play'} ${m.title}`}
                 >
-                  <img src={sizedImage(artist.imageUrl, 400)} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" onError={hideBrokenImage} />
-                  <span aria-hidden="true" className="absolute inset-0" style={{ background: 'linear-gradient(to top, rgba(5,5,7,0.88) 0%, rgba(5,5,7,0) 60%)' }} />
-                  <span className="absolute inset-x-0 bottom-0 p-3.5 sm:p-4">
-                    <span className="block text-[15px] font-semibold text-white leading-tight line-clamp-2">{artist.artist}</span>
-                    <span className="block text-xs text-white/75 mt-1 tabular-nums">
-                      {count} {count === 1 ? 'song' : 'songs'}
-                    </span>
+                  <Fan covers={coversOf(m.tracks)} />
+                  <span className="flex items-center gap-2 mt-4 font-bold text-[1.0625rem] tracking-[-0.02em]">
+                    <PlayGlyph on={active && isPlaying} className="w-3.5 h-3.5 flex-shrink-0 text-accent-text" />
+                    {m.title}
                   </span>
+                  <span className="t-note block mt-0.5">{m.note}</span>
                 </button>
-              ))}
-            </div>
-          </Section>
-        )}
+              );
+            })}
+          </div>
+        </Section>
+      )}
 
-        {pinnedServers.length > 0 && (
-          <Section
-            title="Your artists"
-            action={
-              <button type="button" onClick={onOpenAddArtist} className={LINK}>
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                Add
-              </button>
-            }
-          >
-            <div className={SHELF}>
-              {pinnedServers.map((srv) => (
-                <Circle key={srv.id} imageUrl={srv.imageUrl} name={srv.name} onClick={() => onOpenSavedArtist(srv)} />
-              ))}
-            </div>
-          </Section>
-        )}
+      {collections.length > 0 && (
+        <SlideSection kind="spines" title="Full collections" note="Artists whose songs are all ready to play in Kasatune">
+          {collections.map(({ artist, count }) => (
+            <button key={artist.id} type="button" onClick={() => onOpenSavedArtist(artist)} aria-label={`${artist.artist}, ${songCount(count)}`}>
+              <img src={sizedImage(artist.imageUrl, 400)} alt="" loading="lazy" onError={hideBrokenImage} />
+              <span>
+                {artist.artist} <small>{count}</small>
+              </span>
+            </button>
+          ))}
+        </SlideSection>
+      )}
 
-        {playlists.length > 0 && (
-          <Section
-            title="Your playlists"
-            action={
-              <button type="button" onClick={onOpenPlaylists} className={LINK}>
-                See all
-                <ChevronRight className="w-4 h-4" aria-hidden="true" />
-              </button>
-            }
-          >
-            <div className={SHELF}>
-              {playlists.map((p) => (
-                <button key={p.id} type="button" onClick={() => onOpenPlaylist(p.id)} className="k-card group snap-start w-[140px] sm:w-[172px] flex-shrink-0 text-left">
-                  <PlaylistCover playlist={p} className="k-card-art aspect-square w-full rounded-xl" />
-                  <span className="block mt-2.5 text-sm font-semibold text-[var(--k-ink)] truncate">{p.name}</span>
-                  <span className="block text-xs text-[var(--k-muted)] mt-0.5">
-                    {p.tracks.length} {p.tracks.length === 1 ? 'song' : 'songs'}
-                  </span>
-                </button>
-              ))}
-              <button type="button" onClick={onCreatePlaylist} className="k-card group snap-start w-[140px] sm:w-[172px] flex-shrink-0 text-left">
-                <span className="k-card-art aspect-square w-full rounded-xl border border-dashed border-[var(--k-track)] flex items-center justify-center text-[var(--k-muted)] group-hover:text-[var(--k-ink)] transition-colors">
-                  <Plus className="w-7 h-7" aria-hidden="true" />
-                </span>
-                <span className="block mt-2.5 text-sm font-semibold text-[var(--k-ink)]">Create playlist</span>
-              </button>
-            </div>
-          </Section>
-        )}
+      {pinnedServers.length > 0 && (
+        <SlideSection kind="artists"
+          title="Your artists"
+          action={
+            <Button onClick={onOpenAddArtist}>
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              Add
+            </Button>
+          }
+        >
+          {pinnedServers.map((srv) => (
+            <ArtistDisc key={srv.id} imageUrl={srv.imageUrl} name={srv.name} onClick={() => onOpenSavedArtist(srv)} />
+          ))}
+        </SlideSection>
+      )}
 
-        {(pinnedServers.length === 0 || playlists.length === 0) && (
-          <section aria-label="Set up your library" className="grid sm:grid-cols-2 gap-2.5 sm:gap-4">
-            {pinnedServers.length === 0 && (
-              <StateMessage
-                className="py-7 rounded-2xl bg-[var(--k-hover)]"
-                title="Save your favorite artists"
-                message="They’ll be one tap away here."
-                action={{ label: 'Find artists', onClick: onOpenAddArtist }}
-              />
-            )}
-            {playlists.length === 0 && (
-              <StateMessage
-                className="py-7 rounded-2xl bg-[var(--k-hover)]"
-                title="Make your first playlist"
-                message="Collect songs for any mood."
-                action={{ label: 'Create playlist', onClick: onCreatePlaylist }}
-              />
-            )}
-          </section>
-        )}
+      {playlists.length > 0 && (
+        <SlideSection title="Your playlists" action={<Button onClick={onOpenPlaylists}>See all</Button>}>
+          {playlists.map((p) => (
+            <SleeveItem key={p.id} title={p.name} note={songCount(p.tracks.length)} art={<PlaylistCover playlist={p} />} onClick={() => onOpenPlaylist(p.id)} />
+          ))}
+          <EmptySleeve title="Create playlist" icon={<Plus className="w-7 h-7" aria-hidden="true" />} onClick={onCreatePlaylist} />
+        </SlideSection>
+      )}
 
-        {data && data.topArtists.length > 0 && (
-          <Section title="Popular artists" note="On the worldwide chart right now">
-            <div className={SHELF}>
-              {data.topArtists.map((a) => (
-                <Circle key={a.id} imageUrl={a.imageUrl} name={a.name} onClick={() => onOpenArtistByName(a.name)} />
-              ))}
-            </div>
-          </Section>
-        )}
+      {(pinnedServers.length === 0 || playlists.length === 0) && (
+        <section aria-label="Set up your collection" className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
+          {pinnedServers.length === 0 && (
+            <StateMessage className="" title="Save your favorite artists" message="They’ll be one tap away here." action={{ label: 'Find artists', onClick: onOpenAddArtist }} />
+          )}
+          {playlists.length === 0 && (
+            <StateMessage className="" title="Make your first playlist" message="Collect songs for any mood." action={{ label: 'Create playlist', onClick: onCreatePlaylist }} />
+          )}
+        </section>
+      )}
 
-        {data && data.genres.length > 0 && (
-          <Section
-            title="Browse by genre"
-            action={
-              <button type="button" onClick={() => onOpenGenre()} className={LINK}>
-                See all
-                <ChevronRight className="w-4 h-4" aria-hidden="true" />
-              </button>
-            }
-          >
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
-              {data.genres.slice(0, 8).map((g) => (
-                <GenreTile key={g.id} genre={g} onClick={() => onOpenGenre(g.name)} />
-              ))}
-            </div>
-          </Section>
-        )}
-      </div>
-    </div>
+      {data && data.topArtists.length > 0 && (
+        <SlideSection kind="artists" title="Popular artists" note="On the worldwide chart right now">
+          {data.topArtists.map((a) => (
+            <ArtistDisc key={a.id} imageUrl={a.imageUrl} name={a.name} onClick={() => onOpenArtistByName(a.name)} />
+          ))}
+        </SlideSection>
+      )}
+
+      {data && data.genres.length > 0 && (
+        <Section title="Genres" action={<Button onClick={() => onOpenGenre()}>See all</Button>}>
+          <GenreIndex genres={data.genres.slice(0, 12)} onOpen={onOpenGenre} />
+        </Section>
+      )}
+    </Page>
   );
 };
-
-export const GenreTile: React.FC<{ genre: GenreItem; onClick: () => void }> = ({ genre, onClick }) => (
-  <button type="button" onClick={onClick} className="k-press kasatune-on-photo group relative w-full h-[92px] sm:h-[112px] rounded-2xl overflow-hidden text-left bg-[#15151A]">
-    <img src={sizedImage(genre.imageUrl, 260)} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" onError={hideBrokenImage} />
-    <span aria-hidden="true" className="absolute inset-0 bg-black/45 group-hover:bg-black/30 transition-colors" />
-    <span className="absolute left-4 right-4 bottom-3 text-[15px] sm:text-base font-bold text-white leading-tight">{genre.name}</span>
-  </button>
-);

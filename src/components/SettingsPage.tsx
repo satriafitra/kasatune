@@ -1,25 +1,16 @@
 /**
- * SettingsPage: a full page at /settings (replaces the old settings modal).
- * Sections: Rekap Musik, Tampilan, Pemutaran & Cache, Akun.
+ * SettingsPage at /settings: recap, appearance, playback and account.
+ * The recap is a poster: the more you listened to an artist, the wider the name.
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  ArrowLeft,
-  BarChart3,
-  Check,
-  HardDrive,
-  LogOut,
-  Moon,
-  Palette,
-  Sun,
-  Trash2,
-  User as UserIcon,
-} from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import type { AuthUser } from '../utils/authStore';
 import { clearAudioCache, getAudioCacheStats, subscribeMediaCache } from '../utils/mediaCache';
 import { clearMusicApiCache } from '../api/musicApi';
-import { ConfirmDialog, toast, type ConfirmRequest } from './Feedback';
+import { Button, ConfirmDialog, StateMessage, toast, type ConfirmRequest } from './Feedback';
+import { Avatar } from './TopBar';
+import { Display, Page, Tabs } from './ui/Layout';
 
 export type KasatuneTheme = 'dark' | 'light';
 type SectionId = 'recap' | 'appearance' | 'playback' | 'account';
@@ -40,12 +31,11 @@ interface SettingsPageProps {
   onBack: () => void;
 }
 
-
-const SECTIONS: Array<{ id: SectionId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: 'recap', label: 'Music recap', icon: BarChart3 },
-  { id: 'appearance', label: 'Appearance', icon: Palette },
-  { id: 'playback', label: 'Playback & cache', icon: HardDrive },
-  { id: 'account', label: 'Account', icon: UserIcon },
+const SECTIONS: Array<{ id: SectionId; label: string }> = [
+  { id: 'recap', label: 'Recap' },
+  { id: 'appearance', label: 'Appearance' },
+  { id: 'playback', label: 'Playback' },
+  { id: 'account', label: 'Account' },
 ];
 
 function formatMinutes(seconds: number): string {
@@ -64,16 +54,22 @@ function formatBytes(bytes: number | null): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-const Card: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => (
-  <div className={`rounded-2xl border border-white/[0.07] bg-white/[0.03] ${className}`}>{children}</div>
-);
-
-const SectionHeader: React.FC<{ title: string; description: string }> = ({ title, description }) => (
-  <div className="space-y-1 mb-5">
-    <h2 className="text-lg font-semibold text-[#FAFAFA] tracking-tight">{title}</h2>
-    <p className="text-[13px] text-[#8E8E93] leading-relaxed">{description}</p>
+/** One setting: what it is on the left, what you can do on the right. */
+const Setting: React.FC<{ title: React.ReactNode; note?: React.ReactNode; children?: React.ReactNode }> = ({ title, note, children }) => (
+  <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-5 border-b border-line">
+    <div className="min-w-0 flex-1 basis-[220px]">
+      <p className="font-semibold">{title}</p>
+      {note && <p className="t-note mt-0.5">{note}</p>}
+    </div>
+    {children}
   </div>
 );
+
+/** A small picture of the app in that theme: the deck with its record, and the page beside it. */
+const THEMES = [
+  { id: 'dark', label: 'Dark', canvas: '#000000', ink: '#ffffff' },
+  { id: 'light', label: 'Light', canvas: '#ece3e8', ink: '#2b1018' },
+] as const;
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
   authUser,
@@ -131,9 +127,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     try {
       await Promise.all([clearAudioCache(), clearMusicApiCache()]);
       setCacheStats(await getAudioCacheStats());
-      toast('Cache cleared');
+      toast('Saved songs cleared');
     } catch {
-      toast('Couldn’t clear the cache', { tone: 'error', action: { label: 'Try again', onClick: () => void clearCache() } });
+      toast('Couldn’t clear the saved songs', { tone: 'error', action: { label: 'Try again', onClick: () => void clearCache() } });
     } finally {
       setIsClearing(false);
     }
@@ -153,102 +149,66 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   );
   const maxArtistSec = topArtists[0]?.seconds || 1;
 
+  const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
   const renderSection = () => {
     switch (active) {
       case 'recap':
         return (
-          <section aria-labelledby="settings-recap">
-            <SectionHeader title="Music recap" description="Your listening on this device so far. Only time spent actually playing songs counts." />
-            <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-6">
-              <Card className="p-3.5 sm:p-5">
-                <p className="text-[11px] sm:text-xs text-[#8E8E93] leading-snug">Total listened</p>
-                <p className="text-[22px] sm:text-3xl font-bold text-[#FAFAFA] tracking-tight tabular-nums leading-tight mt-1">{formatMinutes(listenedSeconds)}</p>
-              </Card>
-              <Card className="p-3.5 sm:p-5">
-                <p className="text-[11px] sm:text-xs text-[#8E8E93] leading-snug">Saved artists</p>
-                <p className="text-[22px] sm:text-3xl font-bold text-[#FAFAFA] tracking-tight tabular-nums leading-tight mt-1">{pinnedCount}</p>
-              </Card>
-              <Card className="p-3.5 sm:p-5">
-                <p className="text-[11px] sm:text-xs text-[#8E8E93] leading-snug">Liked songs</p>
-                <p className="text-[22px] sm:text-3xl font-bold text-[#FAFAFA] tracking-tight tabular-nums leading-tight mt-1">{likedCount}</p>
-              </Card>
+          <section aria-label="Recap" className="space-y-12">
+            <div className="space-y-3">
+              <p className="text-lg text-muted">You’ve listened for</p>
+              <Display as="h2">{formatMinutes(listenedSeconds)}</Display>
+              <p className="text-lg text-muted">
+                with <strong className="text-ink">{count(pinnedCount, 'saved artist')}</strong> and <strong className="text-ink">{count(likedCount, 'liked song')}</strong> on this device.
+              </p>
             </div>
 
-            <h3 id="settings-recap" className="text-sm font-semibold text-[#FAFAFA] mb-3">Top artists</h3>
             {topArtists.length > 0 ? (
-              <ol className="space-y-1">
-                {topArtists.map((a, idx) => (
-                  <li key={a.name} className="k-row rounded-xl px-3 py-2.5 flex items-center gap-4">
-                    <span className="w-5 text-[13px] tabular-nums text-[#8E8E93]">{idx + 1}</span>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-sm font-medium text-[#FAFAFA] truncate">{a.name}</span>
-                        <span className="text-xs tabular-nums text-[#8E8E93] flex-shrink-0">{formatMinutes(a.seconds)}</span>
-                      </div>
-                      <div className="mt-2 h-1 rounded-full bg-[var(--k-track)] overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-[#FF5E2B] transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                          style={{ width: `${Math.max(4, (a.seconds / maxArtistSec) * 100)}%` }}
-                        />
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ol>
+              <div>
+                <h3 className="t-title mb-4">Top artists</h3>
+                <ol>
+                  {topArtists.map((a) => {
+                    const share = a.seconds / maxArtistSec;
+                    return (
+                      <li key={a.name} className="listen-row">
+                        <span style={{ fontStretch: `${Math.round(62 + share * 63)}%`, fontSize: `clamp(1.375rem, ${(2.6 + share * 4.2).toFixed(2)}cqw, ${(1.6 + share * 2.6).toFixed(2)}rem)` }}>{a.name}</span>
+                        <span className="t-note tabular-nums whitespace-nowrap">{formatMinutes(a.seconds)}</span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
             ) : (
-              <Card className="p-5 text-[13px] text-[#8E8E93]">No data yet. Play a few songs and your recap will show up here.</Card>
+              <StateMessage className="" title="No artists yet" message="Play a few songs and your top artists show up here." />
             )}
           </section>
         );
 
       case 'appearance':
         return (
-          <section>
-            <SectionHeader title="Appearance" description="Pick the theme that’s easiest on your eyes. Your choice is saved on this device." />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl">
-              {([
-                { id: 'dark', label: 'Dark', icon: Moon, canvas: '#07070A', bar: 'bg-white/80', block: 'bg-white/15', border: 'border-white/10' },
-                { id: 'light', label: 'Light', icon: Sun, canvas: '#F6F4EF', bar: 'bg-[#151519]/80', block: 'bg-black/10', border: 'border-black/10' },
-              ] as const).map((opt) => {
-                const selected = theme === opt.id;
-                const Icon = opt.icon;
+          <section aria-label="Appearance">
+            <p className="t-note mb-5">Your choice is saved on this device.</p>
+            <div className="grid grid-cols-2 gap-4 sm:gap-6 max-w-[620px]" role="radiogroup" aria-label="Theme">
+              {THEMES.map((t) => {
+                const selected = theme === t.id;
                 return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => onChangeTheme(opt.id)}
-                    aria-pressed={selected}
-                    className={`k-card k-press group text-left rounded-2xl border p-3 ${
-                      selected ? 'border-[#FF5E2B] bg-[#FF5E2B]/[0.06]' : 'border-white/[0.08] hover:border-white/[0.16]'
-                    }`}
-                  >
-                    <div
-                      className={`k-card-art kasatune-on-photo h-28 rounded-xl border ${opt.border} p-3 flex flex-col justify-between overflow-hidden`}
-                      style={{ backgroundColor: opt.canvas }}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className={`w-14 h-1.5 rounded-full ${opt.bar}`} />
-                        <span className="w-2.5 h-2.5 rounded-full bg-[#FF5E2B]" />
-                      </div>
-                      <div className="flex gap-2">
-                        <span className={`w-10 h-10 rounded-lg ${opt.block}`} />
-                        <span className={`w-10 h-10 rounded-lg ${opt.block}`} />
-                        <span className={`w-10 h-10 rounded-lg ${opt.block}`} />
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between gap-2 pt-3 px-1">
-                      <span className="flex items-center gap-2 text-sm font-medium text-[#FAFAFA]">
-                        <Icon className="w-4 h-4 text-[#8E8E93]" aria-hidden="true" />
-                        {opt.label}
+                  <button key={t.id} type="button" role="radio" aria-checked={selected} onClick={() => onChangeTheme(t.id)} className="theme-card k-press text-left">
+                    <span className="theme-shot" style={{ background: t.canvas, color: t.ink }} aria-hidden="true">
+                      <span className="theme-deck">
+                        <span />
                       </span>
-                      <span
-                        className={`w-5 h-5 rounded-full flex items-center justify-center transition-all duration-300 ${
-                          selected ? 'bg-[#FF5E2B] text-[#050507] scale-100' : 'border border-white/[0.16] scale-90'
-                        }`}
-                      >
-                        {selected && <Check className="w-3 h-3 stroke-[3]" aria-hidden="true" />}
+                      <span className="theme-page">
+                        <span className="w-4/5 !h-[14%]" />
+                        <span className="w-1/2" />
+                        <span className="w-2/3" />
+                        <span className="w-3/5" />
                       </span>
-                    </div>
+                    </span>
+                    <span className="flex items-center gap-2 mt-3 font-semibold">
+                      {t.label}
+                      {selected && <span className="w-2 h-2 rounded-full bg-accent" aria-hidden="true" />}
+                    </span>
                   </button>
                 );
               })}
@@ -261,186 +221,108 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         const quota = cacheStats?.quota ?? null;
         const usagePct = usage !== null && quota ? Math.min(100, (usage / quota) * 100) : 0;
         return (
-          <section>
-            <SectionHeader
-              title="Playback & cache"
-              description="Songs you’ve played are stored on your device, so replaying or switching songs doesn’t need another download."
-            />
-            <Card className="p-5 space-y-4 max-w-2xl">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-sm font-medium text-[#FAFAFA]">Songs saved on this device</p>
-                  <p className="text-[13px] text-[#8E8E93] mt-0.5">
-                    {cacheStats ? `${cacheStats.tracks} ${cacheStats.tracks === 1 ? 'song' : 'songs'} · ${formatBytes(usage)} used` : 'Calculating…'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={isClearing || !cacheStats || cacheStats.tracks === 0}
-                  onClick={() =>
-                    setConfirmRequest({
-                      title: 'Clear the cache?',
-                      message: 'Songs and charts saved on this device are removed and download again when you need them. Your playlists, liked songs and stats stay.',
-                      confirmLabel: 'Clear cache',
-                      danger: true,
-                      onConfirm: () => void clearCache(),
-                    })
-                  }
-                  className="k-press h-9 px-3.5 rounded-full border border-white/[0.08] hover:border-[#FF5E2B]/60 text-xs font-medium text-[#FAFAFA] flex items-center gap-1.5 flex-shrink-0 disabled:opacity-40"
-                >
-                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  {isClearing ? 'Clearing…' : 'Clear cache'}
-                </button>
-              </div>
+          <section aria-label="Playback" className="max-w-[680px]">
+            <Setting
+              title="Songs saved on this device"
+              note={
+                cacheStats
+                  ? `${count(cacheStats.tracks, 'song')}, ${formatBytes(usage)}${quota ? ` of the ${formatBytes(quota)} this browser allows` : ''}`
+                  : 'Calculating…'
+              }
+            >
+              <Button
+                disabled={isClearing || !cacheStats || cacheStats.tracks === 0}
+                onClick={() =>
+                  setConfirmRequest({
+                    title: 'Clear saved songs?',
+                    message: 'Songs and charts saved on this device are removed and download again when you need them. Your playlists, liked songs and stats stay.',
+                    confirmLabel: 'Clear',
+                    danger: true,
+                    onConfirm: () => void clearCache(),
+                  })
+                }
+              >
+                {isClearing ? 'Clearing…' : 'Clear'}
+              </Button>
               {quota ? (
-                <div className="space-y-1.5">
-                  <div className="h-1.5 rounded-full bg-[var(--k-track)] overflow-hidden">
-                    <div className="h-full rounded-full bg-[#FF5E2B]" style={{ width: `${Math.max(1, usagePct)}%` }} />
-                  </div>
-                  <p className="text-[11px] text-[#8E8E93]">Browser quota: {formatBytes(quota)}</p>
-                </div>
+                <span className="block w-full h-1.5 rounded-full bg-hover overflow-hidden" aria-hidden="true">
+                  <span className="block h-full rounded-full bg-accent" style={{ width: `${Math.max(1, usagePct)}%` }} />
+                </span>
               ) : null}
-            </Card>
-            <ul className="mt-5 space-y-2 text-[13px] text-[#8E8E93] max-w-2xl leading-relaxed">
-              <li>The next song in your queue is prepared in the background while the current one plays.</li>
-              <li>Only the last 24 songs are kept; the oldest ones are removed automatically.</li>
-            </ul>
+            </Setting>
+            <p className="t-note mt-5 max-w-[60ch]">
+              Songs you’ve played don’t have to download again. The last 24 are kept, and the next song in your queue is prepared while the current one plays.
+            </p>
           </section>
         );
       }
 
       case 'account':
         return (
-          <section>
-            <SectionHeader title="Account" description="Manage your Kasatune account and Spotify integration." />
-            <div className="space-y-3 max-w-2xl">
-              <Card className="p-4 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-11 h-11 rounded-full overflow-hidden bg-[#1D1D22] flex items-center justify-center flex-shrink-0">
-                    {authUser.avatarUrl ? (
-                      <img src={authUser.avatarUrl} alt="" width={44} height={44} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
-                    ) : (
-                      <span className="text-xs font-semibold text-[#FAFAFA] uppercase">{authUser.name.slice(0, 2)}</span>
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-[#FAFAFA] truncate">{authUser.name}</p>
-                    <p className="text-xs text-[#8E8E93] truncate">{authUser.email}</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={onLogout}
-                  className="k-press h-9 px-3.5 rounded-full border border-white/[0.08] hover:border-[#FF5E2B]/60 text-xs font-medium text-[#FAFAFA] flex items-center gap-1.5 flex-shrink-0"
-                >
-                  <LogOut className="w-3.5 h-3.5 text-[#FF5E2B]" aria-hidden="true" />
-                  Log out
-                </button>
-              </Card>
+          <section aria-label="Account" className="max-w-[680px]">
+            <div className="flex items-center gap-4 pb-5 border-b border-line">
+              <Avatar user={authUser} className="!w-16 !h-16 !text-lg" />
+              <div className="min-w-0 flex-1">
+                <p className="t-title break-words">{authUser.name}</p>
+                <p className="t-note truncate mt-1">{authUser.email}</p>
+              </div>
+              <Button onClick={onLogout}>Log out</Button>
+            </div>
 
-              {isSpotifyConnected && (
-                <Card className="p-4 flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-medium text-[#FAFAFA]">Spotify</p>
-                    <p className="text-xs text-[#8E8E93]">Connected</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onDisconnectSpotify();
-                      toast('Spotify disconnected', { tone: 'info' });
-                    }}
-                    className="k-press h-9 px-3.5 rounded-full border border-white/[0.08] text-xs text-[#8E8E93] hover:text-[#FAFAFA]"
-                  >
-                    Disconnect
-                  </button>
-                </Card>
-              )}
-
-              <Card className="p-4">
-                <form
-                  className="space-y-3"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    onSetSpotifyClientId(clientIdDraft.trim());
-                    toast('Spotify Client ID saved');
+            {isSpotifyConnected && (
+              <Setting title="Spotify" note="Connected">
+                <Button
+                  onClick={() => {
+                    onDisconnectSpotify();
+                    toast('Spotify disconnected', { tone: 'info' });
                   }}
                 >
-                  <label htmlFor="spotify-cid" className="block text-sm font-medium text-[#FAFAFA]">
-                    Spotify Client ID <span className="text-[#8E8E93] font-normal">(optional)</span>
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      id="spotify-cid"
-                      type="text"
-                      value={clientIdDraft}
-                      onChange={(e) => setClientIdDraft(e.target.value)}
-                      placeholder="Paste the Client ID from your Spotify Dashboard"
-                      className="flex-1 min-w-0 h-10 px-3.5 rounded-xl bg-white/[0.04] border border-white/[0.08] text-sm text-[#FAFAFA] placeholder-[#8E8E93] focus:outline-none focus:border-[#FF5E2B] transition-colors"
-                    />
-                    <button type="submit" className="k-press h-10 px-4 rounded-xl bg-[#FF5E2B] hover:bg-[#FF7A4F] text-[#050507] text-xs font-semibold flex-shrink-0">
-                      Save
-                    </button>
-                  </div>
-                  <p className="text-[11px] text-[#8E8E93]">
-                    Redirect URI: <code className="text-[#FF5E2B] select-all break-all">{window.location.origin + '/'}</code>
-                  </p>
-                </form>
-              </Card>
-            </div>
+                  Disconnect
+                </Button>
+              </Setting>
+            )}
+
+            <form
+              className="py-5 space-y-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                onSetSpotifyClientId(clientIdDraft.trim());
+                toast('Spotify Client ID saved');
+              }}
+            >
+              <label htmlFor="spotify-cid" className="block font-semibold">
+                Spotify Client ID <span className="text-muted font-normal">(optional)</span>
+              </label>
+              <div className="flex gap-2">
+                <input id="spotify-cid" type="text" value={clientIdDraft} onChange={(e) => setClientIdDraft(e.target.value)} placeholder="From your Spotify Dashboard" className="field" />
+                <Button type="submit" tone="primary">
+                  Save
+                </Button>
+              </div>
+              <p className="t-note">
+                Redirect URI: <code className="select-all break-all text-ink">{window.location.origin + '/'}</code>
+              </p>
+            </form>
           </section>
         );
     }
   };
 
   return (
-    <div className="w-full h-full overflow-y-auto overflow-x-hidden custom-scrollbar">
-      <div className="k-page-in max-w-[1060px] mx-auto px-4 sm:px-8 pt-6 sm:pt-10 pb-36 md:pb-32">
-        <div className="flex items-center gap-3 mb-8">
-          <button
-            type="button"
-            onClick={onBack}
-            className="k-press k-icon-btn w-9 h-9 rounded-full flex items-center justify-center text-[#8E8E93] hover:text-[#FAFAFA]"
-            aria-label="Back"
-          >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+    <Page label="Settings">
+      <header className="space-y-5">
+        <div className="flex items-center gap-2 -ml-2.5">
+          <button type="button" onClick={onBack} className="icon-btn k-press" aria-label="Back">
+            <ArrowLeft className="w-5 h-5" aria-hidden="true" />
           </button>
-          <h1 className="text-[28px] sm:text-[34px] font-bold text-[#FAFAFA] tracking-[-0.03em] leading-none">Settings</h1>
+          <h1 className="t-title">Settings</h1>
         </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-6 md:gap-12">
-          <nav aria-label="Settings sections" className="flex md:flex-col gap-1 overflow-x-auto -mx-1 px-1 md:mx-0 md:px-0">
-            {SECTIONS.map(({ id, label, icon: Icon }) => {
-              const selected = active === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setActive(id)}
-                  aria-current={selected ? 'page' : undefined}
-                  className={`k-press relative h-10 px-3 rounded-xl flex items-center gap-2.5 text-[13px] font-medium whitespace-nowrap text-left ${
-                    selected ? 'bg-white/[0.07] text-[#FAFAFA]' : 'text-[#8E8E93] hover:text-[#FAFAFA] hover:bg-white/[0.04]'
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`hidden md:block absolute left-0 top-2.5 bottom-2.5 w-[2px] rounded-full bg-[#FF5E2B] origin-center transition-transform duration-300 ${
-                      selected ? 'scale-y-100' : 'scale-y-0'
-                    }`}
-                  />
-                  <Icon className={`w-4 h-4 ${selected ? 'text-[#FF5E2B]' : ''}`} />
-                  {label}
-                </button>
-              );
-            })}
-          </nav>
-
-          <div key={active} className="k-page-in min-w-0">
-            {renderSection()}
-          </div>
-        </div>
+        <Tabs label="Settings" items={SECTIONS} value={active} onChange={setActive} />
+      </header>
+      <div key={active} className="enter -mt-4">
+        {renderSection()}
       </div>
       <ConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} />
-    </div>
+    </Page>
   );
 };

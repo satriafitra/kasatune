@@ -14,13 +14,8 @@ import { AlertCircle, CheckCircle2, Info, WifiOff, X } from 'lucide-react';
 // Buttons
 // ---------------------------------------------------------------------------
 type Tone = 'primary' | 'neutral' | 'danger';
-const BUTTON_TONES: Record<Tone, string> = {
-  primary: 'bg-[var(--k-accent)] hover:bg-[var(--k-accent-hover)] text-[#050507] font-semibold',
-  neutral: 'border border-[var(--k-line)] text-[var(--k-ink)] font-medium hover:bg-[var(--k-hover)]',
-  danger: 'bg-[var(--k-danger)] hover:brightness-110 text-white font-semibold',
-};
 export const Button: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone }> = ({ tone = 'neutral', className = '', ...props }) => (
-  <button type="button" {...props} className={`k-press h-11 px-5 rounded-full text-[13px] disabled:opacity-50 ${BUTTON_TONES[tone]} ${className}`} />
+  <button type="button" {...props} className={`btn btn-${tone} k-press ${className}`} />
 );
 
 // ---------------------------------------------------------------------------
@@ -81,7 +76,7 @@ export const Sheet: React.FC<{
 
   if (!open) return null;
   return createPortal(
-    <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center sm:p-4 bg-black/60 k-fade-in" onClick={onClose}>
+    <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center sm:p-4 bg-black/65 k-fade-in" onClick={onClose}>
       <div
         ref={panelRef}
         role={role}
@@ -90,7 +85,7 @@ export const Sheet: React.FC<{
         aria-describedby={describedBy}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className={`k-sheet w-full max-h-[92dvh] flex flex-col overflow-hidden outline-none bg-[var(--k-surface)] text-[var(--k-ink)] rounded-t-[28px] sm:rounded-[24px] border border-[var(--k-line)] shadow-[0_-16px_48px_-20px_rgba(0,0,0,0.6)] ${className}`}
+        className={`k-sheet sheet-panel w-full max-h-[92dvh] flex flex-col overflow-hidden !outline-none ${className}`}
       >
         <div className="sm:hidden flex justify-center pt-2.5 flex-shrink-0" aria-hidden="true">
           <span className="w-10 h-1 rounded-full bg-[var(--k-track)]" />
@@ -100,14 +95,14 @@ export const Sheet: React.FC<{
             {title}
           </h2>
         ) : (
-          <div className="flex items-center justify-between px-5 pt-3 sm:pt-5 pb-2 flex-shrink-0">
-            <h2 id={titleId} className="text-[17px] font-semibold tracking-tight">
+          <div className="flex items-center justify-between px-6 pt-4 sm:pt-6 pb-3 flex-shrink-0">
+            <h2 id={titleId} className="t-title">
               {title}
             </h2>
             <button
               type="button"
               onClick={onClose}
-              className="k-press k-icon-btn w-10 h-10 -mr-2 rounded-full flex items-center justify-center text-[var(--k-muted)] hover:text-[var(--k-ink)]"
+              className="icon-btn k-press -mr-2"
               aria-label="Close"
             >
               <X className="w-5 h-5" aria-hidden="true" />
@@ -138,10 +133,10 @@ export const ConfirmDialog: React.FC<{ request: ConfirmRequest | null; onClose: 
   return (
     <Sheet open onClose={onClose} title={request.title} role="alertdialog" describedBy={descId} hideHeader className="sm:max-w-[400px]">
       <div className="px-6 pt-5 sm:pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <p className="text-[17px] font-semibold tracking-tight" aria-hidden="true">
+        <p className="t-title break-words" aria-hidden="true">
           {request.title}
         </p>
-        <div id={descId} className="mt-1.5 text-[13px] leading-relaxed text-[var(--k-muted)]">
+        <div id={descId} className="mt-2 t-note">
           {request.message}
         </div>
         <div className="mt-6 flex gap-2.5">
@@ -214,16 +209,16 @@ export const Toaster: React.FC = () => {
   const isProblem = state?.tone === 'error' || state?.tone === 'offline';
   return createPortal(
     <div
-      className="fixed inset-x-0 bottom-[calc(136px+env(safe-area-inset-bottom))] md:bottom-[104px] z-[110] flex justify-center px-4 pointer-events-none"
+      className="fixed inset-x-0 bottom-[calc(136px+env(safe-area-inset-bottom))] md:bottom-6 z-[110] flex justify-center px-4 pointer-events-none"
       role={isProblem ? 'alert' : 'status'}
     >
       {state && Icon && (
         <div
           key={state.id}
-          className="k-toast pointer-events-auto flex items-center gap-2.5 min-h-[46px] max-w-[min(440px,100%)] pl-4 pr-2 py-1.5 rounded-2xl bg-[var(--k-surface)] text-[var(--k-ink)] border border-[var(--k-line)] shadow-[0_14px_34px_-12px_rgba(0,0,0,0.6)]"
+          className="k-toast pointer-events-auto flex items-center gap-3 min-h-[50px] max-w-[min(460px,100%)] pl-4 pr-2 py-1.5 rounded-[10px] bg-ink text-canvas shadow-[0_18px_40px_-16px_rgba(0,0,0,0.7)]"
         >
-          <Icon className={`w-[18px] h-[18px] flex-shrink-0 ${isProblem ? 'text-[var(--k-danger)]' : 'text-[var(--k-accent)]'}`} aria-hidden="true" />
-          <span className="min-w-0 text-[13px] font-medium leading-snug line-clamp-2 pr-2">{state.message}</span>
+          <Icon className={`w-[18px] h-[18px] flex-shrink-0 `} aria-hidden="true" />
+          <span className="min-w-0 text-[13px] font-semibold leading-snug line-clamp-2 pr-2">{state.message}</span>
           {state.action && (
             <button
               type="button"
@@ -232,7 +227,7 @@ export const Toaster: React.FC = () => {
                 dismissToast(state.id);
                 run();
               }}
-              className="k-press h-9 px-3 rounded-xl text-[13px] font-semibold text-[var(--k-accent)] hover:bg-[var(--k-hover)] flex-shrink-0"
+              className="k-press h-9 px-3 rounded-full text-[13px] font-bold underline underline-offset-4 hover:no-underline flex-shrink-0"
             >
               {state.action.label}
             </button>
@@ -260,13 +255,13 @@ export const StateMessage: React.FC<{
   action?: { label: string; onClick: () => void };
   error?: boolean;
   className?: string;
-}> = ({ title, message, action, error = false, className = 'py-14' }) => (
-  <div className={`${className} px-6 text-center flex flex-col items-center`} role={error ? 'alert' : undefined}>
-    {error && <AlertCircle className="w-6 h-6 mb-3 text-[var(--k-danger)]" aria-hidden="true" />}
-    <p className="text-[15px] font-semibold text-[var(--k-ink)]">{title}</p>
-    {message && <p className="mt-1 text-[13px] leading-relaxed text-[var(--k-muted)] max-w-[360px]">{message}</p>}
+}> = ({ title, message, action, error = false, className = 'py-6' }) => (
+  <div className={`${className} flex flex-col items-start max-w-[460px]`} role={error ? 'alert' : undefined}>
+    {error && <AlertCircle className="w-6 h-6 mb-3 text-danger" aria-hidden="true" />}
+    <p className="t-title break-words max-w-full">{title}</p>
+    {message && <p className="mt-2 t-note">{message}</p>}
     {action && (
-      <Button tone={error ? 'primary' : 'neutral'} className="mt-4" onClick={action.onClick}>
+      <Button tone={error ? 'primary' : 'neutral'} className="mt-5" onClick={action.onClick}>
         {action.label}
       </Button>
     )}

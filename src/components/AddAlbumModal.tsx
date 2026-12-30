@@ -251,9 +251,9 @@ export const AddAlbumModal: React.FC<AddAlbumModalProps> = ({
   return (
     <Sheet open={isOpen} onClose={onClose} title="Add artist" className="sm:max-w-lg h-[88dvh] sm:h-[min(620px,80vh)]">
         {/* Search */}
-        <div className="px-5 pb-3">
+        <div className="px-6 pb-4">
           <div className="relative flex items-center">
-            <Search className="w-[18px] h-[18px] absolute left-3.5 text-[var(--k-muted)] pointer-events-none" aria-hidden="true" />
+            <Search className="w-[18px] h-[18px] absolute left-3.5 text-muted pointer-events-none" aria-hidden="true" />
             <input
               ref={inputRef}
               data-autofocus
@@ -264,10 +264,10 @@ export const AddAlbumModal: React.FC<AddAlbumModalProps> = ({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search for an artist"
               aria-label="Search for an artist"
-              className="w-full h-11 pl-10 pr-10 rounded-xl bg-[var(--k-hover)] border border-[var(--k-line)] text-[15px] sm:text-sm text-[var(--k-ink)] placeholder:text-[var(--k-muted)] focus:outline-none focus:border-[#FF5E2B]/70 [&::-webkit-search-cancel-button]:hidden"
+              className="field !pl-11 !pr-10"
             />
             {isSearchingOnline ? (
-              <Loader2 className="w-4 h-4 absolute right-3.5 text-[#FF5E2B] animate-spin" aria-hidden="true" />
+              <Loader2 className="w-4 h-4 absolute right-3.5 text-accent-text animate-spin" aria-hidden="true" />
             ) : searchQuery ? (
               <button
                 type="button"
@@ -275,7 +275,7 @@ export const AddAlbumModal: React.FC<AddAlbumModalProps> = ({
                   setSearchQuery('');
                   inputRef.current?.focus();
                 }}
-                className="absolute right-1 w-9 h-9 rounded-full flex items-center justify-center text-[var(--k-muted)]"
+                className="icon-btn k-press !absolute right-0.5"
                 aria-label="Clear search"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
@@ -285,9 +285,9 @@ export const AddAlbumModal: React.FC<AddAlbumModalProps> = ({
         </div>
 
         {/* Results */}
-        <div className="flex-1 overflow-y-auto overscroll-contain px-2.5 pb-[max(1rem,env(safe-area-inset-bottom))] custom-scrollbar border-t border-[var(--k-line)]">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {hasOnlineResults ? (
-            <ul className="py-2 space-y-0.5">
+            <ul>
               {onlineArtists.map((item) => {
                 const isPinned = pinnedIds.has(item.id);
                 const subtitle = item.nb_fan
@@ -307,9 +307,9 @@ export const AddAlbumModal: React.FC<AddAlbumModalProps> = ({
 
                 return (
                   <li key={item.id}>
-                    <button type="button" onClick={() => onSelectAndPin(serverItem)} className="k-lib-row">
-                      <span className="w-12 h-12 rounded-full overflow-hidden bg-[#141418] flex-shrink-0 relative flex items-center justify-center">
-                        <span className="text-[11px] font-semibold text-[var(--k-muted)] uppercase">
+                    <button type="button" onClick={() => onSelectAndPin(serverItem)} className="row w-full text-left">
+                      <span className="w-12 h-12 rounded-full overflow-hidden bg-raised flex-shrink-0 relative flex items-center justify-center">
+                        <span className="text-xs font-bold text-muted uppercase">
                           {item.name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 2) || '♪'}
                         </span>
                         {isValidImageUrl(item.imageUrl) && (
@@ -325,13 +325,11 @@ export const AddAlbumModal: React.FC<AddAlbumModalProps> = ({
                         )}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block text-[15px] sm:text-sm font-semibold truncate">{item.name}</span>
-                        <span className="block text-[13px] sm:text-xs text-[var(--k-muted)] truncate mt-0.5">{subtitle}</span>
+                        <span className="row-title">{item.name}</span>
+                        <span className="row-sub">{subtitle}</span>
                       </span>
                       <span
-                        className={`h-8 px-3 rounded-full text-[12px] font-semibold flex items-center gap-1 flex-shrink-0 ${
-                          isPinned ? 'bg-[var(--k-hover)] text-[var(--k-ink)]' : 'bg-[#FF5E2B] text-[#050507]'
-                        }`}
+                        className={`btn !min-h-[2.25rem] !px-3.5 flex-shrink-0 ${isPinned ? 'btn-neutral' : 'btn-primary'}`}
                       >
                         {isPinned ? (
                           <>
@@ -359,7 +357,7 @@ export const AddAlbumModal: React.FC<AddAlbumModalProps> = ({
             />
           ) : isSearchActive ? (
             isSearchingOnline ? (
-              <p className="py-14 text-center text-[13px] text-[var(--k-muted)]">Searching artists…</p>
+              <p className="py-6 t-note">Searching artists…</p>
             ) : (
               <StateMessage title="No artists found" message="Check the spelling or try another name." />
             )

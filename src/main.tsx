@@ -1,6 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
+import './styles/tokens.css';
+import './styles/app.css';
 import { DEMO } from './demo/demoMode';
 import { seedDemoStorage } from './demo/seedDemo';
 import { loadLibrary } from './data/library';
@@ -23,8 +25,9 @@ async function start() {
     );
   } catch (err) {
     console.error('Kasatune could not start', err);
+    document.documentElement.classList.add('kt');
     root.render(
-      <div className="h-[100dvh] flex items-center justify-center bg-[var(--k-canvas)]">
+      <div className="h-[100dvh] flex items-center justify-center px-6 bg-canvas text-ink">
         <StateMessage
           error
           title="Couldn’t load Kasatune"

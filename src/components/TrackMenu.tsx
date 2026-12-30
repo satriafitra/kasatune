@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronLeft, ChevronRight, Heart, ListMusic, ListPlus, MoreHorizontal, Plus, Trash2, User } from 'lucide-react';
 import type { BackendRadioheadTrack } from '../api/backend';
 import type { UserPlaylist } from '../hooks/usePlaylists';
+import { sizedImage } from '../utils/format';
 
 export interface TrackActions {
   playlists: UserPlaylist[];
@@ -32,7 +33,7 @@ const VIEWPORT_GAP = 8;
 
 interface TrackMenuProps {
   track: BackendRadioheadTrack;
-  /** Set when the list is a playlist: offers "Hapus dari playlist ini". */
+  /** Set when the list is a playlist: offers "Remove from this playlist". */
   playlistId?: string | null;
   /** Keep the trigger visible (e.g. touch lists) instead of revealing it on row hover. */
   alwaysVisible?: boolean;
@@ -150,10 +151,8 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ track, playlistId, alwaysV
     close(true);
   };
 
-  const itemCls =
-    'k-menu-item w-full flex items-center gap-3 px-3 h-10 rounded-lg text-left text-[13px] text-[var(--k-ink)] outline-none';
-  const iconCls = 'w-4 h-4 flex-shrink-0 text-[var(--k-muted)]';
-  const btnSize = size === 'sm' ? 'w-8 h-8' : 'w-9 h-9';
+  const itemCls = 'k-menu-item';
+  const iconCls = 'w-4 h-4 flex-shrink-0 text-muted';
 
   return (
     <>
@@ -165,15 +164,13 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ track, playlistId, alwaysV
           if (open) close();
           else setOpen(true);
         }}
-        className={`${alwaysVisible || open ? '' : 'k-reveal'} k-press k-icon-btn ${btnSize} rounded-full flex items-center justify-center flex-shrink-0 ${
-          open ? 'text-[#FAFAFA] k-menu-open' : 'text-[#8E8E93] hover:text-[#FAFAFA]'
-        }`}
+        className={`icon-btn k-press ${alwaysVisible || open ? '' : 'reveal'} ${size === 'sm' ? '!w-9 !h-9' : ''}`}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`More options for ${track.title}`}
         title="More options"
       >
-        <MoreHorizontal className="w-[18px] h-[18px]" aria-hidden="true" />
+        <MoreHorizontal className="w-5 h-5" aria-hidden="true" />
       </button>
 
       {open &&
@@ -184,7 +181,7 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ track, playlistId, alwaysV
             aria-label={`Options for ${track.title}`}
             onKeyDown={onMenuKeyDown}
             onClick={(e) => e.stopPropagation()}
-            className="k-menu fixed z-[120] p-1.5 rounded-2xl bg-[var(--k-surface)] text-[var(--k-ink)] select-none"
+            className="k-menu fixed z-[120] p-1.5 select-none"
             style={{
               width: MENU_WIDTH,
               top: pos?.top ?? -9999,
@@ -194,13 +191,13 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ track, playlistId, alwaysV
             }}
           >
             {/* Track header */}
-            <div className="flex items-center gap-2.5 px-2.5 pt-1.5 pb-2.5 mb-1 border-b border-[var(--k-line)]">
-              <div className="w-9 h-9 rounded-md overflow-hidden bg-[var(--k-hover)] flex-shrink-0">
-                {track.coverUrl && <img src={track.coverUrl} alt="" width={36} height={36} className="w-full h-full object-cover" />}
+            <div className="flex items-center gap-3 px-2.5 pt-2 pb-3">
+              <div className="w-9 h-9 rounded-[3px] overflow-hidden bg-hover flex-shrink-0">
+                {track.coverUrl && <img src={sizedImage(track.coverUrl, 36)} alt="" width={36} height={36} className="w-full h-full object-cover" />}
               </div>
               <div className="min-w-0">
                 <p className="text-[13px] font-semibold truncate">{track.title}</p>
-                <p className="text-[11px] text-[var(--k-muted)] truncate">{track.artist}</p>
+                <p className="text-xs text-muted truncate">{track.artist}</p>
               </div>
             </div>
 
@@ -210,9 +207,9 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ track, playlistId, alwaysV
                   <ListMusic className={iconCls} aria-hidden="true" />
                   <span className="flex-1">Add to playlist</span>
                   {containing.length > 0 && (
-                    <span className="text-[11px] tabular-nums text-[var(--k-muted)]">{containing.length}</span>
+                    <span className="text-xs tabular-nums text-muted">{containing.length}</span>
                   )}
-                  <ChevronRight className="w-4 h-4 text-[var(--k-muted)]" aria-hidden="true" />
+                  <ChevronRight className="w-4 h-4 text-muted" aria-hidden="true" />
                 </button>
 
                 {currentPlaylist && (
@@ -235,7 +232,7 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ track, playlistId, alwaysV
                 )}
 
                 <button type="button" role="menuitem" className={itemCls} onClick={run(() => actions.toggleLike(track))}>
-                  <Heart className={`w-4 h-4 flex-shrink-0 ${liked ? 'text-[#FF5E2B] fill-[#FF5E2B]' : 'text-[var(--k-muted)]'}`} aria-hidden="true" />
+                  <Heart className={`w-4 h-4 flex-shrink-0 ${liked ? 'text-accent-text fill-current' : 'text-muted'}`} aria-hidden="true" />
                   <span className="flex-1">{liked ? 'Remove from Liked Songs' : 'Save to Liked Songs'}</span>
                 </button>
 
@@ -253,9 +250,9 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ track, playlistId, alwaysV
               </>
             ) : (
               <>
-                <button type="button" role="menuitem" className={`${itemCls} text-[var(--k-muted)]`} onClick={() => setView('main')}>
+                <button type="button" role="menuitem" className={itemCls} onClick={() => setView('main')}>
                   <ChevronLeft className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
-                  <span className="flex-1 font-medium text-[var(--k-ink)]">Add to playlist</span>
+                  <span className="flex-1 font-medium text-ink">Add to playlist</span>
                 </button>
 
                 {isCreating ? (
@@ -266,30 +263,30 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ track, playlistId, alwaysV
                       maxLength={80}
                       placeholder="Playlist name"
                       aria-label="New playlist name"
-                      className="flex-1 min-w-0 h-9 px-3 rounded-lg bg-[var(--k-hover)] border border-[var(--k-line)] text-[13px] text-[var(--k-ink)] placeholder:text-[var(--k-muted)] outline-none focus:border-[#FF5E2B]"
+                      className="field flex-1 min-w-0"
                     />
                     <button
                       type="submit"
                       disabled={!newName.trim()}
-                      className="k-press h-9 px-3 rounded-lg bg-[#FF5E2B] text-[#050507] text-xs font-semibold disabled:opacity-40"
+                      className="btn btn-primary k-press !px-4"
                     >
                       Create
                     </button>
                   </form>
                 ) : (
                   <button type="button" role="menuitem" className={itemCls} onClick={() => setIsCreating(true)}>
-                    <span className="w-4 h-4 flex items-center justify-center flex-shrink-0 text-[#FF5E2B]">
+                    <span className="w-4 h-4 flex items-center justify-center flex-shrink-0 text-accent-text">
                       <Plus className="w-4 h-4" aria-hidden="true" />
                     </span>
                     <span className="flex-1 font-medium">New playlist</span>
                   </button>
                 )}
 
-                <div className="my-1 border-t border-[var(--k-line)]" />
+                <div className="my-1 border-t border-line" />
 
-                <div className="max-h-[232px] overflow-y-auto custom-scrollbar">
+                <div className="max-h-[232px] overflow-y-auto">
                   {actions.playlists.length === 0 ? (
-                    <p className="px-3 py-3 text-xs text-[var(--k-muted)]">No playlists yet. Create one above.</p>
+                    <p className="px-3 py-3 text-xs text-muted">No playlists yet. Create one above.</p>
                   ) : (
                     actions.playlists.map((p) => {
                       const inIt = p.tracks.some((t) => t.id === track.id);
@@ -306,13 +303,13 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ track, playlistId, alwaysV
                           title={inIt ? `Remove from ${p.name}` : `Add to ${p.name}`}
                         >
                           <PlaylistThumb playlist={p} />
-                          <span className="flex-1 min-w-0">
+                          <span className="flex-1 min-w-0 py-1.5">
                             <span className="block truncate">{p.name}</span>
-                            <span className="block text-[11px] text-[var(--k-muted)] tabular-nums">{p.tracks.length} {p.tracks.length === 1 ? 'song' : 'songs'}</span>
+                            <span className="block text-xs text-muted tabular-nums">{p.tracks.length} {p.tracks.length === 1 ? 'song' : 'songs'}</span>
                           </span>
                           <span
                             className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 transition-colors ${
-                              inIt ? 'bg-[#FF5E2B] text-[#050507]' : 'border border-[var(--k-track)]'
+                              inIt ? 'bg-accent text-[var(--k-on-accent)]' : 'border-2 border-[var(--k-track)]'
                             }`}
                             aria-hidden="true"
                           >
@@ -337,13 +334,13 @@ export const PlaylistThumb: React.FC<{ playlist: UserPlaylist; size?: number }> 
   const cover = playlist.coverUrl || playlist.tracks.find((t) => t.coverUrl)?.coverUrl;
   return (
     <span
-      className="rounded-md overflow-hidden bg-[var(--k-hover)] flex items-center justify-center flex-shrink-0"
+      className="rounded-[3px] overflow-hidden bg-hover flex items-center justify-center flex-shrink-0"
       style={{ width: size, height: size }}
     >
       {cover ? (
-        <img src={cover} alt="" width={size} height={size} className="w-full h-full object-cover" />
+        <img src={sizedImage(cover, size)} alt="" width={size} height={size} className="w-full h-full object-cover" />
       ) : (
-        <ListMusic className="w-4 h-4 text-[var(--k-muted)]" aria-hidden="true" />
+        <ListMusic className="w-4 h-4 text-muted" aria-hidden="true" />
       )}
     </span>
   );
