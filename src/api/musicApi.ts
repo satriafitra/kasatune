@@ -6,9 +6,9 @@
  * refreshed in the background. If the network fails, any older answer is used.
  */
 
-const CACHE_NAME = 'kasatune-api-v2';
-// Answers from before artists were matched by exact name
-if (typeof window !== 'undefined' && 'caches' in window) void caches.delete('kasatune-api-v1').catch(() => {});
+const CACHE_NAME = 'kasatune-api-v3';
+// v1: before artists were matched by exact name; v2: search answers without popularity
+if (typeof window !== 'undefined' && 'caches' in window) for (const old of ['kasatune-api-v1', 'kasatune-api-v2']) void caches.delete(old).catch(() => {});
 const MAX_ENTRIES = 160;
 const STAMP = 'x-kasatune-at';
 const MIN = 60_000;

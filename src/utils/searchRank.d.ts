@@ -6,4 +6,4 @@ export interface SearchableSong {
   popularity?: number;
 }
 export function matchLevel(query: string, track: SearchableSong): number;
-export function rankSongs<T extends SearchableSong>(query: string, sources: Array<{ songs: T[]; bonus?: number }>, limit?: number): T[];
+export function rankSongs<T extends SearchableSong>(query: string, sources: Array<{ songs: T[]; bonus?: number; lead?: number }>, limit?: number): T[];

@@ -119,7 +119,7 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
   const visibleSongs = useMemo(() => {
     if (isGenreView) return songs;
     const own = ownTracks.filter((t) => matchLevel(q, t) >= 2);
-    return rankSongs(q, [{ songs: own, bonus: 1 }, { songs }], 20);
+    return rankSongs(q, [{ songs: own, bonus: 0.35 }, { songs }], 20);
   }, [isGenreView, songs, ownTracks, q]);
 
   const hasResults = visibleSongs.length + artists.length + albums.length > 0;

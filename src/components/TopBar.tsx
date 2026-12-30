@@ -134,7 +134,7 @@ const QuickSearch: React.FC<TopBarProps> = ({
   const matches = useMemo(() => {
     if (query.length < 1) return [];
     const fits = (t: BackendRadioheadTrack) => matchLevel(query, t) >= 1;
-    return rankSongs(query, [{ songs: ownTracks.filter(fits), bonus: 1 }, { songs: tracks.filter(fits), bonus: 0.6 }, { songs: liveTracks }], 50);
+    return rankSongs(query, [{ songs: ownTracks.filter(fits), bonus: 0.35 }, { songs: tracks.filter(fits), bonus: 0.3 }, { songs: liveTracks }], 50);
   }, [tracks, ownTracks, liveTracks, query]);
 
   // What the result list says when there is nothing (more) to show

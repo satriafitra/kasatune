@@ -554,15 +554,15 @@ async function searchTracks(q: string, limit: number): Promise<{ items: Track[];
   const late = Promise.any(jobs).then(() => new Promise<never>((_, no) => setTimeout(() => no(new UpstreamError('slow')), 2000)));
   const [indonesia, dz] = await Promise.allSettled(jobs.map((job) => Promise.race([job, late])));
   const partial = indonesia.status === 'rejected' || dz.status === 'rejected';
-  const sources = [
-    { songs: local, bonus: 0.6 },
-    { songs: ok(indonesia, [] as Track[]) },
+  const sources: Array<{ songs: Track[]; bonus?: number; lead?: number }> = [
+    { songs: local, bonus: 0.3 },
+    { songs: ok(indonesia, [] as Track[]), lead: 0.3 },
     { songs: ok(dz, [] as Track[]) },
   ];
   // Songs that are not sold in Indonesia
   const isClear = sources.some((s) => s.songs.some((t) => matchLevel(q, t) >= 2));
   const abroad = isClear ? null : await apple('us').catch(() => null);
-  if (abroad) sources.push({ songs: abroad });
+  if (abroad) sources.push({ songs: abroad, lead: 0.3 });
   if (indonesia.status === 'rejected' && dz.status === 'rejected' && !abroad && local.length === 0) throw indonesia.reason;
   return { items: rankSongs(q, sources, limit), partial };
 }

@@ -60,44 +60,57 @@ export function matchLevel(query, track) {
   return 0;
 }
 
+// A hit that starts with the typed words comes before an unknown song called exactly
+// that, but never before one that fits a whole step better and is known as well
+const FAME = 1.6;
+
 /**
- * One list out of several sources. How well a song fits counts most, then how
- * popular it is (so an original comes before its covers), then the order of the
- * sources. `sources`: [{ songs, bonus }], the first one that has a song provides it.
+ * One list out of several sources: first how well a song fits, then how popular it
+ * is, so among many songs with one title the famous one is on top and its covers
+ * follow. `sources`: [{ songs, bonus, lead }], the first one that has a song provides it.
+ *   bonus  a small push for the listener's own songs; it never beats a real hit
+ *   lead   popularity the first answers of this source get, because the source itself
+ *          sorts by popularity but gives no number (Apple)
+ * The songs come back with their `popularity`, so sorting the answer again (as the
+ * app does, together with the listener's songs) keeps the same order.
  */
 export function rankSongs(query, sources, limit = 20) {
   const found = new Map();
-  for (const { songs, bonus = 0 } of sources) {
+  for (const { songs, bonus = 0, lead = 0 } of sources) {
     songs.forEach((track, i) => {
       const key = songKey(track);
+      const popularity = track.popularity || 0;
+      const led = lead / (1 + i / 5);
       const seen = found.get(key);
       if (seen) {
-        seen.order += 1 / (5 + i);
-        seen.popularity = Math.max(seen.popularity, track.popularity || 0);
+        seen.order = Math.max(seen.order, 0.1 / (1 + i));
+        seen.popularity = Math.max(seen.popularity, popularity);
+        seen.led = Math.max(seen.led, led);
         return;
       }
       let level = matchLevel(query, track);
       // A title in another script cannot be compared: trust the source's first answers
       if (level === 0 && i < 3 && !hasOtherScript(query) && hasOtherScript(track.title)) level = 2;
-      found.set(key, { track, level, bonus, order: 1 / (5 + i), popularity: track.popularity || 0 });
+      found.set(key, { track, level, bonus, led, popularity, order: 0.1 / (1 + i) });
     });
   }
-  // Only one service tells how popular a song is: a known artist's song without a
-  // number still comes before a cover by somebody else
+  const list = [...found.values()];
+  // Only some answers tell how popular a song is. A song by an artist who is known in
+  // these results still comes before a cover by somebody else
   const known = new Map();
-  const liked = new Map(); // artists of the listener or the catalogue
-  for (const s of found.values()) {
-    const who = artistCredits(s.track.artist)[0];
-    known.set(who, Math.max(known.get(who) || 0, s.popularity));
-    liked.set(who, Math.max(liked.get(who) || 0, s.bonus / 2));
+  for (const s of list) {
+    s.who = artistCredits(s.track.artist)[0];
+    known.set(s.who, Math.max(known.get(s.who) || 0, s.popularity));
   }
-  const score = (s) => {
-    const who = artistCredits(s.track.artist)[0];
-    const bonus = Math.max(s.level >= 3 ? s.bonus : s.bonus / 2, liked.get(who));
-    return s.level + bonus + Math.max(s.popularity, 0.8 * known.get(who)) + s.order;
-  };
-  const all = [...found.values()].sort((a, b) => score(b) - score(a));
+  for (const s of list) {
+    s.fame = Math.max(s.popularity + s.led, 0.7 * known.get(s.who));
+    s.score = s.level + FAME * s.fame + (s.level >= 3 ? s.bonus : s.bonus / 2) + s.order;
+  }
+  list.sort((a, b) => b.score - a.score);
   // With good answers, leave out the unrelated ones; without, they may still be a misspelling
-  const good = all.some((s) => s.level >= 2);
-  return all.filter((s) => !good || s.level > 0).slice(0, limit).map((s) => s.track);
+  const good = list.some((s) => s.level >= 2);
+  return list
+    .filter((s) => !good || s.level > 0)
+    .slice(0, limit)
+    .map((s) => (s.fame > (s.track.popularity || 0) ? { ...s.track, popularity: Math.round(s.fame * 1000) / 1000 } : s.track));
 }
