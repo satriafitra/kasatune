@@ -304,6 +304,12 @@ function wantedSong(artist: string, title: string, rawQuery: string, durationSec
   return { artist, title: title || rawQuery, durationSec, artistNames: artistAliases, titleNames: titleAliases };
 }
 
+/** The uploader has the name of an artist of the song. */
+const isByArtist = (want: ReturnType<typeof wantedSong>, by: string) => {
+  const name = by.replace(/\s*-\s*topic$/i, '').replace(/vevo$/i, '');
+  return [want.artist, ...want.artistNames].some((n) => sameArtist(name, n) || sameArtist(name.replace(/\bofficial\b/gi, ' '), n));
+};
+
 /** Search texts for a song, most precise first. */
 function searchQueries(want: ReturnType<typeof wantedSong>): string[] {
   const text = parseTitle(want.title).text;
@@ -348,10 +354,11 @@ async function resolveViaSoundCloud(
         )
         .map((t) => {
           const sec = (t.duration || 0) / 1000;
-          // Anyone can upload "Song - Artist" here, and most of those are covers or altered
-          // copies: only the artist's own account counts (checked uploads come in as pinnedId)
+          // Anyone can upload "Song - Artist" here, and even call the account "Lady Gaga":
+          // only the artist's real account counts (checked uploads come in as pinnedId)
           const by = String(t.user?.username || '');
-          const own = [want.artist, ...want.artistNames].some((n) => sameArtist(by.replace(/\bofficial\b/gi, ' '), n));
+          const isReal = Boolean(t.user?.verified) || (Boolean(t.publisher_metadata?.isrc) && Number(t.user?.followers_count) >= 1000);
+          const own = isReal && isByArtist(want, by);
           const score = own ? scoreSource(want, { title: t.title, by, sec }) : -1;
           return { t, score: score < 0 ? -1 : score + (t.user?.verified ? 30 : 0) + Math.min(20, Math.log10((t.playback_count || 1) + 1) * 3) };
         })
@@ -1098,23 +1105,17 @@ async function resolveAudioFormat(
 
   // Tier 4: SoundCloud Strict Artist+Title Non-DRM HLS/Progressive Fallback
   const scResult = skipSoundCloud ? null : await resolveViaSoundCloud(artist, title, rawQuery, durationSec, scId);
-  if (scResult) {
-    // If SoundCloud fMP4 exceeds single-response 4MB cap, check if Archive.org has a direct single-hop MP3 first
-    if (scResult.buffer && scResult.buffer.length > DEFAULT_MAX_CHUNK_BYTES) {
-      const archiveMp3 = await resolveViaArchiveOrg(artist, title, rawQuery, durationSec);
-      if (archiveMp3) return archiveMp3;
-    }
-    return scResult;
-  }
+  if (scResult) return scResult;
   diag?.push('sc=0');
+
+  // The app plays the official YouTube recording in its embedded player: that beats a
+  // file that somebody else uploaded
+  if (videoIds.length > 0) return null;
 
   // Tier 5: Archive.org Studio/Album MP3/M4A Fallback
   const archiveResult = await resolveViaArchiveOrg(artist, title, rawQuery, durationSec);
   if (archiveResult) return archiveResult;
   diag?.push('ia=0');
-
-  // The app can still play the right YouTube video in its embedded player: that beats a re-upload
-  if (videoIds.length > 0) return null;
 
   // Tier 6: Bilibili Official MV MP4 Fallback (J-Pop / Asian / Anime tracks)
   return await resolveViaBilibili(artist, title, rawQuery, durationSec, diag);
@@ -1122,8 +1123,12 @@ async function resolveAudioFormat(
 
 
 // ---------------------------------------------------------------------------
-// YouTube search: only results that are this very song (see scoreSource)
+// YouTube search: the recording the label released (YouTube Music), or the artist's
+// own channel. Uploads by others are only used for songs that have neither.
 // ---------------------------------------------------------------------------
+const MIN_VIEWS_UNOFFICIAL = 20_000;
+const ASIAN_SCRIPT = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+
 async function searchYouTubeCandidates(
   y: Ytdl,
   artist: string,
@@ -1132,22 +1137,46 @@ async function searchYouTubeCandidates(
   durationSec: number
 ): Promise<string[]> {
   const want = wantedSong(artist, title, rawQuery, durationSec);
-  const found = new Map<string, number>();
-  const [first, ...others] = searchQueries(want);
-  for (const query of [`${first} topic`, `${first} official audio`, first, ...others]) {
-    try {
-      for (const item of (await y.search(query)) as any[]) {
-        if (!item?.id || found.has(item.id)) continue;
-        const score = scoreSource(want, { title: item.title, by: item.author?.name, sec: item.lengthSeconds });
-        if (score >= 0) found.set(item.id, score);
+  const official = new Map<string, number>();
+  const others = new Map<string, number>();
+
+  const look = async (query: string, music: boolean) => {
+    const search = () => y.search(query, music ? { type: 'song' } : {});
+    // Without the label's list a stranger's upload could win, so that search gets a second try
+    const items = (await search().catch(() => (music ? search().catch(() => []) : []))) as any[];
+    for (const [i, item] of items.entries()) {
+      if (!item?.id || item.isLive) continue;
+      const by = String(item.author?.name || '');
+      const got = { title: String(item.title || ''), by, sec: Number(item.lengthSeconds) || 0 };
+      const plays = Number(item.viewCount) || 0;
+      let score = scoreSource(want, got);
+      let isArtist = isByArtist(want, by) && (music || item.author?.verified || /-\s*topic$/i.test(by));
+      // "Idol" is listed as "アイドル", and Jay Chou as "周杰倫": the first song found, of the same
+      // length, is the same song when only the script of its names differs
+      const otherScript = (a: string, b: string) => ASIAN_SCRIPT.test(a) !== ASIAN_SCRIPT.test(b);
+      if (score < 0 && music && i === 0 && durationSec > 30 && otherScript(got.title, want.title)) {
+        const diff = Math.abs(got.sec - durationSec);
+        if (isArtist ? diff <= 2 : diff <= 1 && plays >= 1_000_000 && otherScript(by, want.artist)) {
+          score = scoreSource(want, { title: want.title, by: want.artist, sec: got.sec });
+          isArtist = true;
+        }
       }
-    } catch {
-      // Go on with the next search text
+      if (score < 0) continue;
+      // Somebody with the artist's name, but hardly any listeners, is an imitation
+      const total = score + Math.min(90, Math.log10(plays + 1) * 10);
+      const list = isArtist ? official : others;
+      if (!isArtist && plays < MIN_VIEWS_UNOFFICIAL) continue;
+      list.set(item.id, Math.max(list.get(item.id) ?? 0, total + (music ? 60 : 0)));
     }
-    // The artist's own upload with the right length: no need to search on
-    if (Math.max(0, ...found.values()) >= 230) break;
-  }
-  return [...found.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id).slice(0, 3);
+  };
+
+  const [first, ...more] = searchQueries(want);
+  await Promise.all([look(first, true), look(`${first} official audio`, false)]);
+  for (const query of more) if (official.size === 0) await look(query, true);
+  for (const query of [`${first} topic`, ...more]) if (official.size === 0) await look(query, false);
+
+  const best = official.size > 0 ? official : others;
+  return [...best.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id).slice(0, 4);
 }
 
 // ---------------------------------------------------------------------------
@@ -1282,7 +1311,7 @@ const PREFER_SOUNDCLOUD = process.env.STREAM_PREFER_SOUNDCLOUD
   : Boolean(process.env.VERCEL);
 
 function makeCacheKey(p: ResolveParams): string {
-  return `v6:${p.id}|${p.sc}|${p.artist.toLowerCase()}|${p.title.toLowerCase()}|${Math.round(p.durationSec || 0)}|${p.artist || p.title ? '' : p.rawQuery.toLowerCase()}`;
+  return `v7:${p.id}|${p.sc}|${p.artist.toLowerCase()}|${p.title.toLowerCase()}|${Math.round(p.durationSec || 0)}|${p.artist || p.title ? '' : p.rawQuery.toLowerCase()}`;
 }
 
 async function resolveTrack(p: ResolveParams, cacheKey: string): Promise<ResolveOutcome> {

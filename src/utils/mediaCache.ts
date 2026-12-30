@@ -2,9 +2,9 @@
  * Multi-Layer Media & Lyrics Cache + Background Prefetcher
  * Makes rapid & random (shuffle) track switching near-instant:
  * - In-memory LRU Blob URL cache (instant 0ms playback & scrubbing)
- * - Persistent Browser Cache Storage API ('kasatune-audio-v3') across reloads
+ * - Persistent Browser Cache Storage API ('kasatune-audio-v4') across reloads
  * - Persistent Lyrics cache ('kasatune_lyrics_cache_v3') for instant synced lyrics
- * - Persistent YouTube fallback videoIds cache ('kasatune_yt_vid_cache_v2')
+ * - Persistent YouTube fallback videoIds cache ('kasatune_yt_vid_cache_v3')
  * - Deduplicated background Range-stitching fetcher (compatible with Vercel 4MB chunk cap)
  */
 
@@ -12,14 +12,14 @@ import { fetchLyrics, type LyricsResult } from '../api/lrclib';
 
 // Older versions could hold another song or recording than the title says
 if (typeof window !== 'undefined' && 'caches' in window) {
-  for (const old of ['kasatune-audio-v1', 'kasatune-audio-v2']) void caches.delete(old).catch(() => {});
+  for (const old of ['kasatune-audio-v1', 'kasatune-audio-v2', 'kasatune-audio-v3']) void caches.delete(old).catch(() => {});
 }
-const AUDIO_CACHE_NAME = 'kasatune-audio-v3';
+const AUDIO_CACHE_NAME = 'kasatune-audio-v4';
 const MAX_RAM_BLOBS = 16;
 const MAX_PERSISTENT_AUDIO = 24;
 const MAX_AUDIO_BYTES = 14 * 1024 * 1024; // Safety cap: 14MB per track
 const LYRICS_STORAGE_KEY = 'kasatune_lyrics_cache_v3';
-const YT_FALLBACK_STORAGE_KEY = 'kasatune_yt_vid_cache_v2';
+const YT_FALLBACK_STORAGE_KEY = 'kasatune_yt_vid_cache_v3';
 const MAX_LYRICS_ENTRIES = 140;
 const MAX_YT_ENTRIES = 120;
 
@@ -174,7 +174,7 @@ export interface ResolvedSource {
 }
 
 const RESOLVE_TTL_MS = 25 * 60 * 1000;
-const RESOLVE_STORAGE_KEY = 'kasatune_resolved_src_v3';
+const RESOLVE_STORAGE_KEY = 'kasatune_resolved_src_v4';
 const resolvedSources = new Map<string, ResolvedSource>();
 const inFlightResolves = new Map<string, Promise<ResolvedSource | null>>();
 
@@ -463,7 +463,7 @@ function loadLyricsCacheMap(): Record<string, CachedLyricsEntry> {
   lyricsCacheMap = {};
   try {
     // Older timings and matches
-    for (const old of ['kasatune_lyrics_cache_v1', 'kasatune_lyrics_cache_v2', 'kasatune_yt_vid_cache_v1']) localStorage.removeItem(old);
+    for (const old of ['kasatune_lyrics_cache_v1', 'kasatune_lyrics_cache_v2', 'kasatune_yt_vid_cache_v1', 'kasatune_yt_vid_cache_v2']) localStorage.removeItem(old);
     const parsed = JSON.parse(localStorage.getItem(LYRICS_STORAGE_KEY) || '{}');
     if (parsed && typeof parsed === 'object') lyricsCacheMap = parsed;
   } catch {}

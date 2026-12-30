@@ -152,11 +152,11 @@ export const songKey = (t) => {
 // Search results (YouTube, SoundCloud, archive.org, Bilibili)
 // ---------------------------------------------------------------------------
 const SOURCE_VERSION =
-  /\b(live|unplugged|acoustic|remix|flip|bootleg|mashup|medley|demo|instrumental|karaoke|backing track|minus one|off vocal|no vocals?|tanpa vokal|a ?cappella|sped up|speed up|spedup|slowed|reverb|nightcore|8d|cover(?:ed)?|tribute|parody|reaction|tutorial|how to play|fingerstyle|piano|guitar|drum|bass|violin|cello|music box|lo-?fi|orchestral?|first take|dance practice|choreography|dance ver(?:sion)?|tv size|short ver|extended|edit|rework|concert|fancam|teaser|trailer|preview|snippet|ringtone|1 hour|10 hours|loop|full album|playlist|compilation|best of|megamix|dj|amapiano|dangdut|koplo|fan ?made|ai cover|osu|amv|bass boosted|low pitch|english ver(?:sion)?|japanese ver(?:sion)?|korean ver(?:sion)?|chinese ver(?:sion)?)\b/gi;
+  /\b(live|unplugged|acoustic|remix|flip|bootleg|mashup|medley|demo|instrumental|karaoke|backing track|minus one|off vocal|no vocals?|tanpa vokal|a ?cappella|sped up|speed up|spedup|slowed|reverb|nightcore|8d|cover(?:ed)?|tribute|parody|reaction|tutorial|how to play|fingerstyle|piano|guitar|drum|bass|violin|cello|music box|lo-?fi|orchestral?|first take|dance practice|choreography|dance ver(?:sion)?|tv size|short ver|extended|edit|rework|concert|fancam|teaser|trailer|preview|snippet|ringtone|1 hour|10 hours|loop|full album|playlist|compilation|best of|megamix|dj|amapiano|dangdut|koplo|solo|fan ?made|ai cover|osu|amv|bass boosted|low pitch|english ver(?:sion)?|japanese ver(?:sion)?|korean ver(?:sion)?|chinese ver(?:sion)?|(?!(?:album|original|single|official|studio|full|main|explicit|clean|audio|video|lyrics?|music|lp|cd|the|a|this|standard|remaster(?:ed)?)\b)[\w']+ version)\b/gi;
 const SOURCE_VERSION_ASIAN = /カラオケ|ニコカラ|歌ってみた|弾いてみた|ピアノ|翻唱|伴奏|钢琴|现场|演唱会|커버|노래방/g;
 
 const versionWords = (s) => {
-  const t = String(s || '').normalize('NFKC').toLowerCase().replace(/\bre-mix/g, 'remix').replace(/[-_]/g, ' ');
+  const t = String(s || '').normalize('NFKC').toLowerCase().replace(/[’`]/g, "'").replace(/\bre-mix/g, 'remix').replace(/[-_]/g, ' ');
   return new Set([...(t.match(SOURCE_VERSION) || []), ...(t.match(SOURCE_VERSION_ASIAN) || [])].map((w) => w.replace(/\s+/g, ' ').replace(/^covered$/, 'cover')));
 };
 
@@ -191,11 +191,13 @@ function searchNames(title, extra) {
  * got:  { title, by, sec }   `by` = channel / uploader / creator
  */
 export function scoreSource(want, got) {
-  const by = String(got.by || '').replace(/\s*-\s*topic$/i, '').replace(/vevo$/i, '').replace(/\bofficial\b/gi, ' ').trim();
+  const channel = String(got.by || '').replace(/\s*-\s*topic$/i, '').replace(/vevo$/i, '').trim();
+  const by = channel.replace(/\bofficial\b/gi, ' ').trim();
   const text = String(got.title || '');
 
   const artistNames = [mainArtist(want.artist), ...(want.artistNames || [])].filter(Boolean);
-  const byArtist = artistNames.some((n) => sameArtist(by, n) || squash(by) === squash(n));
+  // The whole credit counts too: "Iwan Fals & Swami" is listed under "Swami" as well
+  const byArtist = [want.artist, ...artistNames].some((n) => n && (sameArtist(by, n) || sameArtist(channel, n) || squash(by) === squash(n)));
   const inTitle = [want.artist, ...artistNames].some((n) => hasPhrase(text, n));
   const loosely = artistNames.some((n) => hasPhrase(by, n));
   if (want.artist && !byArtist && !inTitle && !loosely) return -1;
