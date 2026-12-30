@@ -1648,7 +1648,11 @@ const AuthenticatedApp: React.FC<{
         <Spine player={deckPlayer} onGoHome={() => goTo('home')} onOpen={() => (layout === 'desktop' ? foldDeck(false) : setIsDeckOpen(true))} />
       )}
 
-      <div className="app-main">
+      <div
+        className="app-main"
+        data-stage={isLyricsFull || undefined}
+        style={isLyricsFull ? ({ '--deck-bg': deckColors.bg, '--deck-ink': deckColors.ink } as React.CSSProperties) : undefined}
+      >
         <TopBar
           isPhone={layout === 'phone'}
           current={currentNav}
@@ -1676,7 +1680,7 @@ const AuthenticatedApp: React.FC<{
           <PageBoundary key={pageKey}>
           <Suspense fallback={PageFallback}>
           {isLyricsFull ? (
-            <LyricsStage {...lyricsProps} theme={deckColors} title={activeTrack.title} artist={activeTrack.artist} onClose={() => setIsLyricsFull(false)} />
+            <LyricsStage {...lyricsProps} theme={deckColors} title={activeTrack.title} artist={activeTrack.artist} coverUrl={activeTrack.coverUrl} showSong={layout === 'tablet' || (layout === 'desktop' && isDeckFolded)} onClose={() => setIsLyricsFull(false)} />
           ) : page === 'settings' ? (
             <SettingsPage
               authUser={authUser}

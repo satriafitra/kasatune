@@ -31,8 +31,9 @@ Component styles: `src/styles/app.css`. Shared pieces: `src/components/ui/`.
 ## Motion
 - The record speeds up and slows down with play and pause; the arm shows and sets the position.
 - New song: the old record leaves, the new one comes in, the deck colour spreads as a circle.
-- Hover: the record slides out of its sleeve, a spine opens, a genre shows its picture.
+- Hover: the record slides out of its sleeve, a spine opens, a genre picture turns round.
 - Pages rise once when they open. With `prefers-reduced-motion` everything appears at once.
+- Lyrics: only the line being sung is sharp. The others are dimmed and slightly blurred until you scroll by hand.
 
 ## Log in / sign up
 Keeps its own look. `html.kt` switches the tokens above on for every other screen (`App.tsx`);

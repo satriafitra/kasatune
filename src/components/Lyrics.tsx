@@ -2,13 +2,14 @@
  * Lyrics, in the deck colour. The same lines are used in the deck, in the phone
  * player and on the full page (/lyrics). Click a line to jump there.
  */
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import type { LyricLine } from '../utils/lrcParser';
 import { findActiveLyricIndex, formatTime } from '../utils/lrcParser';
 import type { LyricsState } from '../hooks/useMusicSync';
 import type { DeckTheme } from '../utils/deckColor';
 import { displayClock, useClock } from '../utils/clock';
+import { Art } from './ui/Art';
 
 /** What to show when a song has no lines to sing along to. */
 const LyricsFallback: React.FC<{ state: LyricsState; onRetry?: () => void }> = ({ state, onRetry }) => {
@@ -57,10 +58,15 @@ export const Lyrics: React.FC<LyricsProps & { className?: string }> = ({ songId,
   const lines = state.lines;
   // Re-renders only when the line changes, not on every clock tick
   const activeIndex = useClock(displayClock, (ms) => findActiveLyricIndex(lines, ms));
+  // Scrolling by hand brings every line back into focus for a moment
+  const [isReading, setIsReading] = useState(false);
+  const readingTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(readingTimer.current), []);
   const seekRef = useRef(onSeekMs);
   seekRef.current = onSeekMs;
   const pick = useCallback((timeMs: number) => {
     pausedUntil.current = 0;
+    setIsReading(false);
     seekRef.current(timeMs);
   }, []);
 
@@ -84,12 +90,15 @@ export const Lyrics: React.FC<LyricsProps & { className?: string }> = ({ songId,
 
   const onManualScroll = () => {
     pausedUntil.current = Date.now() + 4000;
+    setIsReading(true);
+    window.clearTimeout(readingTimer.current);
+    readingTimer.current = window.setTimeout(() => setIsReading(false), 4000);
   };
   const isIntro = lines.length > 0 && activeIndex === -1 && lines[0].timeMs > 2500;
 
   return (
     <section aria-label="Lyrics" className={`h-full min-h-0 ${className}`}>
-      <div ref={boxRef} onWheel={onManualScroll} onTouchMove={onManualScroll} className="lyrics-scroll">
+      <div ref={boxRef} onWheel={onManualScroll} onTouchMove={onManualScroll} className="lyrics-scroll" data-focus={activeIndex !== -1 && !isReading}>
         <div className="pt-[2.5em] pb-[7em] flex flex-col gap-[0.62em]">
           {lines.length > 0 ? (
             <>
@@ -114,20 +123,31 @@ export const Lyrics: React.FC<LyricsProps & { className?: string }> = ({ songId,
   );
 };
 
-/** The full lyrics page. */
-export const LyricsStage: React.FC<LyricsProps & { theme: DeckTheme; title: string; artist: string; onClose: () => void }> = ({ theme, title, artist, onClose, ...lyrics }) => (
+/** The full lyrics page. The song is named only when the deck is folded away. */
+export const LyricsStage: React.FC<
+  LyricsProps & { theme: DeckTheme; title: string; artist: string; coverUrl: string; showSong: boolean; onClose: () => void }
+> = ({ theme, title, artist, coverUrl, showSong, onClose, ...lyrics }) => (
   <div className="stage on-deck" style={{ '--deck-bg': theme.bg, '--deck-ink': theme.ink } as React.CSSProperties}>
-    <div className="h-full flex flex-col px-[var(--k-gutter)] k-fade-in">
-      <div className="flex items-start justify-between gap-4 pt-5 flex-shrink-0">
-        <div className="min-w-0">
-          <h1 className="t-title break-words line-clamp-2">{title}</h1>
-          <p className="t-note mt-1 truncate">{artist}</p>
+    <div className="stage-body k-fade-in">
+      {showSong ? (
+        <div className="flex items-center gap-3 pt-2 pr-14 flex-shrink-0">
+          <span className="w-11 flex-shrink-0">
+            <Art src={coverUrl} size={64} />
+          </span>
+          <div className="min-w-0">
+            <h1 className="truncate text-[0.9375rem] font-bold leading-snug">{title}</h1>
+            <p className="t-note truncate">{artist}</p>
+          </div>
         </div>
-        <button type="button" onClick={onClose} className="icon-btn k-press -mr-2 -mt-1" aria-label="Close full-screen lyrics" title="Close">
-          <X className="w-5 h-5" aria-hidden="true" />
-        </button>
-      </div>
-      <Lyrics {...lyrics} className="flex-1 text-[clamp(1.625rem,5.2cqw,3.5rem)]" />
+      ) : (
+        <h1 className="sr-only">
+          Lyrics: {title} by {artist}
+        </h1>
+      )}
+      <button type="button" onClick={onClose} className="icon-btn stage-close k-press" aria-label="Close full-screen lyrics" title="Close">
+        <X className="w-5 h-5" aria-hidden="true" />
+      </button>
+      <Lyrics {...lyrics} className="stage-lyrics" />
     </div>
   </div>
 );

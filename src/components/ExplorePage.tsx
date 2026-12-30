@@ -180,15 +180,19 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({
       </header>
 
       {!term ? (
-        <section aria-label="Genres" className="enter">
+        <section aria-labelledby="genres-title" className="enter">
+          <h2 id="genres-title" className="t-title mb-4">Browse by genre</h2>
           {genres.length > 0 ? (
             <GenreIndex genres={genres} onOpen={onGenreChange} />
           ) : hasGenreError ? (
             <StateMessage error title="Couldn’t load the genres" message="Search still works. Check your connection, then try again." action={{ label: 'Try again', onClick: onRetryGenres }} />
           ) : (
-            <div className="flex flex-wrap gap-4" role="status" aria-label="Loading genres">
-              {[9, 14, 7, 11, 16, 8, 12, 10].map((w, i) => (
-                <span key={i} className="h-10 rounded-full skeleton" style={{ width: `${w}rem` }} />
+            <div className="genre-index" role="status" aria-label="Loading genres">
+              {[9, 12, 7, 10, 13, 8, 12, 10, 9].map((w, i) => (
+                <span key={i} className="genre-line">
+                  <span className="genre-pic skeleton" />
+                  <span className="h-4 rounded-full skeleton max-w-[60%]" style={{ width: `${w}rem` }} />
+                </span>
               ))}
             </div>
           )}

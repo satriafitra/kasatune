@@ -178,14 +178,7 @@ export const Deck: React.FC<DeckProps> = ({ player, mode, onMode, lyrics, queue,
       ) : (
         <div key={mode} className="relative flex-1 min-h-0 k-fade-in">
           {mode === 'lyrics' ? (
-            <>
-              <Lyrics {...lyrics} className="px-6 text-[1.5rem]" />
-              {onExpandLyrics && (lyrics.state.lines.length > 0 || lyrics.state.plain) && (
-                <button type="button" onClick={onExpandLyrics} className="icon-btn k-press !absolute top-0 right-3.5 !bg-[var(--deck-bg)]" aria-label="Open full-screen lyrics" title="Full screen">
-                  <Maximize2 className="w-[18px] h-[18px]" aria-hidden="true" />
-                </button>
-              )}
-            </>
+            <Lyrics {...lyrics} className="px-6 text-[1.4375rem]" />
           ) : (
             <Queue {...queue} />
           )}
@@ -231,7 +224,14 @@ export const Deck: React.FC<DeckProps> = ({ player, mode, onMode, lyrics, queue,
           </div>
         )}
 
-        <Tabs items={tabs} value={mode} onChange={onMode} label="Player view" className="mt-2 mb-2" />
+        <div className="mt-2 mb-2 flex items-center justify-between gap-2">
+          <Tabs items={tabs} value={mode} onChange={onMode} label="Player view" className="min-w-0" />
+          {mode === 'lyrics' && onExpandLyrics && (lyrics.state.lines.length > 0 || lyrics.state.plain) && (
+            <button type="button" onClick={onExpandLyrics} className="icon-btn k-press -mr-2" aria-label="Open full-screen lyrics" title="Full screen">
+              <Maximize2 className="w-[18px] h-[18px]" aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
     </aside>
   );

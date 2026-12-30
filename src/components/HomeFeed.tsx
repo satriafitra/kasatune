@@ -7,7 +7,7 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pause, Play, Plus, RotateCw } from 'lucide-react';
+import { ArrowRight, Pause, Play, Plus, RotateCw } from 'lucide-react';
 import type { BackendRadioheadTrack } from '../api/backend';
 import type { UserPlaylist } from '../hooks/usePlaylists';
 import { fetchGenreChart, isSameTrack, type GenreItem, type LiveAlbumItem, type LiveHomeDiscovery } from '../api/liveSearch';
@@ -112,18 +112,21 @@ const coversOf = (tracks: Track[]) => [...new Set(tracks.map((t) => t.coverUrl).
 const PlayGlyph: React.FC<{ on: boolean; className?: string }> = ({ on, className = 'w-6 h-6' }) =>
   on ? <Pause className={`${className} fill-current`} aria-hidden="true" /> : <Play className={`${className} fill-current translate-x-[1px]`} aria-hidden="true" />;
 
-/** Genres as one long line of words; a word opens to show its picture. */
+/** Genres as an index: one line each, the picture turns into a record under the pointer. */
 export const GenreIndex: React.FC<{ genres: GenreItem[]; onOpen: (name: string) => void }> = ({ genres, onOpen }) => (
-  <div className="genre-index">
+  <ul className="genre-index">
     {genres.map((g) => (
-      <button key={g.id} type="button" onClick={() => onOpen(g.name)} className="genre-word">
-        <span aria-hidden="true">
-          <img src={sizedImage(g.imageUrl, 160)} alt="" loading="lazy" onError={hideBrokenImage} />
-        </span>
-        {g.name}
-      </button>
+      <li key={g.id}>
+        <button type="button" onClick={() => onOpen(g.name)} className="genre-line">
+          <span className="genre-pic" aria-hidden="true">
+            <img src={sizedImage(g.imageUrl, 160)} alt="" loading="lazy" onError={hideBrokenImage} />
+          </span>
+          <span className="genre-name">{g.name}</span>
+          <ArrowRight className="genre-go" aria-hidden="true" />
+        </button>
+      </li>
     ))}
-  </div>
+  </ul>
 );
 
 // ---------------------------------------------------------------------------

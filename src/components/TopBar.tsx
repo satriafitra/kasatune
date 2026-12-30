@@ -1,7 +1,7 @@
 /**
  * TopBar: the page words, quick search with live results, and the account menu.
- * On phones the words sit on the front edge of the deck (see Lip) and search is
- * the Explore page, so only the name and the account stay here.
+ * On phones the words sit on the front edge of the deck (see Lip), so the search
+ * field takes their place. Explore has its own, larger search field.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, LogOut, Search, Settings, X } from 'lucide-react';
@@ -63,19 +63,20 @@ interface TopBarProps {
 
 export const TopBar: React.FC<TopBarProps> = (props) => {
   const { isPhone, current, onGo, isLive, authUser, onOpenSettings, onLogout } = props;
+  const hasSearch = !isPhone || current !== 'explore';
   return (
     <header className="topbar pt-[env(safe-area-inset-top)] md:pt-0">
       <div>
         {isPhone ? (
           <button type="button" onClick={() => onGo('home')} className="k-press flex items-center gap-2.5 rounded-[4px]" aria-label="Kasatune, go to Home">
             <KasatuneMark className="h-[18px]" dot="var(--k-accent)" />
-            <span className="font-extrabold text-[1.0625rem] tracking-[-0.03em] [font-stretch:var(--k-wide)]">Kasatune</span>
+            {!hasSearch && <span className="font-extrabold text-[1.0625rem] tracking-[-0.03em] [font-stretch:var(--k-wide)]">Kasatune</span>}
           </button>
         ) : (
           <NavWords current={current} onGo={onGo} isLive={isLive} className="tabs flex-shrink-0" />
         )}
         <div className="flex items-center justify-end gap-3 min-w-0 flex-1">
-          {!isPhone && <QuickSearch {...props} />}
+          {hasSearch && <QuickSearch {...props} />}
           <AccountMenu user={authUser} onOpenSettings={onOpenSettings} onLogout={onLogout} />
         </div>
       </div>
@@ -84,6 +85,7 @@ export const TopBar: React.FC<TopBarProps> = (props) => {
 };
 
 const QuickSearch: React.FC<TopBarProps> = ({
+  isPhone,
   searchQuery,
   onSearchChange,
   tracks,
@@ -177,7 +179,7 @@ const QuickSearch: React.FC<TopBarProps> = ({
         >
           <X className="w-4 h-4" aria-hidden="true" />
         </button>
-      ) : (
+      ) : isPhone ? null : (
         <kbd className="absolute right-4 top-1/2 -translate-y-1/2 text-xs text-muted font-[inherit] pointer-events-none">Ctrl K</kbd>
       )}
 
